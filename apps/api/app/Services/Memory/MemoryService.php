@@ -169,6 +169,27 @@ class MemoryService
         if ($r->type !== 'memory_note') {
             return false;
         }
+        $req = ApprovalRequest::find($r->id);
+        if ($req === null || $req->status !== 'pending') {
+            return false;
+        }
+        $record = MemoryRecord::find($req->subject_id);
+        if ($record !== null) {
+            $vault = new Vault((string) config('memory.vault_path'));
+            $raw = $this->readParsable($vault, $record);
+            if (hash('sha256', $raw) !== trim((string) $record->content_hash)) {
+                // Unsynced external (CEO) edit: let the indexer take it in first; it may decide the request itself.
+                app(MemoryIndexer::class)->syncAll();
+                $req = ApprovalRequest::find($r->id);
+                if ($req === null || $req->status !== 'pending') {
+                    return false;
+                }
+                $record = MemoryRecord::find($req->subject_id);
+                if ($record !== null) {
+                    $this->readParsable($vault, $record);
+                }
+            }
+        }
 
         return DB::transaction(function () use ($r, $ceo, $decision) {
             $req = ApprovalRequest::whereKey($r->id)->lockForUpdate()->first();
@@ -177,7 +198,7 @@ class MemoryService
             }
             $record = MemoryRecord::whereKey($req->subject_id)->lockForUpdate()->first();
             if ($record !== null) {
-                $this->rewrite($record, $decision);
+                $this->setStatus($record, $decision);
             }
             $req->update(['status' => $decision, 'decided_by' => $ceo->id, 'decided_at' => now()]);
             Audit::record(
@@ -192,33 +213,48 @@ class MemoryService
         });
     }
 
-    /** Writes the new status into the file and the row together, hashing the exact text written. */
-    private function rewrite(MemoryRecord $record, string $status): void
+    /** @throws NoteUnavailableException when the file is missing or cannot be parsed */
+    private function readParsable(Vault $vault, MemoryRecord $record): string
+    {
+        $raw = $vault->read($record->path);
+        if ($raw === null || NoteFile::parse($raw) === null) {
+            throw new NoteUnavailableException('The note file is missing or unreadable.');
+        }
+
+        return $raw;
+    }
+
+    /** Changes only the frontmatter `status:` line of the file's own text; row status and hash follow in step. */
+    private function setStatus(MemoryRecord $record, string $status): void
     {
         $vault = new Vault((string) config('memory.vault_path'));
-        $raw = $vault->read($record->path);
-        $parsed = $raw === null ? null : NoteFile::parse($raw);
-        $src = $parsed ?? new NoteFile(
-            id: $record->id, kind: $record->kind, scope: $record->scope, scopeId: $record->scope_id, status: $record->status,
-            title: $record->title, body: $record->body, confidence: $record->confidence / 100,
-            sourceRefs: (array) $record->source_refs, createdBy: (string) $record->created_by, createdAt: now()->utc()->format('Y-m-d\TH:i:s\Z'),
-        );
-        $note = new NoteFile(
-            id: $src->id, kind: $src->kind, scope: $src->scope, scopeId: $src->scopeId, status: $status,
-            title: $src->title, body: $src->body, confidence: $src->confidence, sourceRefs: $src->sourceRefs,
-            createdBy: $src->createdBy, createdAt: $src->createdAt,
-        );
-        $rendered = $note->render();
-        $vault->write($record->path, $note);
-        $record->update([
-            'status' => $status,
-            'title' => $this->scanner->redact($note->title)[0],
-            'body' => $this->scanner->redact($note->body)[0],
-            'confidence' => max(0, min(100, (int) round($note->confidence * 100))),
-            'source_refs' => $note->sourceRefs,
-            'content_hash' => hash('sha256', $rendered),
-            'broken' => false,
-        ]);
+        $raw = $this->readParsable($vault, $record);
+        $lines = preg_split('/(?<=\n)/', $raw, -1, PREG_SPLIT_NO_EMPTY);
+        $done = false;
+        foreach ($lines as $i => $line) {
+            $bare = trim(ltrim($line, "\xEF\xBB\xBF"));
+            if ($i === 0) {
+                if ($bare !== '---') {
+                    break;
+                }
+
+                continue;
+            }
+            if ($bare === '---') {
+                break;
+            }
+            if (preg_match('/^status[ \t]*:/', $line)) {
+                $lines[$i] = 'status: '.$status.substr($line, strlen(rtrim($line, "\r\n")));
+                $done = true;
+                break;
+            }
+        }
+        if (! $done) {
+            throw new NoteUnavailableException('The note file has no status line.');
+        }
+        $text = implode('', $lines);
+        $vault->writeRaw($record->path, $text);
+        $record->update(['status' => $status, 'content_hash' => hash('sha256', $text), 'broken' => false]);
     }
 
     /** @return array{0:string, 1:?string, 2:?string, 3:?string} scope, scope_id, project_id, employee_id */

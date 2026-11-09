@@ -50,6 +50,15 @@ final class Vault
         }
     }
 
+    /** Writes text byte for byte to an existing note (flips one frontmatter line without re-rendering). */
+    public function writeRaw(string $rel, string $text): void
+    {
+        $abs = $this->resolve($rel);
+        if (! is_file($abs) || file_put_contents($abs, $text, LOCK_EX) === false) {
+            throw new \RuntimeException('Cannot write note.');
+        }
+    }
+
     public function read(string $rel): ?string
     {
         $abs = $this->resolve($rel);

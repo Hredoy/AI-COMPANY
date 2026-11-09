@@ -221,6 +221,77 @@ class MemoryServiceTest extends TestCase
         $this->assertSyncNoop();
     }
 
+    private function ceo(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'ceo']), 'sanctum');
+    }
+
+    public function test_unsynced_scope_edit_is_reconciled_before_approve(): void
+    {
+        $this->ceo();
+        $p = $this->project();
+        $r = $this->svc()->capture($this->spec(['scope' => 'org']));
+        $abs = $this->root.'/'.$r->path;
+        $text = file_get_contents($abs);
+        $text = str_replace(['scope: org', 'scope_id: '], ['scope: project', 'scope_id: ALPHA'], $text);
+        file_put_contents($abs, $text);
+
+        // The indexer takes the edit in as the CEO's decision and closes the request, so the API answers not_pending.
+        $this->postJson('/api/v1/approvals/'.$r->approval_request_id.'/approve')->assertStatus(409)->assertJsonPath('error.code', 'not_pending');
+        $r->refresh();
+        $this->assertSame(['project', 'ALPHA', $p->id, 'approved'], [$r->scope, $r->scope_id, $r->project_id, $r->status]);
+        $this->assertSame(1, DB::table('audit_logs')->where('action', 'memory.approve.file_edit')->count());
+        $this->assertSame('approved', ApprovalRequest::find($r->approval_request_id)->status);
+        $audits = DB::table('audit_logs')->count();
+        $res = app(MemoryIndexer::class)->syncAll();
+        $this->assertSame(0, $res['updated']);
+        $this->assertSame($audits, DB::table('audit_logs')->count());
+    }
+
+    public function test_decision_keeps_unknown_frontmatter_and_block_lists(): void
+    {
+        $this->ceo();
+        foreach (['approve' => 'approved', 'reject' => 'rejected'] as $verb => $status) {
+            $r = $this->svc()->capture($this->spec(['scope' => 'org', 'title' => "Note $verb"]));
+            $abs = $this->root.'/'.$r->path;
+            $text = file_get_contents($abs);
+            $text = preg_replace('/^source_refs: .*$/m', "source_refs:\n  - task:1\n  - task:2\ntags: [x]", $text);
+            file_put_contents($abs, $text);
+            app(MemoryIndexer::class)->syncAll();
+            $before = file_get_contents($abs);
+            $this->postJson('/api/v1/approvals/'.$r->approval_request_id.'/'.$verb)->assertOk();
+            $after = file_get_contents($abs);
+            $this->assertSame(str_replace('status: proposed', 'status: '.$status, $before), $after);
+            $this->assertStringContainsString("tags: [x]\n", $after);
+            $this->assertStringContainsString("  - task:2\n", $after);
+            $this->assertSame($status, $r->fresh()->status);
+            $this->assertSyncNoop();
+        }
+    }
+
+    public function test_malformed_file_refuses_decision_and_is_untouched(): void
+    {
+        $this->ceo();
+        $r = $this->svc()->capture($this->spec(['scope' => 'org']));
+        $abs = $this->root.'/'.$r->path;
+        file_put_contents($abs, "not frontmatter at all\n");
+        $this->postJson('/api/v1/approvals/'.$r->approval_request_id.'/approve')->assertStatus(409)->assertJsonPath('error.code', 'note_unavailable');
+        $this->postJson('/api/v1/approvals/'.$r->approval_request_id.'/reject')->assertStatus(409)->assertJsonPath('error.code', 'note_unavailable');
+        $this->assertSame("not frontmatter at all\n", file_get_contents($abs));
+        $this->assertSame('pending', ApprovalRequest::find($r->approval_request_id)->status);
+    }
+
+    public function test_deleted_file_refuses_decision_and_is_not_recreated(): void
+    {
+        $this->ceo();
+        $r = $this->svc()->capture($this->spec(['scope' => 'org']));
+        unlink($this->root.'/'.$r->path);
+        $this->postJson('/api/v1/approvals/'.$r->approval_request_id.'/approve')->assertStatus(409)->assertJsonPath('error.code', 'note_unavailable');
+        $this->assertFileDoesNotExist($this->root.'/'.$r->path);
+        $this->assertSame('pending', ApprovalRequest::find($r->approval_request_id)->status);
+        $this->assertSame('proposed', $r->fresh()->status);
+    }
+
     public function test_unresolvable_project_returns_null_and_audits(): void
     {
         $this->assertNull($this->svc()->capture($this->spec(['project_id' => '00000000-0000-0000-0000-000000000000'])));
