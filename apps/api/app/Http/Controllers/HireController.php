@@ -36,6 +36,13 @@ class HireController extends Controller
 
     public function approve(Request $request, ApprovalRequest $approval): JsonResponse
     {
+        if ($approval->type === 'memory_note') {
+            if (! app(\App\Services\Memory\MemoryService::class)->approve($approval, $request->user())) {
+                return response()->json(['error' => ['code' => 'not_pending', 'message' => 'This request was already decided.']], 409);
+            }
+
+            return response()->json(['data' => $approval->fresh()]);
+        }
         if ($approval->type === 'budget_increase') {
             if (! app(\App\Services\BudgetService::class)->approveIncrease($approval, $request->user())) {
                 return response()->json(['error' => ['code' => 'not_pending', 'message' => 'This request was already decided.']], 409);
@@ -53,6 +60,13 @@ class HireController extends Controller
 
     public function reject(Request $request, ApprovalRequest $approval): JsonResponse
     {
+        if ($approval->type === 'memory_note') {
+            if (! app(\App\Services\Memory\MemoryService::class)->reject($approval, $request->user())) {
+                return response()->json(['error' => ['code' => 'not_pending', 'message' => 'This request was already decided.']], 409);
+            }
+
+            return response()->json(['data' => $approval->fresh()]);
+        }
         if ($approval->type === 'budget_increase') {
             app(\App\Services\BudgetService::class)->rejectIncrease($approval, $request->user());
 
