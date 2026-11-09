@@ -1,0 +1,46 @@
+import { ApiError, type ApiClient } from './api.js';
+import type { Dispatcher } from './dispatch.js';
+import { buildJob, parseJobRequest, ValidationError, type RepoInfo } from './enqueue.js';
+import type { JobQueue } from './queue.js';
+
+export interface ControllerDeps {
+  api: Pick<ApiClient, 'getRepository'>;
+  queue: JobQueue;
+  dispatcher: Dispatcher;
+  config: { worktreesRoot: string; limits: { global: number; coding: number; qa: number } };
+}
+
+/** What the local control API does; kept separate from HTTP so it can be tested without a socket. */
+export class Controller {
+  constructor(private d: ControllerDeps) {}
+
+  async submit(raw: unknown): Promise<{ job_id: string; duplicate: boolean }> {
+    const req = parseJobRequest(raw);
+    let repo: RepoInfo;
+    try {
+      repo = (await this.d.api.getRepository(req.repositoryId)) as unknown as RepoInfo;
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) throw new ValidationError('Unknown repository.');
+      throw e;
+    }
+    const { jobId, duplicate } = await this.d.queue.add(buildJob(req, repo, this.d.config));
+    return { job_id: jobId, duplicate };
+  }
+
+  async status() {
+    const s = this.d.dispatcher.scheduler;
+    return {
+      paused: s.isPaused(),
+      queue: await this.d.queue.counts(),
+      active_sessions: s.activeCount(),
+      waiting_for_slot: s.waiting().length,
+      limits: this.d.config.limits,
+      profiles: s.profileStatus().map(({ id, enabled, active, maxConcurrent, coolingUntil, ok, reason, loginExpiresAt }) => ({
+        id, enabled, active, maxConcurrent, coolingUntil, ok, reason, loginExpiresAt,
+      })),
+    };
+  }
+
+  pause(): void { this.d.dispatcher.pause(); }
+  resume(): void { this.d.dispatcher.resume(); }
+}

@@ -14,7 +14,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->redirectGuestsTo(fn () => null); // API only: never redirect to a login page
-        $middleware->alias(['role' => \App\Http\Middleware\RequireRole::class]);
+        $middleware->alias(['role' => \App\Http\Middleware\RequireRole::class, 'internal' => \App\Http\Middleware\InternalKey::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $err = fn (string $code, string $msg, int $status, array $extra = []) => response()->json(['error' => array_filter(['code' => $code, 'message' => $msg, 'details' => $extra ?: null])], $status);

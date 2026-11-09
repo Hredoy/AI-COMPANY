@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { validateBranch } from '@aico/execution-engine';
+import { buildJob, parseJobRequest, ValidationError } from './enqueue.js';
+
+const repo = { id: 'r1', local_path: 'E:/repos/erp', default_branch: 'main', project_key: 'ERP', project_priority: 2, project_deadline: '2026-12-01', project_status: 'active' };
+const body = { employee_id: 'BE-001', repository_id: '00000000-0000-0000-0000-000000000001', task_ref: 'ERP-12 Fix login!', prompt: 'fix it', class: 'coding', idempotency_key: 'job-42' };
+
+describe('enqueue', () => {
+  it('builds_a_valid_branch_and_stable_unique_worktree_per_idempotency_key', () => {
+    const a = buildJob(parseJobRequest(body), repo, { worktreesRoot: 'E:\\wt' }, 1000);
+    expect(() => validateBranch(a.branch)).not.toThrow();
+    expect(a.worktreePath.replace(/\\/g, '/')).toMatch(/^E:\/wt\/ERP\/erp-12-fix-login-[0-9a-f]{8}$/);
+    expect(a).toMatchObject({ id: 'job-42', repoPath: 'E:/repos/erp', base: 'main', projectPriority: 2, deadline: '2026-12-01', enqueuedAt: 1000, class: 'coding' });
+    const again = buildJob(parseJobRequest(body), repo, { worktreesRoot: 'E:\\wt' }, 2000);
+    expect(again.worktreePath).toBe(a.worktreePath);
+    const other = buildJob(parseJobRequest({ ...body, idempotency_key: 'job-43' }), repo, { worktreesRoot: 'E:\\wt' });
+    expect(other.worktreePath).not.toBe(a.worktreePath);
+    expect(other.branch).not.toBe(a.branch);
+  });
+
+  it('rejects_bad_requests_and_repositories_without_a_local_path', () => {
+    for (const bad of [{}, { ...body, class: 'deploy' }, { ...body, idempotency_key: 'a:b' }, { ...body, employee_id: 'bob' }, { ...body, prompt: '' }, { ...body, task_cap_cents: -1 }]) {
+      expect(() => parseJobRequest(bad), JSON.stringify(bad)).toThrow(ValidationError);
+    }
+    expect(() => buildJob(parseJobRequest(body), { ...repo, local_path: null }, { worktreesRoot: 'E:\\wt' })).toThrow(/local_path/);
+    expect(() => buildJob(parseJobRequest(body), { ...repo, project_status: 'paused' }, { worktreesRoot: 'E:\\wt' })).toThrow(/active/);
+  });
+});
+
+describe('retry_safe', () => {
+  const repo2 = { id: 'r1', local_path: 'E:/repos/erp', default_branch: 'main', project_key: 'ERP', project_priority: 2, project_deadline: null, project_status: 'active' };
+  const b2 = { employee_id: 'BE-001', repository_id: '00000000-0000-0000-0000-000000000001', task_ref: 'ERP-1', prompt: 'p', idempotency_key: 'k1' };
+
+  it('defaults_to_safe_for_read_only_qa_and_unsafe_for_coding_unless_the_ceo_says_otherwise', () => {
+    const j = (o: Record<string, unknown>) => buildJob(parseJobRequest({ ...b2, ...o }), repo2, { worktreesRoot: 'E:\\wt' });
+    expect(j({ class: 'qa' }).retrySafe).toBe(true);
+    expect(j({ class: 'coding' }).retrySafe).toBe(false);
+    expect(j({ class: 'coding', retry_safe: true }).retrySafe).toBe(true);
+    expect(j({ class: 'qa', retry_safe: false }).retrySafe).toBe(false);
+    expect(() => parseJobRequest({ ...b2, class: 'qa', retry_safe: 'yes' })).toThrow(ValidationError);
+  });
+});

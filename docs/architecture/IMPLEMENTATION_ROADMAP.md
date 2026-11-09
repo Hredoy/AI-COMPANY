@@ -13,7 +13,8 @@ One department (Engineering) · several real employee sessions · office reflect
 | 2 | Organisation & workforce: departments, templates, 24 employees seeded, hire-with-approval | rooms/avatars/desks from API; **simulated** roster labelled as such | 24 employees in DB and visible in 3D and 2D; hire flow needs CEO approval |
 | 3 | Multi-project: projects, repos, budgets, isolation, dependencies | project filter in office | three projects isolated in tests |
 | 4 | Event bus + office-state service | real events drive poses; snapshot/reconnect | killing the socket shows stale badge then recovers |
-| 5 | AI gateway + one real Agent SDK session | working/blocked/idle from real sessions | a real task runs in a worktree; avatar reflects it truthfully |
+| 5 | Agent runtime: sessions, worktrees, scheduler, heartbeats, recovery, execution profiles (Claude Code, Codex) | working/blocked/idle from real transitions | a task runs in a worktree; avatar reflects it truthfully; crash + recovery preserves work (live model run pending a logged-in profile) |
+| 5b | API-key gateway profiles (OmniRoute): per-class model routing, gateway preflight, explicit retry-safe fallback | none | gateway profile passes preflight; coding/QA use their configured models; fallback only for retry-safe jobs (live check pending a running gateway) |
 | 6 | Orchestrator/CTO, Plane boundary, assignment | workstation screens show tasks | direct + auto assignment; Plane **live check pending until instance configured** |
 | 7 | Chat + meeting orchestrator | conference room, speaker highlight | meeting → decision report → CEO approval gates task creation |
 | 8 | Second Brain & learning | memory panels | cross-employee retrieval with source refs; isolation test |

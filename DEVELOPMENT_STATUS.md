@@ -3,9 +3,20 @@
 _Last updated: 2026-11-09_
 
 ## Current phase
-**Phase 4 - Event bus + office-state service: implemented on branch `phase-4-office-state`, awaiting CEO review/merge.** Phases 1-3 are merged into `main`. Phase 5 not started.
+**Phase 5 - Agent runtime: implemented on branch `phase-5-agent-runtime`, awaiting CEO review/merge.** Phases 1-4 are merged into `main`. The real-model run is **pending a dedicated logged-in profile** (see "Not verified"); everything else is verified offline and live with a scripted runner. Phase 5b (AI provider gateway) is next after review.
 
 ## Completed (verified by running)
+- **Phase 5b (OmniRoute / API-key gateways):**
+  - Profiles can point a vendor CLI at an API gateway: `authMode: api_key` + `apiKeyEnv` (a variable NAME) + `baseUrl` (https, or http on localhost only; no credentials/query in the URL), optional `model` and per-class `models` (e.g. `auto/coding`, `auto/fast`). Claude Code gets `ANTHROPIC_BASE_URL` + `ANTHROPIC_AUTH_TOKEN`; Codex gets a custom provider through `-c` overrides with the key in the child env only (never argv). Examples in `config/profiles.example.json` (disabled by default).
+  - Preflight for a gateway profile calls `GET <base>/v1/models` with the key, so a dead gateway or a rejected key is caught before work is assigned (key never appears in a reason).
+  - Explicit fallback: a profile with `fallbackOnly: true` is used only for jobs marked retry-safe (read-only QA by default; coding only with `retry_safe: true`) and only when no primary profile can start them. A waiting or running job is never silently moved to another provider. OmniRoute's own combos/fallback happen inside the gateway.
+  - Tests: execution-engine 55/55 (+1 skipped), worker-manager 57/57. **Not verified live:** OmniRoute is installed (`omniroute` CLI) but was not running and no key was available; its Anthropic route for Claude Code (`/v1/messages`) is not confirmed by its public docs, and the Codex `-c` provider overrides were checked only against a fake process.
+
+- **Phase 5:**
+  - Laravel owns session state: `agent_sessions` (state machine `starting/running/waiting/blocked/completed/failed/interrupted/stopped`, 409 on invalid transitions), preconditions (active employee, `ProjectAccess`, budget, worktree lock), idempotent start, heartbeat + 90 s lease, lease expiry -> `interrupted`, cost recording once per key with `can_continue`, execution logs, recovery events. Office events are published **only** from accepted transitions/heartbeats (origin `worker-manager`). Internal endpoints require `X-Internal-Key` (empty server key = refuse all).
+  - `services/execution-engine` (library): git worktrees (validated branch names, refuses to remove a dirty worktree), path/command guard (outside-worktree paths, `git push/merge/branch -d/--force`, `rm -rf /`), SDK option builder (`dontAsk`, `settingSources: []`, scrubbed env, 20% budget headroom), message mapper, `AgentSdkRunner` (PreToolUse guard, abort, auth/rate-limit/budget mapping), `CodexRunner` (workspace-write sandbox, prompt on stdin), execution profiles (no secrets; subscription or api-key-by-env-name) with `claude auth status` preflight (refuses logged-out or login expiring within 2 h), `FakeRunner`.
+  - `services/worker-manager` (127.0.0.1:15104, `scripts/worker-manager.ps1`): BullMQ queue `aico-jobs`, scheduler (global/class/profile limits, priority > deadline > age, profile cooldown with no account rotation), session lifecycle (heartbeats, logs, cost, blocked/waiting, budget abort, lease-loss stops the runner, shutdown interrupts and keeps the worktree), recovery (boot + every 60 s: expire leases, inspect worktree, resume / restart with changes preserved / reassign / fail), control API (`POST /jobs`, `GET /status`, `/pause`, `/resume`).
+  - Live scenario (scripted runner, real API + Postgres + Redis + office-state + worker-manager): 3 projects, jobs for BE-001/FE-001/APP-001 -> `working` deltas from real transitions; worker killed with `Stop-Process -Force` mid-session -> all three shown `offline` (lease), worktrees intact, an uncommitted file kept byte-for-byte; restart -> `expired 3, resumed 3`, sessions completed, `available / Implementation finished, awaiting review`, clean worktrees removed, dirty one kept, exactly 1 session per employee, locks released, cost recorded once.
 - **Phase 1:** infra stack, auth (Argon2id, Sanctum, TOTP MFA), RBAC, append-only audit log, throttling, web shell.
 - **Phase 2:**
   - Departments (create/rename/deactivate; 409 if active employees), employees with manager hierarchy (`employees.manager_id`, cycle-checked).
@@ -32,8 +43,11 @@ _Last updated: 2026-11-09_
 ## Test results (2026-11-09)
 | Suite | Result |
 |---|---|
-| `php artisan test` (apps/api) | 118/118 pass |
-| `pnpm -r test`: events 24/24, office-state 35/35 (real Redis), web 35/35 | pass |
+| `php artisan test` (apps/api) | 142/142 pass |
+| `pnpm -r test`: events 24/24, office-state 35/35 (real Redis), web 35/35, execution-engine 45/45 (+1 live test skipped), worker-manager 52/52 (real Redis) | pass |
+| `pnpm -r typecheck`, `pnpm -r build` | pass |
+| Offline SDK smoke: real `claude.exe` via `pathToClaudeCodeExecutable` with an empty config dir (logged out) -> `started`, then `finished failed/auth`, no cost event, no model call | verified |
+| Live Phase 5 scenario with scripted runner (see Completed), crash + recovery | verified |
 | `pnpm -r build` | pass |
 | `scripts/health.ps1` | exit 0 |
 | Live smoke (Phase 2): roster = 24 all `simulated`, layout, invalid hire = 422, unauthenticated = 401 | verified |
@@ -41,6 +55,9 @@ _Last updated: 2026-11-09_
 | Live multi-project scenario (Phase 3) against the running API (3 projects/3 repos/3 orgs, isolation matrix, worktree locks, independent budgets, dependency cycle refusal, audited denials) | 30/30 checks passed; dev DB reseeded afterwards |
 
 ## Not verified
+- **No real model run yet.** The live test (`AICO_LIVE_AGENT_TEST=1`) is written and skipped until a dedicated profile exists. Steps (the CEO does these in a terminal; no token is ever pasted into chat or stored by the platform): `set CLAUDE_CONFIG_DIR=E:\AI-COMPANY\.profiles\claude-aico`, `claude auth login`, copy `config/profiles.example.json` to `config/profiles.json`, then `scripts/live-agent-test.ps1`. Optionally the same for Codex with `CODEX_HOME`.
+- **Codex JSON event names** (`thread.started`, `item.completed`, `turn.completed`, ...) follow the Codex docs but were not seen from a real run (no Codex login); only the `--json`/`-C`/`-s` flags were confirmed with `codex exec --help`.
+- The default Claude Code login expires **2026-11-10**; the preflight refuses work inside 2 h of expiry.
 - The 3D scene has **not been visually inspected in a browser** (only build, unit tests and API data checks).
 - Plane, GitHub, Claude Agent SDK, OpenAI: not started.
 
@@ -48,7 +65,12 @@ _Last updated: 2026-11-09_
 Unauthenticated requests without `Accept: application/json` returned 500 (login-route redirect). Fixed with a regression test (`redirectGuestsTo(null)`).
 
 ## Known issues / deferred
-- **No real event producer yet:** only the flagged manual endpoint publishes events. Worker-manager (Phase 5) will be the first real producer. Until then the office honestly shows everyone as available.
+- Worker-manager is now the real event producer; with no profile configured, jobs wait and the office shows everyone available. `AICO_FAKE_RUNNER=1` (scripted, no model) exists for the offline scenario and must never be set in real use.
+- Subscription use: platform runs share the plan limit with the CEO's own interactive Claude Code (Pro is small). Default is 1 session per subscription profile; `total_cost_usd` is an API-equivalent estimate, not a bill. Anthropic's SDK docs say third parties may not offer claude.ai login to others: this stays single-user and local.
+- Cost reports arrive at the end of a run (the SDK result), so mid-run `budget_exceeded` relies on the SDK's own `maxBudgetUsd` (20% headroom) plus the next cost report.
+- BullMQ keeps finished jobs 7 days because recovery needs the original job data. Recovery attempts per task are capped at 2 (`recovery_count`).
+- The command guard is text-based and fails closed: a `git commit -m "... push ..."` on one command line can be refused.
+- Sessions/logs are API-only (`GET /sessions`, `/sessions/{id}/logs`); no staff panel yet.
 - 3D motion/poses (typing arms, walking, markers, fade) are **not visually verified** in a browser; logic is covered by unit tests and the live feed was verified at the protocol level.
 - Walking is a straight line between desk and idle spot (no pathfinding); meeting events only show a marker, no movement to the conference room (Phase 7).
 - Office state history table (`office_state_events`) not built; Redis stream retention (MAXLEN ~10000) is the only history.
@@ -70,8 +92,11 @@ Unauthenticated requests without `Accept: application/json` returned 500 (login-
 - Dev `.env` holds a generated CEO password (gitignored). Rotate and enable MFA before real use.
 
 ## Blockers / open decisions
-- V1 still open: Agent SDK capabilities, Plane instance URL + token support, real-time transport.
+- V1 partly closed (Agent SDK verified in Phase 5); still open: Plane instance URL + token support.
+- Phase 5b is implemented for API-key gateways (OmniRoute); live verification needs the running gateway and a key.
 
 ## Next actions
-1. CEO review/merge of `phase-4-office-state`; open the app and watch the office react to manual events (set `OFFICE_ALLOW_MANUAL_EVENTS=true`).
-2. Phase 5: AI gateway + first real Agent SDK session in a git worktree, emitting real events. Needs the open V1 verification (Agent SDK capabilities, credentials via env).
+1. CEO review/merge of `phase-5-agent-runtime`.
+2. Create the dedicated login profile and run `scripts/live-agent-test.ps1` (first real model run).
+3. Start OmniRoute, create a gateway key, `set OMNIROUTE_API_KEY` (root `.env`), enable `omniroute-claude` in `config/profiles.json`, and confirm the preflight passes; then run a tiny live task through it. Direct OpenAI API (without OmniRoute) is not built; add it only if wanted.
+4. Phase 6 (orchestrator, Plane boundary).

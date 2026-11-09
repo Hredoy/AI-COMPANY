@@ -1,0 +1,55 @@
+{
+  "profiles": [
+    {
+      "id": "claude-aico",
+      "name": "Claude Code (dedicated subscription login)",
+      "kind": "claude-code",
+      "authMode": "subscription",
+      "configDir": "E:\\AI-COMPANY\\.profiles\\claude-aico",
+      "maxConcurrent": 1,
+      "allowedTaskClasses": ["coding", "qa"],
+      "priority": 1,
+      "enabled": true
+    },
+    {
+      "id": "codex-aico",
+      "name": "Codex (dedicated ChatGPT login)",
+      "kind": "codex",
+      "authMode": "subscription",
+      "configDir": "E:\\AI-COMPANY\\.profiles\\codex-aico",
+      "maxConcurrent": 1,
+      "allowedTaskClasses": ["coding", "qa"],
+      "priority": 2,
+      "enabled": false
+    },
+    {
+      "id": "omniroute-claude",
+      "name": "OmniRoute gateway via Claude Code (API key)",
+      "kind": "claude-code",
+      "authMode": "api_key",
+      "apiKeyEnv": "OMNIROUTE_API_KEY",
+      "baseUrl": "http://localhost:20128",
+      "model": "auto/coding",
+      "models": { "coding": "auto/coding", "qa": "auto/fast" },
+      "maxConcurrent": 3,
+      "allowedTaskClasses": ["coding", "qa"],
+      "priority": 10,
+      "fallbackOnly": true,
+      "enabled": false
+    },
+    {
+      "id": "omniroute-codex",
+      "name": "OmniRoute gateway via Codex (API key)",
+      "kind": "codex",
+      "authMode": "api_key",
+      "apiKeyEnv": "OMNIROUTE_API_KEY",
+      "baseUrl": "http://localhost:20128/v1",
+      "model": "auto/coding",
+      "maxConcurrent": 3,
+      "allowedTaskClasses": ["coding", "qa"],
+      "priority": 11,
+      "fallbackOnly": true,
+      "enabled": false
+    }
+  ]
+}
