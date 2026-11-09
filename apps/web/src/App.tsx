@@ -37,7 +37,7 @@ export function App() {
       </nav>
       <main className="min-h-0 flex-1">
         {view === 'office' && <Office />}
-        {view === 'tasks' && <TasksView canWrite={['ceo', 'admin', 'manager'].includes(user.role)} />}
+        {view === 'tasks' && <TasksView canWrite={['ceo', 'admin', 'manager'].includes(user.role)} role={user.role} />}
         {view === 'chat' && <ChatView canWrite={['ceo', 'admin', 'manager'].includes(user.role)} />}
         {view === 'meetings' && <MeetingsView canWrite={['ceo', 'admin', 'manager'].includes(user.role)} isCeo={user.role === 'ceo'} />}
         {view === 'memory' && <MemoryView isCeo={user.role === 'ceo'} />}

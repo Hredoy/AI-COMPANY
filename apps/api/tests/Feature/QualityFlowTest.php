@@ -142,4 +142,27 @@ class QualityFlowTest extends TestCase
         $this->postJson("/api/v1/findings/$id/fix")->assertStatus(409)->assertJsonPath('error.code', 'invalid_state');
         $this->postJson("/api/v1/findings/$id/waive", ['reason' => 'r'])->assertStatus(409)->assertJsonPath('error.code', 'invalid_state');
     }
+
+    public function test_advance_with_stale_from_status_409_and_does_not_skip_a_stage(): void
+    {
+        $t = $this->task('in_review');
+        $this->as('manager');
+        $this->postJson("/api/v1/tasks/{$t->id}/advance", ['from' => 'in_review'])->assertOk()->assertJsonPath('data.status', 'qa');
+        $this->postJson("/api/v1/tasks/{$t->id}/advance", ['from' => 'in_review'])->assertStatus(409)->assertJsonPath('error.code', 'invalid_transition');
+        $this->assertSame('qa', $t->fresh()->status);
+    }
+
+    public function test_findings_list_is_capped_at_200_newest_first(): void
+    {
+        $t = $this->task('qa');
+        $this->as('manager');
+        $rows = [];
+        for ($i = 0; $i < 205; $i++) {
+            $rows[] = ['id' => (string) \Illuminate\Support\Str::uuid(), 'task_id' => $t->id, 'stage' => 'qa', 'severity' => 'low', 'title' => "f$i", 'detail' => '', 'status' => 'open', 'source' => 'human', 'created_at' => now()->addSeconds($i), 'updated_at' => now()];
+        }
+        DB::table('findings')->insert($rows);
+        $r = $this->getJson("/api/v1/tasks/{$t->id}/findings")->assertOk();
+        $this->assertCount(200, $r->json('data'));
+        $this->assertSame('f204', $r->json('data.0.title'));
+    }
 }

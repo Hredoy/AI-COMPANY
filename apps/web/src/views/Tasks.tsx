@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { ProjectSummary, RosterItem, TaskStatus, TaskSummary } from '@aico/shared-types';
 import { ApiError, apiGet, apiPost } from '../api/client';
+import { FINDINGS_STATUSES, FindingsPanel } from './Findings';
 
 interface RepoOption { id: string; full_name: string }
 
@@ -18,7 +19,7 @@ const message = (e: unknown) => {
 };
 
 /** Tasks: list, create, assign (explicit or automatic), dispatch to the runtime. The API enforces who may write; `canWrite` only hides controls. */
-export function TasksView({ canWrite }: { canWrite: boolean }) {
+export function TasksView({ canWrite, role = canWrite ? 'manager' : 'viewer' }: { canWrite: boolean; role?: string }) {
   const [tasks, setTasks] = useState<TaskSummary[] | null>(null);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [roster, setRoster] = useState<RosterItem[]>([]);
@@ -79,7 +80,7 @@ export function TasksView({ canWrite }: { canWrite: boolean }) {
           <tbody>
             {tasks.map((t) => (
               <TaskRow
-                key={t.id} t={t} roster={roster} repos={repos[t.project_id] ?? []} canWrite={canWrite} notice={notice[t.id]}
+                key={t.id} t={t} role={role} onChanged={() => void load()} roster={roster} repos={repos[t.project_id] ?? []} canWrite={canWrite} notice={notice[t.id]}
                 onAssign={(code) => act(async () => { await apiPost(`/tasks/${t.id}/assign`, { employee_id: code }); })}
                 onAuto={() => act(async () => { await apiPost(`/tasks/${t.id}/assign`, { auto: true }); })}
                 onCancel={() => act(async () => { await apiPost(`/tasks/${t.id}/cancel`, {}); })}
@@ -132,18 +133,21 @@ interface RowProps {
   repos: RepoOption[];
   canWrite: boolean;
   notice: string | undefined;
+  role: string;
+  onChanged: () => void;
   onAssign: (code: string) => void;
   onAuto: () => void;
   onCancel: () => void;
   onDispatch: (repoId: string) => void;
 }
 
-function TaskRow({ t, roster, repos, canWrite, notice, onAssign, onAuto, onCancel, onDispatch }: RowProps) {
+function TaskRow({ t, roster, repos, canWrite, notice, role, onChanged, onAssign, onAuto, onCancel, onDispatch }: RowProps) {
   const [pick, setPick] = useState('');
   const [repo, setRepo] = useState('');
   const repoId = repo || repos[0]?.id || '';
   const assignable = ['created', 'planned', 'assigned'].includes(t.status);
   return (
+    <>
     <tr className="border-t border-slate-800 align-top" aria-label={t.title}>
       <td className="p-2">
         <span className="font-mono text-xs text-slate-400">{t.project_key}</span> {t.title}
@@ -183,5 +187,9 @@ function TaskRow({ t, roster, repos, canWrite, notice, onAssign, onAuto, onCance
         </td>
       )}
     </tr>
+    {FINDINGS_STATUSES.includes(t.status) && (
+      <tr><td colSpan={canWrite ? 4 : 3} className="p-2"><FindingsPanel task={t} role={role} onChanged={onChanged} /></td></tr>
+    )}
+    </>
   );
 }

@@ -21,7 +21,7 @@ class FindingController extends Controller
     public function index(Task $task): JsonResponse
     {
         return response()->json([
-            'data' => Finding::where('task_id', $task->id)->orderBy('created_at')->get()->map->toApi()->values(),
+            'data' => Finding::where('task_id', $task->id)->orderByDesc('created_at')->limit(200)->get()->map->toApi()->values(),
             'blocking' => $this->findings->blocking($task)->map->toApi()->values(),
         ]);
     }

@@ -1,4 +1,4 @@
-import type { ApiErrorBody, MemoryKind, MemoryNote, MemoryNoteDetail, MemoryScope } from '@aico/shared-types';
+import type { ApiErrorBody, Finding, FindingSeverity, FindingStage, MemoryKind, MemoryNote, MemoryNoteDetail, MemoryScope } from '@aico/shared-types';
 
 export class ApiError extends Error {
   override name = 'ApiError';
@@ -50,3 +50,13 @@ export function listMemory(f: MemoryFilters = {}) {
 export const getMemory = (id: string) => apiGet<{ data: MemoryNoteDetail }>(`/memory/${encodeURIComponent(id)}`);
 export const decideMemory = (id: string, decision: 'approve' | 'reject') => apiPost<{ data: MemoryNote }>(`/memory/${encodeURIComponent(id)}/${decision}`);
 export const createMemory = (body: { kind: MemoryKind; title: string; body: string; scope: MemoryScope; project?: string }) => apiPost<{ data: MemoryNote }>('/memory', body);
+
+const tid = (id: string) => encodeURIComponent(id);
+export const listFindings = (taskId: string) => apiGet<{ data: Finding[]; blocking: Finding[] }>(`/tasks/${tid(taskId)}/findings`);
+export const addFinding = (taskId: string, body: { stage: FindingStage; severity: FindingSeverity; title: string; detail?: string }) => apiPost<{ data: Finding }>(`/tasks/${tid(taskId)}/findings`, body);
+export const fixFinding = (id: string) => apiPost<{ data: Finding }>(`/findings/${tid(id)}/fix`);
+export const waiveFinding = (id: string, reason: string) => apiPost<{ data: Finding }>(`/findings/${tid(id)}/waive`, { reason });
+export interface ReviewResult { reviewer: string; created: number; skipped: number; status: 'ok' | 'failed'; reason: string | null }
+export const runReview = (taskId: string) => apiPost<{ data: ReviewResult }>(`/tasks/${tid(taskId)}/review`);
+export const advanceTask = (taskId: string, from: string) => apiPost<{ data: unknown }>(`/tasks/${tid(taskId)}/advance`, { from });
+export const approveTask = (taskId: string) => apiPost<{ data: unknown }>(`/tasks/${tid(taskId)}/approve`);

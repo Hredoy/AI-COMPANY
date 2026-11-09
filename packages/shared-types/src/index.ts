@@ -91,8 +91,30 @@ export interface TaskSummary {
   /** Why the current assignment was made (auto-assign explains itself). */
   assignment_reason: string | null;
   last_failure: string | null;
+  /** Open finding counts (only present on the task detail). */
+  findings_open?: { critical: number; high: number; total: number };
   created_at: string;
   updated_at: string;
+}
+
+export type FindingSeverity = 'critical' | 'high' | 'medium' | 'low' | 'info';
+export type FindingStage = 'qa' | 'security';
+export type FindingStatus = 'open' | 'fixed' | 'waived';
+
+export interface Finding {
+  id: string;
+  task_id: string;
+  stage: FindingStage;
+  severity: FindingSeverity;
+  title: string;
+  detail: string | null;
+  status: FindingStatus;
+  source: 'human' | 'model' | 'simulated';
+  reported_by: string | null;
+  waive_reason: string | null;
+  created_at: string;
+  fixed_at: string | null;
+  waived_at: string | null;
 }
 
 /** Where a message came from. `simulated` is a scripted stand-in and is always labelled as such in the UI. */

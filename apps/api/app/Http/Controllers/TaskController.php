@@ -143,6 +143,10 @@ class TaskController extends Controller
 
     public function advance(Request $request, Task $task): JsonResponse
     {
+        $d = $request->validate(['from' => ['nullable', 'string', 'max:30']]);
+        if (isset($d['from']) && $d['from'] !== $task->status) {
+            return response()->json(['error' => ['code' => 'invalid_transition', 'message' => "Task is no longer in {$d['from']}; it is in {$task->status}."]], 409);
+        }
         $to = self::NEXT_STAGE[$task->status] ?? null;
         if (! $to) {
             return response()->json(['error' => ['code' => 'invalid_transition', 'message' => "Cannot advance a task in {$task->status}."]], 409);
