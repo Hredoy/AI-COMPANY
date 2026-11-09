@@ -3,7 +3,7 @@
 _Last updated: 2026-11-09_
 
 ## Current phase
-**Phase 5 - Agent runtime: implemented on branch `phase-5-agent-runtime`, awaiting CEO review/merge.** Phases 1-4 are merged into `main`. The real-model run is **pending a dedicated logged-in profile** (see "Not verified"); everything else is verified offline and live with a scripted runner. Phase 5b (AI provider gateway) is next after review.
+**Phase 5/5b - Agent runtime: merged into `main` (local merge 57c126b, not pushed).** Phases 1-5b are on `main`. Phase 6 is in progress on `phase-6-orchestrator`. The real-model run is **pending a dedicated logged-in profile** (see "Not verified"); everything else is verified offline and live with a scripted runner. Phase 5b (AI provider gateway) is next after review.
 
 ## Completed (verified by running)
 - **Phase 5b (OmniRoute / API-key gateways):**
