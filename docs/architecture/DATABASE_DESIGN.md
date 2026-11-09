@@ -32,3 +32,5 @@ Full column-level DDL is produced with the Phase 1–2 migrations, not here, so 
 
 ## Implemented so far (Phases 1-2, see migrations for exact columns)
 users (role, MFA fields) - personal_access_tokens - audit_logs (append-only trigger) - departments - employees (employee_id, status pending|active|inactive, manager_id self-FK replaces a separate `reporting_lines` table) - employee_templates - employee_prompts (versioned: proposed|approved|superseded|rejected) - employee_skills (score nullable until evidence exists) - approval_requests (type, payload jsonb, idempotency_key) - office_rooms - office_workstations (employee_id unique) - employee_avatars (appearance params only).
+
+Phase 3 adds: projects - project_repositories (secret_ref pointer only) - project_environments (production => requires_approval) - project_members - project_dependencies (no-self check, DAG enforced in `ProjectGraph`) - project_budgets (cents; spent_cents updated by atomic increment) - budget_spend_entries (idempotency ledger) - worktree_locks (partial unique index on live rows).

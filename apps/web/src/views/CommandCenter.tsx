@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { HealthStatus } from '@aico/shared-types';
 import { ApiError, apiGet } from '../api/client';
+import { PortfolioView } from './Portfolio';
 
 export function CommandCenter() {
   const [health, setHealth] = useState<HealthStatus | null>(null);
@@ -20,7 +21,8 @@ export function CommandCenter() {
           <dt>API version</dt><dd>{health.version}</dd>
         </dl>
       )}
-      <p className="mt-6 text-slate-400">Projects, workforce, approvals and budgets appear here as their phases land.</p>
+      <PortfolioView />
+      <p className="mt-6 text-slate-400">Workforce activity, approvals and analytics appear here as their phases land.</p>
     </div>
   );
 }

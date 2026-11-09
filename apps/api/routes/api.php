@@ -2,11 +2,16 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\AuditLogController;
+use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\HireController;
 use App\Http\Controllers\OfficeController;
+use App\Http\Controllers\ProjectController;
+use App\Http\Controllers\ProjectDependencyController;
+use App\Http\Controllers\ProjectMemberController;
+use App\Http\Controllers\WorktreeController;
 use App\Http\Controllers\MfaController;
 use Illuminate\Support\Facades\Route;
 
@@ -25,6 +30,11 @@ Route::prefix('v1')->group(function () {
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('/departments', [DepartmentController::class, 'index']);
+        Route::get('/projects', [ProjectController::class, 'index']);
+        Route::get('/projects/{project}', [ProjectController::class, 'show']);
+        Route::get('/projects/{project}/access/{employee}', [ProjectMemberController::class, 'access']);
+        Route::get('/projects/{project}/dependencies', [ProjectDependencyController::class, 'index']);
+        Route::get('/projects/{project}/budget', [BudgetController::class, 'show']);
         Route::get('/office/layout', [OfficeController::class, 'layout']);
         Route::get('/office/roster', [OfficeController::class, 'roster']);
         Route::get('/employees', [EmployeeController::class, 'index']);
@@ -33,6 +43,18 @@ Route::prefix('v1')->group(function () {
         Route::post('/approvals/{approval}/approve', [HireController::class, 'approve'])->middleware('role:ceo');
         Route::post('/approvals/{approval}/reject', [HireController::class, 'reject'])->middleware('role:ceo');
         Route::middleware('role:ceo,admin')->group(function () {
+            Route::put('/projects/{project}/members/{employee}', [ProjectMemberController::class, 'put']);
+            Route::delete('/projects/{project}/members/{employee}', [ProjectMemberController::class, 'destroy']);
+            Route::post('/repositories/{repository}/worktrees', [WorktreeController::class, 'acquire']);
+            Route::delete('/worktrees/{lock}', [WorktreeController::class, 'release']);
+            Route::put('/projects/{project}/budget', [BudgetController::class, 'set']);
+            Route::post('/projects/{project}/budget/spend', [BudgetController::class, 'spend']);
+            Route::post('/projects/{project}/dependencies', [ProjectDependencyController::class, 'store']);
+            Route::delete('/projects/{project}/dependencies/{dependsOn}', [ProjectDependencyController::class, 'destroy']);
+            Route::post('/projects', [ProjectController::class, 'store']);
+            Route::patch('/projects/{project}', [ProjectController::class, 'update']);
+            Route::post('/projects/{project}/repositories', [ProjectController::class, 'addRepository']);
+            Route::post('/projects/{project}/environments', [ProjectController::class, 'addEnvironment']);
             Route::get('/approvals', [HireController::class, 'index']);
             Route::post('/employees/hire', [HireController::class, 'hire']);
             Route::patch('/employees/{employee}/prompt', [EmployeeController::class, 'proposePrompt']);

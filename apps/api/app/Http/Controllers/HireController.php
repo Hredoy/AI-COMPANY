@@ -36,6 +36,13 @@ class HireController extends Controller
 
     public function approve(Request $request, ApprovalRequest $approval): JsonResponse
     {
+        if ($approval->type === 'budget_increase') {
+            if (! app(\App\Services\BudgetService::class)->approveIncrease($approval, $request->user())) {
+                return response()->json(['error' => ['code' => 'not_pending', 'message' => 'This request was already decided.']], 409);
+            }
+
+            return response()->json(['data' => $approval->fresh()]);
+        }
         $employee = $this->hires->approve($approval, $request->user());
         if (! $employee) {
             return response()->json(['error' => ['code' => 'not_pending', 'message' => 'This request was already decided.']], 409);
@@ -46,6 +53,11 @@ class HireController extends Controller
 
     public function reject(Request $request, ApprovalRequest $approval): JsonResponse
     {
+        if ($approval->type === 'budget_increase') {
+            app(\App\Services\BudgetService::class)->rejectIncrease($approval, $request->user());
+
+            return response()->json(['data' => $approval->fresh()]);
+        }
         $this->hires->reject($approval, $request->user());
 
         return response()->json(['data' => $approval->fresh()]);
