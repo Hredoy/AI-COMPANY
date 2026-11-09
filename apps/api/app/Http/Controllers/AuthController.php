@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Hash;
 
 class AuthController extends Controller
 {
-    public function login(LoginRequest $request): JsonResponse
+    public function login(LoginRequest $request, \PragmaRX\Google2FA\Google2FA $google2fa): JsonResponse
     {
         $user = User::where('email', $request->string('email')->lower())->first();
 
@@ -19,6 +19,16 @@ class AuthController extends Controller
         $ok = Hash::check($request->string('password'), $user->password ?? Hash::make('x'));
         if (! $user || ! $ok) {
             return $this->error('invalid_credentials', 'Invalid email or password.', 401);
+        }
+
+        if ($user->mfa_enabled) {
+            $step = $request->filled('otp')
+                ? $google2fa->verifyKeyNewer($user->mfa_secret, (string) $request->input('otp'), $user->mfa_last_step, 1)
+                : false;
+            if ($step === false) {
+                return $this->error('mfa_required', 'A valid one-time code is required.', 401);
+            }
+            $user->forceFill(['mfa_last_step' => $step])->save();
         }
 
         $token = $user->createToken('api')->plainTextToken;
