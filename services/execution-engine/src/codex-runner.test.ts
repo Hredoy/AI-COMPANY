@@ -126,3 +126,33 @@ describe('CodexRunner', () => {
     expect(() => new CodexRunner({ profile: other, baseEnv })).toThrow(/codex/i);
   });
 });
+
+describe('CodexRunner via a gateway profile', () => {
+  const gwProfile = loadProfiles({ profiles: [{ id: 'omni-codex', name: 'OmniRoute (Codex)', kind: 'codex', authMode: 'api_key', apiKeyEnv: 'OMNIROUTE_API_KEY', baseUrl: 'http://localhost:20128', allowedTaskClasses: ['coding'] }] })[0]!;
+  const gwEnv = { Path: 'C:\bin', SystemRoot: 'C:\Windows', OMNIROUTE_API_KEY: 'sk-omni', OPENAI_API_KEY: 'sk-leak' };
+
+  it('points_codex_at_the_gateway_with_a_custom_provider_and_never_puts_the_key_in_argv', async () => {
+    const s = setup((c) => c.finish(0, ok));
+    await collect(new CodexRunner({ profile: gwProfile, spawn: s.spawn, baseEnv: gwEnv, killTree: s.killTree }).run({ ...spec, model: 'auto/coding' }, new AbortController().signal));
+    const args = s.calls[0]!.args;
+    const overrides = args.filter((a, i) => args[i - 1] === '-c');
+    expect(overrides).toEqual(expect.arrayContaining([
+      'model_provider="aico_gateway"',
+      'model_providers.aico_gateway.base_url="http://localhost:20128/v1"',
+      'model_providers.aico_gateway.env_key="AICO_GATEWAY_KEY"',
+      'model_providers.aico_gateway.requires_openai_auth=false',
+    ]));
+    expect(args[args.indexOf('-m') + 1]).toBe('auto/coding');
+    expect(args.join(' ')).not.toContain('sk-omni');
+    expect(s.calls[0]!.opts.env).toEqual({ Path: 'C:\bin', SystemRoot: 'C:\Windows', AICO_GATEWAY_KEY: 'sk-omni' });
+    expect(args.slice(0, 2)).toEqual(['exec', '--json']);
+    expect(args[args.indexOf('-s') + 1]).toBe('workspace-write');
+  });
+
+  it('does_not_double_the_v1_suffix', async () => {
+    const p = loadProfiles({ profiles: [{ ...gwProfile, apiKeyEnv: 'OMNIROUTE_API_KEY', baseUrl: 'http://localhost:20128/v1' }] })[0]!;
+    const s = setup((c) => c.finish(0, ok));
+    await collect(new CodexRunner({ profile: p, spawn: s.spawn, baseEnv: gwEnv, killTree: s.killTree }).run(spec, new AbortController().signal));
+    expect(s.calls[0]!.args).toContain('model_providers.aico_gateway.base_url="http://localhost:20128/v1"');
+  });
+});

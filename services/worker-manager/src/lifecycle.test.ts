@@ -200,3 +200,30 @@ describe('runSession', () => {
     expect(api.transitions()).toEqual(['running', 'completed']);
   });
 });
+
+describe('model routing', () => {
+  const gw = loadProfiles({ profiles: [{ id: 'omniroute', name: 'o', kind: 'claude-code', authMode: 'api_key', apiKeyEnv: 'OMNIROUTE_API_KEY', baseUrl: 'http://localhost:20128', model: 'auto', models: { coding: 'auto/coding', qa: 'auto/fast' }, allowedTaskClasses: ['coding', 'qa'] }] })[0]!;
+  const env = { Path: 'C:\bin', OMNIROUTE_API_KEY: 'sk-omni' };
+
+  it('uses_the_profile_model_for_the_task_class_and_a_job_model_overrides_it', async () => {
+    const a = deps(happy, { profile: gw, baseEnv: env });
+    await runSession(job({ class: 'coding' }), a.d);
+    expect(a.runner.specs[0]!.model).toBe('auto/coding');
+    expect(a.runner.specs[0]!.extraEnv).toEqual({ ANTHROPIC_BASE_URL: 'http://localhost:20128', ANTHROPIC_AUTH_TOKEN: 'sk-omni' });
+
+    const b = deps(happy, { profile: gw, baseEnv: env });
+    await runSession(job({ id: 'j2', idempotencyKey: 'j2', class: 'qa' }), b.d);
+    expect(b.runner.specs[0]!.model).toBe('auto/fast');
+
+    const c = deps(happy, { profile: gw, baseEnv: env });
+    await runSession(job({ id: 'j3', idempotencyKey: 'j3', model: 'openai/gpt-5.4' }), c.d);
+    expect(c.runner.specs[0]!.model).toBe('openai/gpt-5.4');
+  });
+
+  it('a_missing_gateway_key_fails_the_session_as_auth_before_any_run', async () => {
+    const { d, runner } = deps(happy, { profile: gw, baseEnv: { Path: 'x' } });
+    const out = await runSession(job(), d);
+    expect(out).toMatchObject({ status: 'failed', reason: 'auth' });
+    expect(runner.specs).toHaveLength(0);
+  });
+});

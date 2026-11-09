@@ -99,3 +99,79 @@ describe('preflight', () => {
     expect(seen).toEqual({ Path: 'p', CLAUDE_CONFIG_DIR: 'E:\\profiles\\aico' });
   });
 });
+
+const gw = { id: 'omniroute', name: 'OmniRoute', kind: 'claude-code', authMode: 'api_key', apiKeyEnv: 'OMNIROUTE_API_KEY', baseUrl: 'http://localhost:20128', allowedTaskClasses: ['coding', 'qa'], models: { coding: 'auto/coding', qa: 'auto/fast' }, model: 'auto' };
+
+describe('gateway profiles (OmniRoute)', () => {
+  it('loads_a_gateway_profile_with_models_per_class', () => {
+    const p = loadProfiles({ profiles: [gw] })[0]!;
+    expect(p).toMatchObject({ baseUrl: 'http://localhost:20128', model: 'auto', models: { coding: 'auto/coding', qa: 'auto/fast' }, fallbackOnly: false });
+    expect(loadProfiles({ profiles: [{ ...gw, baseUrl: 'http://127.0.0.1:20128/' }] })[0]!.baseUrl).toBe('http://127.0.0.1:20128');
+    expect(loadProfiles({ profiles: [{ ...gw, fallbackOnly: true }] })[0]!.fallbackOnly).toBe(true);
+  });
+
+  it('rejects_unsafe_base_urls_and_bad_models', () => {
+    for (const baseUrl of ['http://gateway.example.com', 'ftp://localhost', 'not a url', 'https://user:pw@gw.example.com', 'https://gw.example.com/?key=abc', 'https://gw.example.com/#x']) {
+      expect(() => loadProfiles({ profiles: [{ ...gw, baseUrl }] }), baseUrl).toThrow(/baseUrl/);
+    }
+    expect(() => loadProfiles({ profiles: [{ ...gw, authMode: 'subscription', configDir: 'E:\\x', apiKeyEnv: undefined }] })).toThrow(/baseUrl/);
+    expect(() => loadProfiles({ profiles: [{ ...gw, model: 'bad model!' }] })).toThrow(/model/);
+    expect(() => loadProfiles({ profiles: [{ ...gw, models: { deploy: 'x' } }] })).toThrow(/models/);
+    expect(loadProfiles({ profiles: [{ ...gw, baseUrl: 'https://gw.example.com' }] })).toHaveLength(1); // https to a remote host is fine
+  });
+
+  it('claude_gateway_env_uses_auth_token_and_base_url_never_the_api_key_variable', () => {
+    const env = childEnv(loadProfiles({ profiles: [gw] })[0]!, { Path: 'C:\bin', OMNIROUTE_API_KEY: 'sk-omni', ANTHROPIC_API_KEY: 'leak', OPENAI_API_KEY: 'leak2' });
+    expect(env).toEqual({ Path: 'C:\bin', ANTHROPIC_BASE_URL: 'http://localhost:20128', ANTHROPIC_AUTH_TOKEN: 'sk-omni' });
+  });
+
+  it('codex_gateway_env_carries_only_the_gateway_key_under_a_fixed_name', () => {
+    const p = loadProfiles({ profiles: [{ ...gw, id: 'omni-codex', kind: 'codex', baseUrl: 'http://localhost:20128/v1' }] })[0]!;
+    expect(childEnv(p, { Path: 'x', OMNIROUTE_API_KEY: 'sk-omni', OPENAI_API_KEY: 'leak' })).toEqual({ Path: 'x', AICO_GATEWAY_KEY: 'sk-omni' });
+  });
+});
+
+describe('gateway preflight', () => {
+  const p = loadProfiles({ profiles: [gw] })[0]!;
+  const never: ExecFn = async () => { throw new Error('must not run'); };
+  const reply = (status: number, seen: { url?: string; auth?: string } = {}) => (async (url: string | URL | Request, init?: RequestInit) => {
+    seen.url = String(url);
+    seen.auth = (init?.headers as Record<string, string>)?.Authorization;
+    return new Response('{}', { status });
+  }) as unknown as typeof fetch;
+
+  it('ok_when_the_gateway_answers_models_with_the_key_and_the_key_is_not_leaked', async () => {
+    const seen: { url?: string; auth?: string } = {};
+    const r = await preflight(p, never, { now, baseEnv: { OMNIROUTE_API_KEY: 'sk-omni' }, fetch: reply(200, seen) });
+    expect(r).toEqual({ ok: true });
+    expect(seen).toEqual({ url: 'http://localhost:20128/v1/models', auth: 'Bearer sk-omni' });
+  });
+
+  it('refuses_when_the_key_is_rejected_the_gateway_is_down_or_the_variable_is_missing', async () => {
+    const rejected = await preflight(p, never, { now, baseEnv: { OMNIROUTE_API_KEY: 'sk-omni' }, fetch: reply(401) });
+    expect(rejected).toMatchObject({ ok: false });
+    expect(rejected.reason).toMatch(/rejected|401/i);
+    expect(JSON.stringify(rejected)).not.toContain('sk-omni');
+    const down = await preflight(p, never, { now, baseEnv: { OMNIROUTE_API_KEY: 'sk-omni' }, fetch: (async () => { throw new Error('ECONNREFUSED'); }) as unknown as typeof fetch });
+    expect(down.ok).toBe(false);
+    expect(down.reason).toMatch(/reach|unreachable|ECONNREFUSED/i);
+    expect((await preflight(p, never, { now, baseEnv: {}, fetch: reply(200) })).ok).toBe(false);
+    expect((await preflight(p, never, { now, baseEnv: { OMNIROUTE_API_KEY: 'k' }, fetch: reply(500) })).ok).toBe(false);
+  });
+
+  it('a_trailing_v1_in_the_base_url_does_not_double', async () => {
+    const seen: { url?: string } = {};
+    const p2 = loadProfiles({ profiles: [{ ...gw, baseUrl: 'http://localhost:20128/v1' }] })[0]!;
+    await preflight(p2, never, { now, baseEnv: { OMNIROUTE_API_KEY: 'k' }, fetch: reply(200, seen) });
+    expect(seen.url).toBe('http://localhost:20128/v1/models');
+  });
+});
+
+describe('committed example', () => {
+  it('config_profiles_example_json_loads_and_ships_gateways_disabled_and_fallback_only', () => {
+    const file = new URL('../../../config/profiles.example.json', import.meta.url);
+    const ps = loadProfiles(JSON.parse(readFileSync(file, 'utf8')));
+    expect(ps.map((p) => p.id)).toEqual(['claude-aico', 'codex-aico', 'omniroute-claude', 'omniroute-codex']);
+    for (const p of ps.filter((x) => x.baseUrl)) expect(p).toMatchObject({ enabled: false, fallbackOnly: true });
+  });
+});

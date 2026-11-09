@@ -26,3 +26,17 @@ describe('enqueue', () => {
     expect(() => buildJob(parseJobRequest(body), { ...repo, project_status: 'paused' }, { worktreesRoot: 'E:\\wt' })).toThrow(/active/);
   });
 });
+
+describe('retry_safe', () => {
+  const repo2 = { id: 'r1', local_path: 'E:/repos/erp', default_branch: 'main', project_key: 'ERP', project_priority: 2, project_deadline: null, project_status: 'active' };
+  const b2 = { employee_id: 'BE-001', repository_id: '00000000-0000-0000-0000-000000000001', task_ref: 'ERP-1', prompt: 'p', idempotency_key: 'k1' };
+
+  it('defaults_to_safe_for_read_only_qa_and_unsafe_for_coding_unless_the_ceo_says_otherwise', () => {
+    const j = (o: Record<string, unknown>) => buildJob(parseJobRequest({ ...b2, ...o }), repo2, { worktreesRoot: 'E:\\wt' });
+    expect(j({ class: 'qa' }).retrySafe).toBe(true);
+    expect(j({ class: 'coding' }).retrySafe).toBe(false);
+    expect(j({ class: 'coding', retry_safe: true }).retrySafe).toBe(true);
+    expect(j({ class: 'qa', retry_safe: false }).retrySafe).toBe(false);
+    expect(() => parseJobRequest({ ...b2, class: 'qa', retry_safe: 'yes' })).toThrow(ValidationError);
+  });
+});

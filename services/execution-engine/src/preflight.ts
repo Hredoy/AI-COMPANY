@@ -11,6 +11,19 @@ export interface PreflightResult {
 
 const MIN_REMAINING_MS = 2 * 60 * 60 * 1000;
 
+/** The gateway must be reachable and accept the key: GET <base>/v1/models. The key is never echoed in a reason. */
+async function gatewayCheck(baseUrl: string, key: string, f: typeof fetch): Promise<PreflightResult> {
+  const url = `${baseUrl.replace(/\/v1$/, '')}/v1/models`;
+  try {
+    const res = await f(url, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(5000) });
+    if (res.status === 401 || res.status === 403) return { ok: false, reason: `Gateway rejected the API key (HTTP ${res.status}).` };
+    if (!res.ok) return { ok: false, reason: `Gateway answered HTTP ${res.status}.` };
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, reason: `Cannot reach the gateway at ${baseUrl}: ${(e as Error).message}` };
+  }
+}
+
 /**
  * Asks the vendor CLI (never the credential files) whether the profile can run work now.
  * `exec` runs the vendor binary with the given scrubbed env; it is injected so tests need no CLI.
@@ -18,7 +31,7 @@ const MIN_REMAINING_MS = 2 * 60 * 60 * 1000;
 export async function preflight(
   profile: Profile,
   exec: ExecFn,
-  opts: { now?: number; baseEnv?: Record<string, string | undefined> } = {},
+  opts: { now?: number; baseEnv?: Record<string, string | undefined>; fetch?: typeof fetch } = {},
 ): Promise<PreflightResult> {
   const now = opts.now ?? Date.now();
   const baseEnv = opts.baseEnv ?? process.env;
@@ -28,7 +41,10 @@ export async function preflight(
   } catch (e) {
     return { ok: false, reason: (e as Error).message };
   }
-  if (profile.authMode === 'api_key') return { ok: true };
+  if (profile.authMode === 'api_key') {
+    if (!profile.baseUrl) return { ok: true };
+    return gatewayCheck(profile.baseUrl, baseEnv[profile.apiKeyEnv!]!, opts.fetch ?? fetch);
+  }
 
   let res: { code: number; stdout: string };
   try {

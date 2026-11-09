@@ -6,6 +6,12 @@ _Last updated: 2026-11-09_
 **Phase 5 - Agent runtime: implemented on branch `phase-5-agent-runtime`, awaiting CEO review/merge.** Phases 1-4 are merged into `main`. The real-model run is **pending a dedicated logged-in profile** (see "Not verified"); everything else is verified offline and live with a scripted runner. Phase 5b (AI provider gateway) is next after review.
 
 ## Completed (verified by running)
+- **Phase 5b (OmniRoute / API-key gateways):**
+  - Profiles can point a vendor CLI at an API gateway: `authMode: api_key` + `apiKeyEnv` (a variable NAME) + `baseUrl` (https, or http on localhost only; no credentials/query in the URL), optional `model` and per-class `models` (e.g. `auto/coding`, `auto/fast`). Claude Code gets `ANTHROPIC_BASE_URL` + `ANTHROPIC_AUTH_TOKEN`; Codex gets a custom provider through `-c` overrides with the key in the child env only (never argv). Examples in `config/profiles.example.json` (disabled by default).
+  - Preflight for a gateway profile calls `GET <base>/v1/models` with the key, so a dead gateway or a rejected key is caught before work is assigned (key never appears in a reason).
+  - Explicit fallback: a profile with `fallbackOnly: true` is used only for jobs marked retry-safe (read-only QA by default; coding only with `retry_safe: true`) and only when no primary profile can start them. A waiting or running job is never silently moved to another provider. OmniRoute's own combos/fallback happen inside the gateway.
+  - Tests: execution-engine 55/55 (+1 skipped), worker-manager 57/57. **Not verified live:** OmniRoute is installed (`omniroute` CLI) but was not running and no key was available; its Anthropic route for Claude Code (`/v1/messages`) is not confirmed by its public docs, and the Codex `-c` provider overrides were checked only against a fake process.
+
 - **Phase 5:**
   - Laravel owns session state: `agent_sessions` (state machine `starting/running/waiting/blocked/completed/failed/interrupted/stopped`, 409 on invalid transitions), preconditions (active employee, `ProjectAccess`, budget, worktree lock), idempotent start, heartbeat + 90 s lease, lease expiry -> `interrupted`, cost recording once per key with `can_continue`, execution logs, recovery events. Office events are published **only** from accepted transitions/heartbeats (origin `worker-manager`). Internal endpoints require `X-Internal-Key` (empty server key = refuse all).
   - `services/execution-engine` (library): git worktrees (validated branch names, refuses to remove a dirty worktree), path/command guard (outside-worktree paths, `git push/merge/branch -d/--force`, `rm -rf /`), SDK option builder (`dontAsk`, `settingSources: []`, scrubbed env, 20% budget headroom), message mapper, `AgentSdkRunner` (PreToolUse guard, abort, auth/rate-limit/budget mapping), `CodexRunner` (workspace-write sandbox, prompt on stdin), execution profiles (no secrets; subscription or api-key-by-env-name) with `claude auth status` preflight (refuses logged-out or login expiring within 2 h), `FakeRunner`.
@@ -87,9 +93,10 @@ Unauthenticated requests without `Accept: application/json` returned 500 (login-
 
 ## Blockers / open decisions
 - V1 partly closed (Agent SDK verified in Phase 5); still open: Plane instance URL + token support.
-- CEO to decide whether Phase 5b (OpenAI/provider gateway, routing, explicit fallback) comes before Phase 6.
+- Phase 5b is implemented for API-key gateways (OmniRoute); live verification needs the running gateway and a key.
 
 ## Next actions
 1. CEO review/merge of `phase-5-agent-runtime`.
 2. Create the dedicated login profile and run `scripts/live-agent-test.ps1` (first real model run).
-3. Phase 5b: provider gateway (OpenAI, routing, explicit CEO-configured fallback). Then Phase 6 (orchestrator, Plane boundary).
+3. Start OmniRoute, create a gateway key, `set OMNIROUTE_API_KEY` (root `.env`), enable `omniroute-claude` in `config/profiles.json`, and confirm the preflight passes; then run a tiny live task through it. Direct OpenAI API (without OmniRoute) is not built; add it only if wanted.
+4. Phase 6 (orchestrator, Plane boundary).

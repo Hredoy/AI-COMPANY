@@ -1,7 +1,7 @@
 import type { Profile, TaskClass } from '@aico/execution-engine';
 import type { Scheduler, SchedJob } from './scheduler.js';
 
-type Waiting = { id: string; class: TaskClass; projectPriority?: number | undefined; deadline?: string | null | undefined; enqueuedAt?: number | undefined };
+type Waiting = { id: string; class: TaskClass; projectPriority?: number | undefined; deadline?: string | null | undefined; enqueuedAt?: number | undefined; retrySafe?: boolean | undefined };
 
 /** Turns scheduler decisions into resolved promises: a queue worker awaits `acquire` until a profile is free. */
 export class Dispatcher {
@@ -14,7 +14,7 @@ export class Dispatcher {
   acquire(job: Waiting): Promise<Profile> {
     return new Promise((resolve) => {
       this.waiters.set(job.id, resolve);
-      this.scheduler.enqueue({ id: job.id, class: job.class, projectPriority: job.projectPriority ?? 3, deadline: job.deadline ?? null, enqueuedAt: job.enqueuedAt ?? Date.now() });
+      this.scheduler.enqueue({ id: job.id, class: job.class, projectPriority: job.projectPriority ?? 3, deadline: job.deadline ?? null, enqueuedAt: job.enqueuedAt ?? Date.now(), retrySafe: job.retrySafe });
       void this.pump();
     });
   }

@@ -104,3 +104,30 @@ describe('Scheduler', () => {
     expect((await s.tryStart())?.job.id).toBe('b');
   });
 });
+
+describe('Scheduler fallback profiles', () => {
+  const two = () => profiles({ priority: 1 }, { priority: 2, fallbackOnly: true, maxConcurrent: 3 });
+  const mk2 = (t = { now: 0 }) => new Scheduler<SchedJob>({ profiles: two(), limits: { global: 4, coding: 3, qa: 2 }, preflight: okPre, now: () => t.now });
+
+  it('fallback_profile_is_used_only_for_retry_safe_jobs_when_no_primary_can_start', async () => {
+    const s = mk2();
+    s.cooldown('p1', 60_000); // the first profile (id p1 from the helper) is rate limited
+    s.enqueue(job('unsafe', { retrySafe: false }));
+    expect(await s.tryStart()).toBeNull(); // waits; never moved to the fallback
+    s.enqueue(job('safe', { retrySafe: true, enqueuedAt: 5 }));
+    const a = await s.tryStart();
+    expect(a?.job.id).toBe('safe');
+    expect(a?.profile.id).toBe('p2');
+    expect(s.waiting().map((j) => j.id)).toEqual(['unsafe']);
+  });
+
+  it('primary_wins_when_available_and_fallback_is_never_chosen_for_unsafe_work', async () => {
+    const s = mk2();
+    s.enqueue(job('a', { retrySafe: true }));
+    expect((await s.tryStart())?.profile.id).toBe('p1');
+    s.enqueue(job('b', { retrySafe: false }));
+    expect(await s.tryStart()).toBeNull(); // p1 is full (maxConcurrent 1); b is not retry-safe
+    s.enqueue(job('c', { retrySafe: true }));
+    expect((await s.tryStart())?.profile.id).toBe('p2'); // primary full -> fallback allowed for c
+  });
+});

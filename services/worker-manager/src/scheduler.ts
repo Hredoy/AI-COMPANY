@@ -8,6 +8,8 @@ export interface SchedJob {
   /** ISO date or null. */
   deadline: string | null;
   enqueuedAt: number;
+  /** Safe to start on a CEO-configured fallback profile (read-only, or explicitly marked). */
+  retrySafe?: boolean | undefined;
 }
 
 export interface SchedulerOptions {
@@ -104,11 +106,12 @@ export class Scheduler<J extends SchedJob> {
   /** Starts (reserves) the best job that can run now, or returns null. */
   async tryStart(): Promise<{ job: J; profile: Profile } | null> {
     if (this.paused || this.active.size >= this.o.limits.global) return null;
-    const profiles = [...this.o.profiles].filter((p) => p.enabled).sort((a, b) => a.priority - b.priority);
+    const profiles = [...this.o.profiles].filter((p) => p.enabled).sort((a, b) => Number(a.fallbackOnly) - Number(b.fallbackOnly) || a.priority - b.priority);
     for (const job of this.waiting()) {
       if (this.activeOfClass(job.class) >= this.o.limits[job.class]) continue;
       for (const p of profiles) {
         if (!p.allowedTaskClasses.includes(job.class) || this.activeOn(p.id) >= p.maxConcurrent) continue;
+        if (p.fallbackOnly && !job.retrySafe) continue; // a waiting job is never moved to another provider unless it is safe to retry
         if ((this.cooling.get(p.id) ?? 0) > this.now()) continue;
         if (!(await this.preflightOf(p)).ok) continue;
         this.queue = this.queue.filter((j) => j.id !== job.id);

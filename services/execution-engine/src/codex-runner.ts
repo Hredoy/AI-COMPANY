@@ -1,6 +1,8 @@
 import { execFile, spawn as nodeSpawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { childEnv, type Profile } from './profiles.js';
+import { childEnv, GATEWAY_KEY_VAR, type Profile } from './profiles.js';
+
+const GATEWAY_PROVIDER = 'aico_gateway';
 import type { FinishReason, Runner, RunnerEvent, RunnerSpec } from './runner.js';
 
 export type SpawnFn = (cmd: string, args: string[], opts: { cwd: string; env: Record<string, string>; windowsHide?: boolean; shell?: boolean }) => ChildLike;
@@ -55,8 +57,23 @@ export class CodexRunner implements Runner {
     this.bin = o.bin ?? 'codex';
   }
 
+  /** Custom provider pointing Codex at an API gateway (e.g. OmniRoute). The key travels only in the child env, never argv. */
+  private gatewayArgs(): string[] {
+    const base = this.profile.baseUrl;
+    if (!base) return [];
+    const url = /\/v1$/.test(base) ? base : `${base}/v1`;
+    const p = `model_providers.${GATEWAY_PROVIDER}`;
+    return [
+      '-c', `model_provider="${GATEWAY_PROVIDER}"`,
+      '-c', `${p}.name="Gateway"`,
+      '-c', `${p}.base_url="${url}"`,
+      '-c', `${p}.env_key="${GATEWAY_KEY_VAR}"`,
+      '-c', `${p}.requires_openai_auth=false`,
+    ];
+  }
+
   async *run(spec: RunnerSpec, signal: AbortSignal): AsyncIterable<RunnerEvent> {
-    const args = ['exec', '--json', '-C', spec.worktree, '-s', 'workspace-write', ...(spec.model ? ['-m', spec.model] : []), ...this.extraArgs, '-'];
+    const args = ['exec', '--json', '-C', spec.worktree, '-s', 'workspace-write', ...this.gatewayArgs(), ...(spec.model ? ['-m', spec.model] : []), ...this.extraArgs, '-'];
     let child: ChildLike;
     try {
       child = this.spawn(this.bin, args, { cwd: spec.worktree, env: childEnv(this.profile, this.baseEnv), windowsHide: true });

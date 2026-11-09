@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { profileEnv, type GitWorktrees, type Profile, type Runner, type RunnerSpec, type TaskClass } from '@aico/execution-engine';
+import { modelFor, profileEnv, type GitWorktrees, type Profile, type Runner, type RunnerSpec, type TaskClass } from '@aico/execution-engine';
 import { ApiError, type ApiClient } from './api.js';
 import type { SchedJob } from './scheduler.js';
 
@@ -127,7 +127,7 @@ export async function runSession(job: Job, d: LifecycleDeps): Promise<SessionOut
     spec = {
       prompt: job.prompt, worktree: job.worktreePath, taskClass: job.class,
       extraEnv: profileEnv(d.profile, d.baseEnv ?? process.env),
-      ...(job.model ? { model: job.model } : {}),
+      ...(modelFor(d.profile, job.class, job.model) ? { model: modelFor(d.profile, job.class, job.model)! } : {}),
       ...(job.taskCapCents !== undefined ? { taskCapCents: job.taskCapCents } : {}),
       ...(job.resume?.sdkSessionId ? { resume: job.resume.sdkSessionId } : {}),
       ...(d.claudeExecutable ? { pathToClaudeCodeExecutable: d.claudeExecutable } : {}),
