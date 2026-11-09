@@ -1,0 +1,15 @@
+{
+  "profiles": [
+    {
+      "id": "claude-aico",
+      "name": "Claude Code (dedicated subscription login)",
+      "kind": "claude-code",
+      "authMode": "subscription",
+      "configDir": "E:\AI-COMPANY\.profiles\claude-aico",
+      "maxConcurrent": 1,
+      "allowedTaskClasses": ["coding", "qa"],
+      "priority": 1,
+      "enabled": true
+    }
+  ]
+}
