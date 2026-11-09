@@ -2,10 +2,14 @@ import type { ApiErrorBody, Finding, FindingSeverity, FindingStage, MemoryKind, 
 
 export class ApiError extends Error {
   override name = 'ApiError';
-  constructor(public code: string, message: string, public status: number, public details?: Record<string, string[]>) {
+  constructor(public code: string, message: string, public status: number, public details?: Record<string, unknown>) {
     super(message);
   }
 }
+
+/** First validation message (a string) in an error's details, if any. Other detail shapes (e.g. release_blocked findings) are ignored. */
+export const firstDetail = (e: ApiError): string | undefined =>
+  e.details ? Object.values(e.details).flat().find((v): v is string => typeof v === 'string') : undefined;
 
 let token: string | null = null;
 export const setToken = (t: string | null) => { token = t; };

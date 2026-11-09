@@ -166,5 +166,41 @@ describe('FindingsPanel', () => {
     fireEvent.change(screen.getByLabelText(/Finding title/), { target: { value: 'x' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add finding' }));
     expect(await screen.findByText('The title field is required.')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Finding title/)).toHaveValue('x');
+  });
+
+  it('failed_add_keeps_typed_detail_and_successful_add_clears_both', async () => {
+    let fail = true;
+    stubApi({
+      'GET /tasks/t1/findings': () => list([]),
+      'POST /tasks/t1/findings': () => (fail ? { status: 403, body: { error: { code: 'forbidden', message: 'Nope.' } } } : { status: 201, body: { data: finding() } }),
+    });
+    render(<FindingsPanel task={task()} role="manager" />);
+    await screen.findByText('No findings.');
+    fireEvent.change(screen.getByLabelText(/Finding title/), { target: { value: 'T1' } });
+    fireEvent.change(screen.getByLabelText(/Finding detail/), { target: { value: 'D1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add finding' }));
+    expect(await screen.findByText('Nope.')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Finding title/)).toHaveValue('T1');
+    expect(screen.getByLabelText(/Finding detail/)).toHaveValue('D1');
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Add finding' }));
+    await waitFor(() => expect(screen.getByLabelText(/Finding title/)).toHaveValue(''));
+    expect(screen.getByLabelText(/Finding detail/)).toHaveValue('');
+  });
+
+  it('header_counts_come_from_the_blocking_list', async () => {
+    stubApi({ 'GET /tasks/t1/findings': () => list([finding(), finding({ id: 'f2', severity: 'high', title: 'H' }), finding({ id: 'f3', severity: 'low', title: 'L' })]) });
+    render(<FindingsPanel task={task()} role="viewer" />);
+    expect(await screen.findByText('(1 critical, 1 high open)')).toBeInTheDocument();
+  });
+
+  it('review_result_clears_when_task_status_changes', async () => {
+    stubApi({ 'GET /tasks/t1/findings': () => list([]), 'POST /tasks/t1/review': () => ({ body: { data: { reviewer: 'QA-001', created: 2, skipped: 0, status: 'ok', reason: null } } }) });
+    const { rerender } = render(<FindingsPanel task={task()} role="manager" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Run review' }));
+    expect(await screen.findByText(/2 new finding/)).toBeInTheDocument();
+    rerender(<FindingsPanel task={task({ status: 'security_review' })} role="manager" />);
+    await waitFor(() => expect(screen.queryByText(/2 new finding/)).toBeNull());
   });
 });

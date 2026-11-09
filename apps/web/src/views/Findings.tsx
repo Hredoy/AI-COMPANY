@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Finding, FindingSeverity, FindingStage, TaskStatus, TaskSummary } from '@aico/shared-types';
-import { ApiError, addFinding, advanceTask, approveTask, fixFinding, listFindings, runReview, waiveFinding, type ReviewResult } from '../api/client';
+import { ApiError, firstDetail, addFinding, advanceTask, approveTask, fixFinding, listFindings, runReview, waiveFinding, type ReviewResult } from '../api/client';
 
 const SEVERITIES: FindingSeverity[] = ['critical', 'high', 'medium', 'low', 'info'];
 // Severity is always shown as text; critical and high are also bold and boxed so they stand out.
@@ -19,9 +19,7 @@ interface Blocker { id: string; severity: string; title: string; stage?: string 
 
 const message = (e: unknown) => {
   const x = e as ApiError;
-  const d = x.details as unknown as Record<string, unknown> | undefined;
-  const first = d ? Object.values(d).flat().find((v) => typeof v === 'string') : undefined;
-  return (first as string | undefined) ?? x.message ?? 'Something went wrong.';
+  return firstDetail(x) ?? x.message ?? 'Something went wrong.';
 };
 
 export function SeverityBadge({ severity }: { severity: FindingSeverity }) {
@@ -57,27 +55,31 @@ export function FindingsPanel({ task, role, onChanged }: { task: TaskSummary; ro
     }
   }, [task.id]);
   useEffect(() => { void load(); }, [load, task.status]);
+  useEffect(() => { setReview(null); setBlocked(null); }, [task.status]);
 
   // Runs one action at a time; a second click while one is in flight is ignored.
-  async function run(fn: () => Promise<void>, opts: { moved?: boolean } = {}) {
-    if (busyRef.current) return;
+  async function run(fn: () => Promise<void>, opts: { moved?: boolean } = {}): Promise<boolean> {
+    if (busyRef.current) return false;
+    let ok = false;
     busyRef.current = true;
     setBusy(true);
     setError(null);
     setBlocked(null);
     try {
       await fn();
+      ok = true;
       if (opts.moved) onChanged?.();
     } catch (e) {
       const x = e as ApiError;
-      const list = (x.details as unknown as { findings?: Blocker[] } | undefined)?.findings;
-      if (x.code === 'release_blocked' && Array.isArray(list)) setBlocked({ message: x.message, findings: list });
+      const list = x.details?.findings;
+      if (x.code === 'release_blocked' && Array.isArray(list)) setBlocked({ message: x.message, findings: list as Blocker[] });
       else setError(message(e));
     } finally {
       await load();
       busyRef.current = false;
       setBusy(false);
     }
+    return ok;
   }
 
   const next = NEXT[task.status];
@@ -85,7 +87,7 @@ export function FindingsPanel({ task, role, onChanged }: { task: TaskSummary; ro
 
   return (
     <section aria-label="Findings" className="rounded border border-slate-800 p-2 text-sm">
-      <h3 className="font-semibold">Findings {task.findings_open ? <span className="text-xs text-slate-400">({task.findings_open.critical} critical, {task.findings_open.high} high open)</span> : null}</h3>
+      <h3 className="font-semibold">Findings {loaded && <span className="text-xs text-slate-400">({blocking.filter((f) => f.severity === 'critical').length} critical, {blocking.filter((f) => f.severity === 'high').length} high open)</span>}</h3>
       {error && <p role="alert" className="py-1 text-red-400">{error}</p>}
       {blocked && (
         <div role="alert" className="my-1 rounded border border-red-500 p-2 text-red-200">
@@ -151,7 +153,7 @@ function FindingRow({ f, isManager, isCeo, busy, onFix, onWaive }: { f: Finding;
   );
 }
 
-function AddForm({ busy, onAdd }: { busy: boolean; onAdd: (b: { stage: FindingStage; severity: FindingSeverity; title: string; detail?: string }) => Promise<void> }) {
+function AddForm({ busy, onAdd }: { busy: boolean; onAdd: (b: { stage: FindingStage; severity: FindingSeverity; title: string; detail?: string }) => Promise<boolean> }) {
   const [stage, setStage] = useState<FindingStage>('qa');
   const [severity, setSeverity] = useState<FindingSeverity>('medium');
   const [title, setTitle] = useState('');
@@ -159,9 +161,11 @@ function AddForm({ busy, onAdd }: { busy: boolean; onAdd: (b: { stage: FindingSt
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!title.trim()) return;
-    await onAdd({ stage, severity, title: title.trim(), ...(detail.trim() ? { detail: detail.trim() } : {}) });
-    setTitle('');
-    setDetail('');
+    // Keep what was typed unless the add succeeded.
+    if (await onAdd({ stage, severity, title: title.trim(), ...(detail.trim() ? { detail: detail.trim() } : {}) })) {
+      setTitle('');
+      setDetail('');
+    }
   }
   return (
     <form onSubmit={(e) => void submit(e)} className="mt-2 space-y-1 rounded border border-slate-800 p-2">

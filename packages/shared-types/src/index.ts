@@ -1,7 +1,7 @@
 export type Role = 'ceo' | 'admin' | 'manager' | 'viewer';
 
 export interface ApiErrorBody {
-  error: { code: string; message: string; details?: Record<string, string[]> };
+  error: { code: string; message: string; details?: Record<string, unknown> };
 }
 
 export interface HealthStatus {

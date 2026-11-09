@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { ProjectSummary } from '@aico/shared-types';
-import { ApiError, apiGet, apiPost } from '../api/client';
+import { ApiError, apiGet, apiPost, firstDetail } from '../api/client';
 
 const usd = (cents: number) => `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -55,7 +55,7 @@ export function CreateProjectForm({ onCreated }: { onCreated: () => void }) {
       onCreated();
     } catch (x) {
       const ex = x as ApiError;
-      const first = ex.details ? Object.values(ex.details).flat()[0] : undefined;
+      const first = firstDetail(ex);
       setErr(first ?? ex.message);
     }
   }

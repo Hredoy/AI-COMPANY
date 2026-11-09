@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { MemoryKind, MemoryNote, MemoryNoteDetail, MemoryScope, MemoryStatus } from '@aico/shared-types';
-import { ApiError, createMemory, decideMemory, getMemory, listMemory } from '../api/client';
+import { ApiError, createMemory, decideMemory, getMemory, listMemory, firstDetail } from '../api/client';
 
 const message = (e: unknown) => {
   const x = e as ApiError;
-  const first = x.details ? Object.values(x.details).flat()[0] : undefined;
+  const first = firstDetail(x);
   return first ?? x.message ?? 'Something went wrong.';
 };
 

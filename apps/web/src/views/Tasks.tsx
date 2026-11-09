@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { ProjectSummary, RosterItem, TaskStatus, TaskSummary } from '@aico/shared-types';
-import { ApiError, apiGet, apiPost } from '../api/client';
+import { ApiError, apiGet, apiPost, firstDetail } from '../api/client';
 import { FINDINGS_STATUSES, FindingsPanel } from './Findings';
 
 interface RepoOption { id: string; full_name: string }
@@ -14,7 +14,7 @@ const TONE: Record<string, string> = {
 
 const message = (e: unknown) => {
   const x = e as ApiError;
-  const first = x.details ? Object.values(x.details).flat()[0] : undefined;
+  const first = firstDetail(x);
   return first ?? x.message ?? 'Something went wrong.';
 };
 
@@ -26,6 +26,7 @@ export function TasksView({ canWrite, role = canWrite ? 'manager' : 'viewer' }: 
   const [repos, setRepos] = useState<Record<string, RepoOption[]>>({});
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<Record<string, string>>({});
+  const [open, setOpen] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -80,7 +81,7 @@ export function TasksView({ canWrite, role = canWrite ? 'manager' : 'viewer' }: 
           <tbody>
             {tasks.map((t) => (
               <TaskRow
-                key={t.id} t={t} role={role} onChanged={() => void load()} roster={roster} repos={repos[t.project_id] ?? []} canWrite={canWrite} notice={notice[t.id]}
+                key={t.id} t={t} role={role} expanded={open === t.id} onToggle={() => setOpen((o) => (o === t.id ? null : t.id))} onChanged={() => void load()} roster={roster} repos={repos[t.project_id] ?? []} canWrite={canWrite} notice={notice[t.id]}
                 onAssign={(code) => act(async () => { await apiPost(`/tasks/${t.id}/assign`, { employee_id: code }); })}
                 onAuto={() => act(async () => { await apiPost(`/tasks/${t.id}/assign`, { auto: true }); })}
                 onCancel={() => act(async () => { await apiPost(`/tasks/${t.id}/cancel`, {}); })}
@@ -134,6 +135,8 @@ interface RowProps {
   canWrite: boolean;
   notice: string | undefined;
   role: string;
+  expanded: boolean;
+  onToggle: () => void;
   onChanged: () => void;
   onAssign: (code: string) => void;
   onAuto: () => void;
@@ -141,7 +144,7 @@ interface RowProps {
   onDispatch: (repoId: string) => void;
 }
 
-function TaskRow({ t, roster, repos, canWrite, notice, role, onChanged, onAssign, onAuto, onCancel, onDispatch }: RowProps) {
+function TaskRow({ t, roster, repos, canWrite, notice, role, expanded, onToggle, onChanged, onAssign, onAuto, onCancel, onDispatch }: RowProps) {
   const [pick, setPick] = useState('');
   const [repo, setRepo] = useState('');
   const repoId = repo || repos[0]?.id || '';
@@ -154,7 +157,9 @@ function TaskRow({ t, roster, repos, canWrite, notice, role, onChanged, onAssign
         {t.origin === 'plane' && <span className="ml-2 rounded bg-slate-800 px-1 text-xs text-slate-400">Plane</span>}
         {t.last_failure && <div className="text-xs text-red-300">Last attempt failed: {t.last_failure}</div>}
       </td>
-      <td className="p-2"><span className={`rounded px-1.5 py-0.5 text-xs ${TONE[t.status] ?? TONE.created}`}>{t.status}</span></td>
+      <td className="p-2"><span className={`rounded px-1.5 py-0.5 text-xs ${TONE[t.status] ?? TONE.created}`}>{t.status}</span>
+        {FINDINGS_STATUSES.includes(t.status) && <button aria-expanded={expanded} onClick={onToggle} className="ml-2 rounded bg-slate-800 px-1.5 text-xs">{expanded ? 'Hide findings' : 'Findings'}</button>}
+      </td>
       <td className="p-2">
         {t.assignee ? <span className="font-mono text-xs">{t.assignee}</span> : <span className="text-slate-500">—</span>}
         {t.assignment_source && <span className="ml-1 text-xs text-slate-400">({t.assignment_source})</span>}
@@ -187,7 +192,7 @@ function TaskRow({ t, roster, repos, canWrite, notice, role, onChanged, onAssign
         </td>
       )}
     </tr>
-    {FINDINGS_STATUSES.includes(t.status) && (
+    {expanded && FINDINGS_STATUSES.includes(t.status) && (
       <tr><td colSpan={canWrite ? 4 : 3} className="p-2"><FindingsPanel task={t} role={role} onChanged={onChanged} /></td></tr>
     )}
     </>
