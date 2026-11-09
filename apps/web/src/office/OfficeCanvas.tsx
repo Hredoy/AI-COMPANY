@@ -1,10 +1,52 @@
-import { Canvas } from '@react-three/fiber';
+import { useRef, useState } from 'react';
+import { Canvas, useFrame } from '@react-three/fiber';
 import { Html, OrbitControls } from '@react-three/drei';
-import type { SceneModel } from './layout';
+import type { Group } from 'three';
+import type { EmployeeState } from '@aico/events';
+import type { SceneModel, SceneSeat } from './layout';
 import { Avatar } from './Avatar';
+import { poseFor } from './pose';
 
-/** Renders rooms and seated avatars from API data. Employee status is a placeholder (simulated) until Phase 4. */
-export function OfficeCanvas({ scene }: { scene: SceneModel }) {
+const WALK_SPEED = 2.5; // metres per second
+
+/** One employee: sits at the desk while working/waiting/blocked, otherwise stands beside it. Walks between the two. */
+function Person({ seat, state, loaded }: { seat: SceneSeat; state: EmployeeState | undefined; loaded: boolean }) {
+  const pose = loaded ? poseFor(state) : 'idle';
+  const atDesk = pose === 'type' || pose === 'sit' || pose === 'blocked';
+  const target = atDesk ? { x: seat.x, z: seat.z + 0.25 } : { x: seat.x + 1.1, z: seat.z + 0.7 };
+  const group = useRef<Group>(null);
+  const [standing, setStanding] = useState(!atDesk);
+  const standingRef = useRef(!atDesk);
+
+  useFrame((_, dt) => {
+    const g = group.current;
+    if (!g) return;
+    const dx = target.x - g.position.x;
+    const dz = target.z - g.position.z;
+    const dist = Math.hypot(dx, dz);
+    let walking = false;
+    if (dist > 0.03) {
+      const step = Math.min(dist, WALK_SPEED * dt);
+      g.position.x += (dx / dist) * step;
+      g.position.z += (dz / dist) * step;
+      g.rotation.y = Math.atan2(dx, dz);
+      walking = true;
+    } else {
+      g.rotation.y = atDesk ? seat.yaw : g.rotation.y;
+    }
+    const nowStanding = walking || !atDesk;
+    if (nowStanding !== standingRef.current) { standingRef.current = nowStanding; setStanding(nowStanding); }
+  });
+
+  return (
+    <group ref={group} position={[target.x, 0, target.z]} rotation={[0, seat.yaw, 0]}>
+      <Avatar params={seat.avatar} pose={pose} standing={standing} />
+    </group>
+  );
+}
+
+/** Renders rooms and avatars from API layout plus authoritative live state. */
+export function OfficeCanvas({ scene, states, loaded }: { scene: SceneModel; states: Record<string, EmployeeState>; loaded: boolean }) {
   return (
     <Canvas camera={{ position: [0, 22, 24], fov: 40 }} dpr={[1, 1.5]}>
       <color attach="background" args={['#e4eaf2']} />
@@ -34,7 +76,7 @@ export function OfficeCanvas({ scene }: { scene: SceneModel }) {
       {scene.seats.map((s) => (
         <group key={s.employeeId}>
           <mesh position={[s.x, 0.4, s.z - 0.5]}><boxGeometry args={[0.9, 0.05, 0.5]} /><meshStandardMaterial color="#8a6a45" /></mesh>
-          <Avatar params={s.avatar} position={[s.x, 0, s.z]} yaw={s.yaw} />
+          <Person seat={s} state={states[s.employeeId]} loaded={loaded} />
         </group>
       ))}
       <OrbitControls maxPolarAngle={Math.PI / 2.2} minDistance={6} maxDistance={45} />

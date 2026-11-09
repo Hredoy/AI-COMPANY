@@ -168,6 +168,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@aico/events':
+        specifier: workspace:*
+        version: link:../../packages/events
       '@aico/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types

@@ -8,6 +8,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@aico/events": "workspace:*",
     "@aico/shared-types": "workspace:*",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
