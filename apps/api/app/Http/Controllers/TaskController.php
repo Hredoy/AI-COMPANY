@@ -6,6 +6,7 @@ use App\Models\Employee;
 use App\Models\Project;
 use App\Models\Task;
 use App\Models\ProjectRepository;
+use App\Models\TaskAssignment;
 use App\Services\AssignmentService;
 use App\Services\DispatchFailed;
 use App\Services\TaskDispatcher;
@@ -34,7 +35,9 @@ class TaskController extends Controller
     public function index(Request $request): JsonResponse
     {
         $request->validate(['status' => ['nullable', Rule::in(TaskStateMachine::STATUSES)]]);
-        $q = Task::query()->with(['project:id,key', 'assignee:id,employee_id'])->latest();
+        $q = Task::query()->select('tasks.*')
+            ->addSelect(['assignment_reason' => TaskAssignment::select('reason')->whereColumn('task_id', 'tasks.id')->whereNull('released_at')->limit(1)])
+            ->with(['project:id,key', 'assignee:id,employee_id'])->latest();
         if ($p = $request->query('project')) {
             $project = Str::isUuid((string) $p) ? Project::find($p) : Project::where('key', $p)->first();
             $q->where('project_id', $project?->id ?? '00000000-0000-0000-0000-000000000000');

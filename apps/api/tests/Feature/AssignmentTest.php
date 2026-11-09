@@ -224,6 +224,21 @@ class AssignmentTest extends TestCase
         $this->assertSame(2, \DB::table('task_assignments')->where('task_id', $id)->count());
     }
 
+    public function test_the_api_exposes_the_reason_for_the_current_assignment_in_show_and_list(): void
+    {
+        $p = $this->project();
+        $this->emp($p, 'BE-001');
+        $this->as('manager');
+        $id = $this->task($p);
+        $this->assertNull($this->getJson("/api/v1/tasks/$id")->json('data.assignment_reason'));
+        $this->assign($id, ['auto' => true])->assertOk()->assertJsonPath('data.assignment_source', 'auto');
+        $this->assertStringContainsString('open tasks', (string) $this->getJson("/api/v1/tasks/$id")->json('data.assignment_reason'));
+        $this->assertStringContainsString('BE-001', (string) $this->getJson('/api/v1/tasks')->json('data.0.assignment_reason'));
+        $this->as('ceo');
+        $this->assign($id, ['employee_id' => 'BE-001'])->assertOk();
+        $this->assertNull($this->getJson("/api/v1/tasks/$id")->json('data.assignment_reason'), 'an explicit pick has no auto reason');
+    }
+
     public function test_assign_publishes_no_office_event(): void
     {
         $p = $this->project();
