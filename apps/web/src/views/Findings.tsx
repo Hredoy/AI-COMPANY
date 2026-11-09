@@ -137,6 +137,7 @@ function FindingRow({ f, isManager, isCeo, busy, onFix, onWaive }: { f: Finding;
         <span className="text-xs text-slate-400">{f.stage} · {f.status} · {f.source}{f.reported_by ? ` · ${f.reported_by}` : ''}</span>
       </div>
       {f.detail && <p className="whitespace-pre-wrap text-xs text-slate-300">{f.detail}</p>}
+      {f.status === 'fixed' && f.fixed_by && <p className="text-xs text-slate-400">fixed by {f.fixed_by.slice(0, 8)}</p>}
       {f.status === 'waived' && <p className="text-xs text-slate-400">Waived: {f.waive_reason}</p>}
       {f.status === 'open' && isManager && (
         <div className="mt-1 flex flex-wrap items-center gap-1">

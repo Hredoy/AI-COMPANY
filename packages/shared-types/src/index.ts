@@ -91,8 +91,6 @@ export interface TaskSummary {
   /** Why the current assignment was made (auto-assign explains itself). */
   assignment_reason: string | null;
   last_failure: string | null;
-  /** Open finding counts (only present on the task detail). */
-  findings_open?: { critical: number; high: number; total: number };
   created_at: string;
   updated_at: string;
 }
@@ -114,6 +112,8 @@ export interface Finding {
   waive_reason: string | null;
   created_at: string;
   fixed_at: string | null;
+  /** User id who marked it fixed (an unverified attestation). */
+  fixed_by: string | null;
   waived_at: string | null;
 }
 

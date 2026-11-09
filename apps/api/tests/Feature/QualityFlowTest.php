@@ -112,7 +112,6 @@ class QualityFlowTest extends TestCase
         $this->addFinding($t, 'low', 'qa', 'Minor')->assertCreated();
         $this->getJson("/api/v1/tasks/{$t->id}/findings")->assertOk()
             ->assertJsonCount(2, 'data')->assertJsonCount(1, 'blocking');
-        $this->getJson("/api/v1/tasks/{$t->id}")->assertJsonPath('data.findings_open.critical', 1)->assertJsonPath('data.findings_open.total', 2);
     }
 
     public function test_validation_errors_422_with_details(): void
@@ -136,9 +135,9 @@ class QualityFlowTest extends TestCase
     public function test_fix_and_waive_only_apply_to_open_findings(): void
     {
         $t = $this->task('qa');
-        $this->as('ceo');
+        $u = $this->as('ceo');
         $id = $this->addFinding($t)->json('data.id');
-        $this->postJson("/api/v1/findings/$id/fix")->assertOk()->assertJsonPath('data.status', 'fixed');
+        $this->postJson("/api/v1/findings/$id/fix")->assertOk()->assertJsonPath('data.status', 'fixed')->assertJsonPath('data.fixed_by', $u->id);
         $this->postJson("/api/v1/findings/$id/fix")->assertStatus(409)->assertJsonPath('error.code', 'invalid_state');
         $this->postJson("/api/v1/findings/$id/waive", ['reason' => 'r'])->assertStatus(409)->assertJsonPath('error.code', 'invalid_state');
     }

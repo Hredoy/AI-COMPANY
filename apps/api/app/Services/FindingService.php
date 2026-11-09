@@ -12,8 +12,10 @@ class FindingService
 {
     public const BLOCKING = ['critical', 'high'];
 
-    /** @return Finding|null null when an identical open finding already exists */
-    /** @param string|null $expectedStatus when set, nothing is stored if the task is no longer in this status (checked under the task lock) */
+    /**
+     * @param string|null $expectedStatus when set, nothing is stored if the task is no longer in this status (checked under the task lock)
+     * @return Finding|null null when an identical open finding already exists
+     */
     public function add(Task $task, array $spec, string $source, ?string $by, ?string $expectedStatus = null): ?Finding
     {
         $title = mb_substr(trim((string) $spec['title']), 0, 160);
@@ -42,16 +44,17 @@ class FindingService
     {
         return DB::transaction(function () use ($finding, $by) {
             $f = Finding::whereKey($finding->id)->lockForUpdate()->firstOrFail();
-            if ($f->status === 'open') {
-                $f->update(['status' => 'fixed', 'fixed_at' => now()]);
-                Audit::record('finding.fix', $f, 'allowed', [], $by->id);
+            if ($f->status !== 'open') {
+                throw new FindingStateConflict("Finding is {$f->status}, not open.");
             }
+            $f->update(['status' => 'fixed', 'fixed_at' => now(), 'fixed_by' => $by->id]);
+            Audit::record('finding.fix', $f, 'allowed', [], $by->id);
 
             return $f;
         });
     }
 
-    /** @throws \InvalidArgumentException */
+    /** @throws \InvalidArgumentException @throws FindingStateConflict when the finding is fixed */
     public function waive(Finding $finding, string $reason, User $ceo): Finding
     {
         if ($ceo->role !== 'ceo') {
@@ -66,6 +69,9 @@ class FindingService
             $f = Finding::whereKey($finding->id)->lockForUpdate()->firstOrFail();
             if ($f->status === 'waived') {
                 return $f;
+            }
+            if ($f->status !== 'open') {
+                throw new FindingStateConflict("Finding is {$f->status}, not open.");
             }
             $f->update(['status' => 'waived', 'waived_by' => $ceo->id, 'waive_reason' => $reason, 'waived_at' => now()]);
             Audit::record('finding.waive', $f, 'allowed', ['reason' => $reason], $ceo->id);

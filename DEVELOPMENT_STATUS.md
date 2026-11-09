@@ -3,11 +3,13 @@
 _Last updated: 2026-11-10_
 
 ## Current phase
-**Phase 9 - QA, cybersecurity and release gates: implemented on branch `phase-9-quality-gates`, awaiting CEO review/merge.** Tasks move in_review -> qa -> security_review -> awaiting_approval -> done; open critical/high findings block every exit with a 409 `release_blocked`; only the CEO can waive (audited with the reason) or approve; a QA engineer who is not the assignee can run an independent model review; the web Tasks detail has a findings panel and release controls. Phase 8 (below) is on its own branch, awaiting review.
+**Phases 1-9 are on `main` via local merges (not pushed); Phase 9 (QA, cybersecurity and release gates) is merged to `main` as well.** Tasks move in_review -> qa -> security_review -> awaiting_approval -> done; open critical/high findings block every exit with a 409 `release_blocked`; only the CEO can waive (audited with the reason) or approve `done`; a QA engineer who is not the assignee can run an independent model review; the web Tasks detail has a findings panel and release controls. "Mark fixed" is an unverified attestation (see Phase 9 limits).
 
-**Phase 8 - Second Brain (Obsidian vault memory): implemented on branch `phase-8-second-brain`, awaiting CEO review/merge.** Employees write and read lessons, decisions and task outcomes as markdown notes in a CEO-editable vault; scoped retrieval feeds task prompts and meeting turns; org-wide lessons wait for CEO approval; the web has a Memory tab. Phase 7 (below) is on its own branch, awaiting review.
+**Phase 8 - Second Brain (Obsidian vault memory):** employees write and read lessons, decisions and task outcomes as markdown notes in a CEO-editable vault; scoped retrieval feeds task prompts and meeting turns; org-wide lessons wait for CEO approval; the web has a Memory tab.
 
-**Phase 7 - Chat and meeting orchestrator: implemented on branch `phase-7-chat-meetings`, awaiting CEO review/merge.** Phases 1-6 (agent runtime, API-key gateways, tasks/assignment/dispatch/Plane boundary) are on `main` (local merges, not pushed). Real model replies need a working execution profile (not yet verified); demo mode uses clearly labelled scripted replies.
+**Phase 7 - Chat and meeting orchestrator:** chat and meetings with a meeting orchestrator. Real model replies need a working execution profile (not yet verified); demo mode uses clearly labelled scripted replies.
+
+Phases 1-6 (agent runtime, API-key gateways, tasks/assignment/dispatch/Plane boundary) are also on `main`.
 
 ## How to run and see it
 1. `scripts\dev.ps1 -Demo` starts Postgres/Redis (Docker), the API (15080), office-state (15103), worker-manager (15104) and the web app (15173), creates three demo projects (DERP, DHRM, DMOB) and uses **simulated sessions** (about 12 s, no AI model, your real repositories are untouched).
@@ -89,12 +91,13 @@ Deltas / limits from the spec:
 - Findings can still be added to done/cancelled tasks.
 - `GET /tasks/{id}/findings` returns at most 200 findings, newest first.
 - The viewer role can read findings (consistent with the other read endpoints).
+- **"Mark fixed" is an unverified attestation:** any CEO/admin/manager can clear a critical/high finding at the qa/security stages (only `done` needs the CEO). The finding records `fixed_by` (user id, shown as a short id in the UI) and the action is audited, but nothing checks that the fix is real. Only the CEO can waive.
 
 ## Test results (2026-11-10, Phase 9 final run)
 | Suite | Result |
 |---|---|
-| `php artisan test` (apps/api) | 414/414 pass |
-| `pnpm -r test`: events 26/26, office-state 35/35 (real Redis), web 86/86, execution-engine 59/59 (+1 live test skipped), worker-manager 76/76 (real Redis) | pass |
+| `php artisan test` (apps/api) | 416/416 pass |
+| `pnpm -r test`: events 26/26, office-state 35/35 (real Redis), web 87/87, execution-engine 59/59 (+1 live test skipped), worker-manager 76/76 (real Redis) | pass |
 | `pnpm -r typecheck`, `pnpm -r build` | pass |
 | Offline SDK smoke: real `claude.exe` via `pathToClaudeCodeExecutable` with an empty config dir (logged out) -> `started`, then `finished failed/auth`, no cost event, no model call | verified |
 | Live Phase 5 scenario with scripted runner (see Completed), crash + recovery | verified |
@@ -148,6 +151,7 @@ Unauthenticated requests without `Accept: application/json` returned 500 (login-
 - **Memory read endpoints are open to every authenticated role, including `viewer`:** `GET /memory` and `/memory/{id}` return employee-private notes, `proposed` and `rejected` notes and their bodies (consistent with the other read endpoints; part of the "human users are not project-scoped" issue above).
 
 - **Phase 9 reviews are advisory model output** on task metadata, not evidence of tested or scanned code; findings are labelled by source (`simulated`, `model`, `human`).
+- **Mark fixed is an attestation** by any CEO/admin/manager (recorded in `fixed_by`, audited, not verified); only the CEO can waive.
 - **Findings can be added to done/cancelled tasks** and the findings list is capped at 200.
 
 ## Blockers / open decisions
@@ -155,10 +159,9 @@ Unauthenticated requests without `Accept: application/json` returned 500 (login-
 - Phase 5b is implemented for API-key gateways (OmniRoute); live verification needs the running gateway and a key.
 
 ## Next actions
-1. CEO review/merge of `phase-5-agent-runtime`.
-2. Create the dedicated login profile and run `scripts/live-agent-test.ps1` (first real model run).
-3. Start OmniRoute, create a gateway key, `set OMNIROUTE_API_KEY` (root `.env`), enable `omniroute-claude` in `config/profiles.json`, and confirm the preflight passes; then run a tiny live task through it. Direct OpenAI API (without OmniRoute) is not built; add it only if wanted.
-4. CEO review/merge of `phase-7-chat-meetings`; open the Chat and Meetings tabs (demo mode) and the Virtual Office while a meeting runs.
-5. Make one real execution profile work (Claude login or a valid OmniRoute model), then try a real chat reply and a short real meeting.
-6. CEO review/merge of `phase-8-second-brain`; point `AICO_VAULT_PATH` at a folder (default `<repo>/vault`, created by `scripts/dev.ps1`), open it in Obsidian, and run `php artisan memory:reindex` after bulk edits.
-7. CEO review/merge of `phase-9-quality-gates`; hire or define a security engineer; real test/scan execution for reviews; SQA/SEC office rooms. Plane live check whenever an instance and token exist.
+1. Create the dedicated login profile and run `scripts/live-agent-test.ps1` (first real model run).
+2. Start OmniRoute, create a gateway key, `set OMNIROUTE_API_KEY` (root `.env`), enable `omniroute-claude` in `config/profiles.json`, and confirm the preflight passes; then run a tiny live task through it. Direct OpenAI API (without OmniRoute) is not built; add it only if wanted.
+3. Open the Chat and Meetings tabs (demo mode) and the Virtual Office while a meeting runs.
+4. Make one real execution profile work (Claude login or a valid OmniRoute model), then try a real chat reply and a short real meeting.
+5. Point `AICO_VAULT_PATH` at a folder (default `<repo>/vault`, created by `scripts/dev.ps1`), open it in Obsidian, and run `php artisan memory:reindex` after bulk edits.
+6. Hire or define a security engineer; real test/scan execution for reviews; SQA/SEC office rooms. Plane live check whenever an instance and token exist.

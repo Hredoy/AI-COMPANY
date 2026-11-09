@@ -11,7 +11,7 @@ const task = (over: Partial<TaskSummary> = {}): TaskSummary => ({
 });
 const finding = (over: Partial<Finding> = {}): Finding => ({
   id: 'f1', task_id: 't1', stage: 'qa', severity: 'critical', title: 'SQL injection', detail: null, status: 'open', source: 'model', reported_by: 'QA-001',
-  waive_reason: null, created_at: '', fixed_at: null, waived_at: null, ...over,
+  waive_reason: null, created_at: '', fixed_at: null, fixed_by: null, waived_at: null, ...over,
 });
 const list = (data: Finding[], blocking: Finding[] = data.filter((f) => f.status === 'open' && ['critical', 'high'].includes(f.severity))) => ({ body: { data, blocking } });
 
@@ -202,5 +202,11 @@ describe('FindingsPanel', () => {
     expect(await screen.findByText(/2 new finding/)).toBeInTheDocument();
     rerender(<FindingsPanel task={task({ status: 'security_review' })} role="manager" />);
     await waitFor(() => expect(screen.queryByText(/2 new finding/)).toBeNull());
+  });
+
+  it('shows who marked a finding fixed (short id, no name is exposed by the API)', async () => {
+    stubApi({ 'GET /tasks/t1/findings': () => list([finding({ status: 'fixed', fixed_by: 'abcdef12-3456-7890-abcd-ef1234567890' })]) });
+    render(<FindingsPanel task={task()} role="manager" />);
+    expect(await screen.findByText('fixed by abcdef12')).toBeTruthy();
   });
 });

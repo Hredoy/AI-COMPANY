@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Finding;
 use App\Models\Task;
 use App\Services\FindingService;
+use App\Services\FindingStateConflict;
 use App\Services\InvalidTaskTransition;
 use App\Services\Quality\NoReviewer;
 use App\Services\Quality\ReviewService;
@@ -47,7 +48,11 @@ class FindingController extends Controller
         if ($finding->status !== 'open') {
             return $this->invalidState($finding);
         }
-        $f = $this->findings->markFixed($finding, $request->user());
+        try {
+            $f = $this->findings->markFixed($finding, $request->user());
+        } catch (FindingStateConflict $e) {
+            return $this->invalidState($finding->refresh());
+        }
 
         return response()->json(['data' => $f->toApi()]);
     }
@@ -58,7 +63,11 @@ class FindingController extends Controller
         if (! in_array($finding->status, ['open', 'waived'], true)) {
             return $this->invalidState($finding);
         }
-        $f = $this->findings->waive($finding, $d['reason'], $request->user());
+        try {
+            $f = $this->findings->waive($finding, $d['reason'], $request->user());
+        } catch (FindingStateConflict $e) {
+            return $this->invalidState($finding->refresh());
+        }
 
         return response()->json(['data' => $f->toApi()]);
     }

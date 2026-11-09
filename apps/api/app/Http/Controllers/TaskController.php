@@ -62,8 +62,6 @@ class TaskController extends Controller
     public function show(Task $task): JsonResponse
     {
         $data = $task->load(['project:id,key', 'assignee:id,employee_id'])->toApi();
-        $open = \App\Models\Finding::where('task_id', $task->id)->where('status', 'open')->selectRaw('severity, count(*) c')->groupBy('severity')->pluck('c', 'severity');
-        $data['findings_open'] = ['critical' => (int) ($open['critical'] ?? 0), 'high' => (int) ($open['high'] ?? 0), 'total' => (int) $open->sum()];
 
         return response()->json(['data' => $data]);
     }

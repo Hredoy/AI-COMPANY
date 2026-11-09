@@ -19,7 +19,7 @@ class Finding extends Model
             'id' => $this->id, 'task_id' => $this->task_id, 'stage' => $this->stage, 'severity' => $this->severity,
             'title' => $this->title, 'detail' => $this->detail, 'status' => $this->status, 'source' => $this->source,
             'reported_by' => $this->reported_by, 'waive_reason' => $this->waive_reason,
-            'created_at' => $this->created_at, 'fixed_at' => $this->fixed_at, 'waived_at' => $this->waived_at,
+            'created_at' => $this->created_at, 'fixed_at' => $this->fixed_at, 'fixed_by' => $this->fixed_by, 'waived_at' => $this->waived_at,
         ];
     }
 }

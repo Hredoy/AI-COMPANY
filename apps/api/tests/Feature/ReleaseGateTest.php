@@ -86,6 +86,49 @@ class ReleaseGateTest extends TestCase
         $this->assertSame('cancelled', $this->move($b, 'cancelled')->status);
     }
 
+    public function test_mark_fixed_records_fixed_by(): void
+    {
+        $svc = app(FindingService::class);
+        $mgr = User::factory()->create(['role' => 'manager']);
+        $f = $this->finding($this->task('qa'), 'high');
+        $fixed = $svc->markFixed($f, $mgr);
+        $this->assertSame($mgr->id, $fixed->fixed_by);
+        $this->assertSame($mgr->id, $fixed->toApi()['fixed_by']);
+    }
+
+    public function test_service_refuses_invalid_finding_transitions_without_controller_precheck(): void
+    {
+        $svc = app(FindingService::class);
+        $mgr = User::factory()->create(['role' => 'manager']);
+        $ceo = User::factory()->create(['role' => 'ceo']);
+        $t = $this->task('qa');
+
+        $fixed = $this->finding($t, 'high', 'a');
+        $svc->markFixed($fixed, $mgr);
+        // stale model instance (still says open) must not bypass the locked check
+        $stale = Finding::find($fixed->id)->forceFill(['status' => 'open']);
+        try {
+            $svc->waive($stale, 'sneaky', $ceo);
+            $this->fail('waive of a fixed finding must be refused');
+        } catch (\App\Services\FindingStateConflict) {
+        }
+        $this->assertSame('fixed', Finding::find($fixed->id)->status);
+        $this->assertNull(Finding::find($fixed->id)->waived_by);
+
+        $waived = $this->finding($t, 'high', 'b');
+        $svc->waive($waived, 'ok', $ceo);
+        $this->assertSame('waived', $svc->waive(Finding::find($waived->id), 'again', $ceo)->status);
+        try {
+            $svc->markFixed(Finding::find($waived->id), $mgr);
+            $this->fail('fix of a waived finding must be refused');
+        } catch (\App\Services\FindingStateConflict) {
+        }
+        $this->assertSame('waived', Finding::find($waived->id)->status);
+
+        $this->expectException(\App\Services\FindingStateConflict::class);
+        $svc->markFixed(Finding::find($fixed->id), $mgr);
+    }
+
     public function test_fixed_or_waived_findings_unblock(): void
     {
         $svc = app(FindingService::class);
