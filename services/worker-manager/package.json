@@ -9,7 +9,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@aico/execution-engine": "workspace:*"
+    "@aico/execution-engine": "workspace:*",
+    "bullmq": "^6.7.2",
+    "ioredis": "^6.0.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

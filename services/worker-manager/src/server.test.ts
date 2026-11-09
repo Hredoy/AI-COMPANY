@@ -1,0 +1,96 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { AddressInfo } from 'node:net';
+import type { Server } from 'node:http';
+import { loadProfiles } from '@aico/execution-engine';
+import { ApiClient } from './api.js';
+import { Controller } from './controller.js';
+import { Dispatcher } from './dispatch.js';
+import { JobQueue } from './queue.js';
+import { Scheduler, type SchedJob } from './scheduler.js';
+import { createControlServer } from './server.js';
+import { startFakeApi, testRedis, type FakeApi, type TestRedis } from './testutil.js';
+
+let api: FakeApi;
+let t: TestRedis;
+let q: JobQueue;
+let server: Server;
+let base: string;
+const KEY = 'ctl-key';
+
+const profiles = loadProfiles({ profiles: [{ id: 'p1', name: 'p', kind: 'claude-code', authMode: 'subscription', configDir: 'E:\\x', allowedTaskClasses: ['coding', 'qa'] }] });
+
+beforeEach(async () => {
+  api = await startFakeApi('api-key');
+  api.respond.set('GET /internal/repositories/:id', () => ({
+    status: 200,
+    body: { data: { id: 'r', local_path: 'E:/repos/erp', default_branch: 'main', project_key: 'ERP', project_priority: 2, project_deadline: null, project_status: 'active' } },
+  }));
+  t = await testRedis();
+  q = new JobQueue({ connection: t.connection, prefix: t.prefix });
+  const dispatcher = new Dispatcher(new Scheduler<SchedJob>({ profiles, limits: { global: 4, coding: 3, qa: 2 }, preflight: async () => ({ ok: true }) }));
+  const controller = new Controller({ api: new ApiClient({ baseUrl: api.url, key: 'api-key', retryDelayMs: 1 }), queue: q, dispatcher, config: { worktreesRoot: 'E:\\wt', limits: { global: 4, coding: 3, qa: 2 } } });
+  server = createControlServer({ controller, key: KEY });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+afterEach(async () => {
+  await new Promise<void>((r) => { server.closeAllConnections(); server.close(() => r()); });
+  await q.close();
+  await t.cleanup();
+  await api.close();
+});
+
+const req = (path: string, init: RequestInit & { key?: string | null } = {}) => {
+  const { key = KEY, ...rest } = init;
+  return fetch(base + path, { ...rest, headers: { 'content-type': 'application/json', ...(key ? { 'X-Internal-Key': key } : {}) } });
+};
+const body = { employee_id: 'BE-001', repository_id: '00000000-0000-0000-0000-000000000001', task_ref: 'ERP-1', prompt: 'do it', class: 'coding', idempotency_key: 'job-1' };
+
+describe('control server', () => {
+  it('jobs_endpoint_requires_internal_key', async () => {
+    expect((await req('/jobs', { method: 'POST', body: JSON.stringify(body), key: null })).status).toBe(401);
+    expect((await req('/jobs', { method: 'POST', body: JSON.stringify(body), key: 'wrong' })).status).toBe(401);
+    expect((await req('/status', { key: null })).status).toBe(401);
+    expect((await req('/pause', { method: 'POST', key: 'wrong' })).status).toBe(401);
+    expect((await q.counts()).waiting).toBe(0);
+    const ok = await req('/jobs', { method: 'POST', body: JSON.stringify(body) });
+    expect(ok.status).toBe(202);
+    expect(await ok.json()).toEqual({ job_id: 'job-1', duplicate: false });
+  });
+
+  it('same_idempotency_key_enqueues_once', async () => {
+    const a = await req('/jobs', { method: 'POST', body: JSON.stringify(body) });
+    const b = await req('/jobs', { method: 'POST', body: JSON.stringify(body) });
+    expect(a.status).toBe(202);
+    expect(b.status).toBe(202);
+    expect(await b.json()).toEqual({ job_id: 'job-1', duplicate: true });
+    expect((await q.counts()).waiting).toBe(1);
+    const stored = await q.getJobData('job-1');
+    expect(stored).toMatchObject({ employeeId: 'BE-001', repoPath: 'E:/repos/erp', class: 'coding' });
+  });
+
+  it('invalid_body_is_422_and_unknown_route_404_and_bad_json_400', async () => {
+    expect((await req('/jobs', { method: 'POST', body: JSON.stringify({ ...body, class: 'x' }) })).status).toBe(422);
+    expect((await req('/jobs', { method: 'POST', body: '{nope' })).status).toBe(400);
+    expect((await req('/nothing')).status).toBe(404);
+    api.respond.set('GET /internal/repositories/:id', () => ({ status: 404, body: { error: { code: 'not_found', message: 'x' } } }));
+    expect((await req('/jobs', { method: 'POST', body: JSON.stringify({ ...body, idempotency_key: 'job-2' }) })).status).toBe(422);
+    expect((await q.counts()).waiting).toBe(0);
+  });
+
+  it('status_reports_limits_and_depth', async () => {
+    await req('/jobs', { method: 'POST', body: JSON.stringify(body) });
+    await req('/jobs', { method: 'POST', body: JSON.stringify({ ...body, idempotency_key: 'job-2' }) });
+    const s: any = await (await req('/status')).json();
+    expect(s).toMatchObject({ paused: false, queue: { waiting: 2, active: 0 }, active_sessions: 0, limits: { global: 4, coding: 3, qa: 2 } });
+    expect(s.profiles[0]).toMatchObject({ id: 'p1', enabled: true });
+    expect(JSON.stringify(s)).not.toMatch(/configDir|E:\\\\x/);
+  });
+
+  it('pause_and_resume_toggle_state', async () => {
+    expect((await req('/pause', { method: 'POST' })).status).toBe(200);
+    expect(((await (await req('/status')).json()) as any).paused).toBe(true);
+    await req('/resume', { method: 'POST' });
+    expect(((await (await req('/status')).json()) as any).paused).toBe(false);
+  });
+});

@@ -76,3 +76,40 @@ export async function startFakeApi(key = 'test-key'): Promise<FakeApi> {
     transitions: () => calls.filter((c) => c.path.endsWith('/transition')).map((c) => c.body.to),
   };
 }
+
+// ---- real Redis with a unique prefix per test run ----
+import { randomUUID } from 'node:crypto';
+import { Redis } from 'ioredis';
+import { loadRootEnv } from './config.js';
+
+export interface TestRedis {
+  connection: { host: string; port: number; password: string | undefined };
+  prefix: string;
+  cleanup: () => Promise<void>;
+}
+
+export async function testRedis(): Promise<TestRedis> {
+  loadRootEnv();
+  const connection = { host: process.env.REDIS_HOST ?? '127.0.0.1', port: Number(process.env.REDIS_PORT ?? 15379), password: process.env.REDIS_PASSWORD || undefined };
+  const prefix = `test-${randomUUID().slice(0, 8)}`;
+  return {
+    connection, prefix,
+    cleanup: async () => {
+      const r = new Redis({ ...connection, maxRetriesPerRequest: 2 });
+      const keys = await r.keys(`${prefix}*`);
+      if (keys.length) await r.del(...keys);
+      r.disconnect();
+    },
+  };
+}
+
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export async function waitFor(cond: () => boolean | Promise<boolean>, ms = 3000): Promise<void> {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (await cond()) return;
+    await sleep(20);
+  }
+  throw new Error('waitFor timed out');
+}

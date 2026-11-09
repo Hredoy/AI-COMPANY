@@ -19,6 +19,10 @@ export interface Job extends Partial<SchedJob> {
   model?: string;
   /** Continue an interrupted session (recovery). */
   resume?: { sessionId: string; sdkSessionId?: string | null };
+  /** Recovery restart: the worktree (and its uncommitted changes) already exists and must be reused, not recreated. */
+  reuseWorktree?: boolean;
+  /** Set on recovery jobs: the interrupted session they continue or replace. */
+  recoveryOf?: string;
 }
 
 export interface LifecycleDeps {
@@ -31,6 +35,8 @@ export interface LifecycleDeps {
   /** Aborted on worker shutdown: the session becomes `interrupted` and its worktree is kept. */
   signal?: AbortSignal;
   onRateLimited?: (profileId: string, retryAfterSec?: number) => void;
+  /** Called once the session id is known, so the process can tell the recovery sweep which sessions are its own. */
+  onSessionId?: (sessionId: string) => void;
   baseEnv?: Record<string, string | undefined>;
   worktreeExists?: (path: string) => boolean;
   claudeExecutable?: string;
@@ -68,6 +74,7 @@ export async function runSession(job: Job, d: LifecycleDeps): Promise<SessionOut
     }
   }
 
+  d.onSessionId?.(sessionId);
   const exists = d.worktreeExists ?? existsSync;
   const ac = new AbortController();
   let stop: Stop | null = null;
@@ -97,7 +104,7 @@ export async function runSession(job: Job, d: LifecycleDeps): Promise<SessionOut
         await go('failed', { reason: 'worktree' });
         return finish('failed', 'worktree');
       }
-    } else {
+    } else if (!(job.reuseWorktree && exists(job.worktreePath))) {
       try {
         await d.git.create({ repoPath: job.repoPath, worktreePath: job.worktreePath, branch: job.branch, base: job.base });
       } catch {

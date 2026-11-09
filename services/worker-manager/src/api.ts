@@ -73,6 +73,10 @@ export class ApiClient {
     }
   }
 
+  getRepository(id: string) {
+    return this.call<Record<string, unknown>>('GET', `/internal/repositories/${id}`);
+  }
+
   startSession(spec: StartSpec) {
     return this.call<SessionRow>('POST', '/internal/sessions', spec);
   }

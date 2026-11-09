@@ -1,9 +1,22 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+/** Loads KEY=VALUE pairs from the repo-root .env for keys not already set. Never logs values. */
+export function loadRootEnv(): void {
+  const path = fileURLToPath(new URL('../../../.env', import.meta.url));
+  if (!existsSync(path)) return;
+  for (const line of readFileSync(path, 'utf8').split(/\r?\n/)) {
+    const m = /^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/.exec(line);
+    if (m && process.env[m[1]!] === undefined) process.env[m[1]!] = m[2]!;
+  }
+}
+
 export interface Config {
   apiUrl: string;
   internalKey: string;
   host: string;
   port: number;
-  redisUrl: string;
+  redis: { host: string; port: number; password: string | undefined };
   queuePrefix: string;
   heartbeatMs: number;
   logFlushMs: number;
@@ -24,11 +37,11 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   const internalKey = env.INTERNAL_API_KEY ?? '';
   if (internalKey === '') throw new Error('INTERNAL_API_KEY is required (the API refuses internal calls without it).');
   return {
-    apiUrl: (env.AICO_API_URL ?? 'http://127.0.0.1:8000/api/v1').replace(/\/$/, ''),
+    apiUrl: (env.AICO_API_URL ?? 'http://127.0.0.1:15080/api/v1').replace(/\/$/, ''),
     internalKey,
     host: '127.0.0.1',
     port: int(env.WORKER_MANAGER_PORT, 15104),
-    redisUrl: env.REDIS_URL ?? 'redis://127.0.0.1:6379',
+    redis: { host: env.REDIS_HOST ?? '127.0.0.1', port: int(env.REDIS_PORT, 15379), password: env.REDIS_PASSWORD || undefined },
     queuePrefix: env.AICO_QUEUE_PREFIX ?? 'aico',
     heartbeatMs: int(env.AGENT_HEARTBEAT_SECONDS, 30) * 1000,
     logFlushMs: 1000,

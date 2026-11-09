@@ -37,8 +37,10 @@ function deps(script: FakeStep[], over: Partial<LifecycleDeps> = {}) {
 
 describe('runSession', () => {
   it('happy_path_reports_started_running_cost_completed_and_removes_clean_worktree', async () => {
-    const { d, g, runner } = deps(happy);
+    const seen: string[] = [];
+    const { d, g, runner } = deps(happy, { onSessionId: (id) => seen.push(id) });
     const out = await runSession(job(), d);
+    expect(seen).toEqual(['sess-1']);
     expect(out).toMatchObject({ status: 'completed', worktreeRemoved: true });
     expect(api.transitions()).toEqual(['running', 'completed']);
     expect(api.calls.find((c) => c.path.endsWith('/transition'))!.body.sdk_session_id).toBe('sdk-1');
