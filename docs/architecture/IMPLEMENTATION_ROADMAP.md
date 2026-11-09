@@ -1,0 +1,31 @@
+# Implementation Roadmap
+
+The 3D office is a parallel track, not a last phase. Every phase has exit criteria that must be demonstrated before the next begins. No time estimates are promised until Phase 1 produces a measured velocity.
+
+## First vertical slice (the target before any breadth)
+One department (Engineering) · several real employee sessions · office reflecting them live · one real conference meeting ending in a CEO-approved decision · persistent chat · provider fallback demonstrated.
+
+## Phases
+| # | Phase | Office track | Exit criteria |
+|---|---|---|---|
+| 0 | Docs & decisions (now) | prototype cloned | docs reviewed; V1 items verified |
+| 1 | Foundation: monorepo, Compose (pg+pgvector, redis), Laravel API, auth/MFA/RBAC/audit, web shell | R3F app scaffold renders empty office | stack boots with one command; auth + audit tests pass; health endpoint |
+| 2 | Organisation & workforce: departments, templates, 24 employees seeded, hire-with-approval | rooms/avatars/desks from API; **simulated** roster labelled as such | 24 employees in DB and visible in 3D and 2D; hire flow needs CEO approval |
+| 3 | Multi-project: projects, repos, budgets, isolation, dependencies | project filter in office | three projects isolated in tests |
+| 4 | Event bus + office-state service | real events drive poses; snapshot/reconnect | killing the socket shows stale badge then recovers |
+| 5 | AI gateway + one real Agent SDK session | working/blocked/idle from real sessions | a real task runs in a worktree; avatar reflects it truthfully |
+| 6 | Orchestrator/CTO, Plane boundary, assignment | workstation screens show tasks | direct + auto assignment; Plane **live check pending until instance configured** |
+| 7 | Chat + meeting orchestrator | conference room, speaker highlight | meeting → decision report → CEO approval gates task creation |
+| 8 | Second Brain & learning | memory panels | cross-employee retrieval with source refs; isolation test |
+| 9 | QA + cybersecurity + release gates | SQA/SEC rooms | Critical finding blocks approval |
+| 10 | GitHub, approvals hardening | PR/approval panels | protected merge needs CEO approval |
+| 11 | More departments, CLI, analytics, Windows service, backups, hardening | room layout config | acceptance scenarios 1–14 and A–H pass |
+
+## Risk register
+| Risk | Mitigation |
+|---|---|
+| Shared PC RAM (~11 GB free) | concurrency ceiling 4, idle shutdown, defer optional services |
+| Agent SDK / Plane behaviour differs from assumptions | verify (V1) before building dependent phases |
+| Provider ToS / account rules | official login flows only; no token handling; no limit evasion |
+| Scope creep from 22+ docs | write each doc against built behaviour; drift is the real cost |
+| 3D perf with 24+ avatars | frame-time test at Phase 2 gate |

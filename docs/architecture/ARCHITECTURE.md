@@ -1,0 +1,139 @@
+# Architecture
+
+Revision 1 (design only; nothing below is built yet).
+
+## 1. Host constraints (inspected)
+Windows 11, i5-11400H 6C/12T, 31.8 GB RAM (~11 GB free under existing load), Docker 29.6 (VM: 12 CPU / ~15.5 GB), WSL2 Ubuntu, Node 24.18, PHP 8.4, Composer 2.10, Git 2.45. About 20 unrelated containers already run, and ports 80, 8080 and 6379 are taken.
+**Consequences:** isolated Compose project `aico`; all host ports in the 15000–15999 range; default agent concurrency 4 (ceiling, not target); no host Postgres install needed.
+
+## 2. System overview
+```mermaid
+flowchart LR
+  CEO([CEO]) --> WEB[apps/web<br/>React+R3F: Office · Command Center · Comms]
+  CEO --> CLI[apps/cli company-ai]
+  WEB -->|REST /api/v1| API[apps/api Laravel<br/>auth · RBAC · org · approvals · audit]
+  CLI --> API
+  WEB <-->|WebSocket| OFFICE[office-state-service]
+  API <--> PG[(PostgreSQL + pgvector)]
+  API <--> RD[(Redis / BullMQ)]
+  API -->|signed internal calls| ORCH[orchestrator<br/>AI CTO · planning · assignment]
+  ORCH --> GW[ai-provider-gateway<br/>routing · fallback · budgets]
+  ORCH --> MEET[meeting-orchestrator]
+  ORCH --> CHAT[chat-orchestrator]
+  ORCH --> WM[worker-manager]
+  WM --> EX[execution-engine<br/>Agent SDK sessions · git worktrees · docker]
+  GW --> ANT[Anthropic] & OAI[OpenAI]
+  ORCH <--> PLANE[plane-integration]:::ext
+  EX <--> GH[github-integration]:::ext
+  ORCH <--> MEM[memory-service<br/>pgvector retrieval · governance]
+  ORCH --> SEC[cybersecurity-service]
+  EX & MEET & CHAT & WM --> EVT{{event bus<br/>Redis streams}}
+  EVT --> OFFICE
+  PLANE -.-> PLN[(Plane, self-hosted)]
+  classDef ext stroke-dasharray: 4 3
+```
+
+## 3. Service boundaries (kept deliberately few)
+| Unit | Tech | Owns | Separate process? |
+|---|---|---|---|
+| `apps/api` | Laravel | users, org, employees, projects, approvals, audit, config, REST | yes |
+| `services/orchestrator` | Node/TS | CTO logic, planning, assignment, routing decisions | yes |
+| `services/worker-manager` | Node/TS | session lifecycle, leases, heartbeats, recovery | yes (isolation, Windows service) |
+| `services/execution-engine` | Node/TS | Agent SDK runs, worktrees, sandbox | spawned by worker-manager |
+| `services/ai-gateway` | Node/TS | provider adapters, profiles, health, fallback, usage | yes (holds credentials) |
+| `services/office-state` | Node/TS | authoritative employee state, WebSocket fan-out | yes |
+| `services/meeting` + `chat` | Node/TS | meetings, conversations | modules inside orchestrator initially |
+| `services/memory` | Node/TS | embeddings, retrieval, curation | module initially, split if needed |
+| `services/plane-integration`, `github-integration` | Node/TS | webhooks, sync, dedup | yes (secret boundary) |
+| `services/cybersecurity` | Node/TS | audit pipelines, findings | module initially |
+
+Analytics, notification, accounting/CRM/payroll/asset services from the master spec are **deferred**: no proven need for separate deployables, and they would consume RAM on a shared PC. They start as modules and get split only on a documented reason.
+
+## 4. Organisation model
+```mermaid
+flowchart TD
+  CEO --> CTO --> M1[Dept Manager] & M2[Dept Manager]
+  M1 --> TL1[Team Lead] --> E1[AI Employee] & E2[AI Employee]
+  M2 --> E3[AI Employee]
+```
+Hierarchy lives in `reporting_lines` (a DAG-checked tree), not code, so alternate structures are possible.
+
+## 5. Multi-project isolation
+```mermaid
+flowchart LR
+  subgraph PA[Project A] ; RA[repos] --- MA[memory ns] --- BA[budget] --- SA[secrets] ; end
+  subgraph PB[Project B] ; RB[repos] --- MB[memory ns] --- BB[budget] --- SB[secrets] ; end
+  SCH[scheduler] --> W1[session: BE-001 → A] & W2[session: FE-001 → B]
+  W1 -. no access .- PB
+  W2 -. no access .- PA
+```
+Rules: every query and retrieval is filtered by `project_id` plus caller authorisation; a worktree lock (unique per repo+path) prevents two sessions on one working directory; secrets are resolved at session start from the credential store and scoped to that project only.
+
+## 6. Task lifecycle
+```mermaid
+stateDiagram-v2
+  [*] --> Created
+  Created --> Planned: CTO/senior plan
+  Planned --> Assigned: explicit > manager > auto
+  Assigned --> Running
+  Running --> Blocked
+  Blocked --> Running
+  Running --> InReview
+  InReview --> QA: independent agent
+  QA --> SecurityReview
+  SecurityReview --> AwaitingApproval
+  AwaitingApproval --> Done: CEO approves
+  QA --> Running: defects
+  SecurityReview --> Running: findings
+```
+Assignment precedence: explicit CEO > explicit manager/senior > automatic. An implementer can never move its own task past QA.
+
+## 7. Worker lifecycle and recovery
+```mermaid
+stateDiagram-v2
+  [*] --> Scheduled --> Starting --> Running --> Waiting
+  Waiting --> Running
+  Running --> Completed
+  Running --> Failed
+  Running --> Interrupted: crash / reboot / lease expiry
+  Interrupted --> Recovering: inspect worktree, keep uncommitted changes, load checkpoint
+  Recovering --> Running: resume
+  Recovering --> Reassigned: unrecoverable
+  Completed --> Stopped
+  Failed --> Stopped
+```
+Leases + 30 s heartbeats. Recovery never restarts blindly: it inspects the worktree and last checkpoint first, and tool calls carry idempotency keys so a resume cannot duplicate commits, PRs or deployments.
+
+## 8. Event flow to the virtual office
+```mermaid
+sequenceDiagram
+  participant WM as worker-manager
+  participant BUS as event bus
+  participant OS as office-state
+  participant UI as 3D client
+  WM->>BUS: session.started {employee, task, project}
+  BUS->>OS: consume (idempotent by event id)
+  OS->>OS: update authoritative state, location target, pose
+  OS-->>UI: state_delta (WebSocket)
+  UI->>UI: walk to desk, play typing
+  Note over UI,OS: client never decides status; on reconnect it pulls a full snapshot
+```
+
+## 9. Provider gateway and fallback
+Adapters: Anthropic (API / Agent SDK), OpenAI (Responses API), plus a user-operated Claude Code profile type (separate config dirs, logged in by the user through the official flow; the platform stores no tokens). Routing picks the cheapest suitable profile by task class under admin limits. Failover only for transient or capacity errors and only when the operation is idempotent or checkpointed; circuit breaker + cooldown per profile; every request records provider attribution and usage.
+
+## 10. Security baseline
+Argon2id passwords + TOTP MFA; RBAC plus resource-level project policy; internal services use signed (HMAC/JWT) calls on an internal Docker network, no public worker APIs; secrets in Windows Credential Manager (dev: env); webhooks verified; audit log append-only; agents run with per-project filesystem mounts, never the whole host.
+
+## 11. Ports (host-published, all loopback)
+Postgres 15432 · Redis 15379 · API 15080 · Web 15173 · Orchestrator 15101 · Gateway 15102 · Office-state 15103 (WS) · Worker-manager 15104 (internal only).
+
+## 12. Decisions and open items
+| # | Decision | Status |
+|---|---|---|
+| D1 | pnpm workspaces monorepo for TS; Laravel under `apps/api` | proposed |
+| D2 | Postgres + pgvector first; no separate vector DB | proposed |
+| D3 | Redis streams as event bus, BullMQ for jobs | proposed |
+| D4 | Procedural avatars first, GLB optional later | **approved** (CEO) |
+| D5 | Reception/visitor flow dropped | **approved** (CEO) |
+| V1 | Claude Agent SDK capabilities/pricing, Reverb vs own WS, Plane token support | **to verify against live docs/instance before building** |
