@@ -5,7 +5,7 @@ _Last updated: 2026-11-10_
 ## Current phase
 **Phase 9 - QA, cybersecurity and release gates: implemented on branch `phase-9-quality-gates`, awaiting CEO review/merge.** Tasks move in_review -> qa -> security_review -> awaiting_approval -> done; open critical/high findings block every exit with a 409 `release_blocked`; only the CEO can waive (audited with the reason) or approve; a QA engineer who is not the assignee can run an independent model review; the web Tasks detail has a findings panel and release controls. Phase 8 (below) is on its own branch, awaiting review.
 
-Phase 8 - Second Brain (Obsidian vault memory): implemented on branch `phase-8-second-brain`, awaiting CEO review/merge.** Employees write and read lessons, decisions and task outcomes as markdown notes in a CEO-editable vault; scoped retrieval feeds task prompts and meeting turns; org-wide lessons wait for CEO approval; the web has a Memory tab. Phase 7 (below) is on its own branch, awaiting review.
+**Phase 8 - Second Brain (Obsidian vault memory): implemented on branch `phase-8-second-brain`, awaiting CEO review/merge.** Employees write and read lessons, decisions and task outcomes as markdown notes in a CEO-editable vault; scoped retrieval feeds task prompts and meeting turns; org-wide lessons wait for CEO approval; the web has a Memory tab. Phase 7 (below) is on its own branch, awaiting review.
 
 **Phase 7 - Chat and meeting orchestrator: implemented on branch `phase-7-chat-meetings`, awaiting CEO review/merge.** Phases 1-6 (agent runtime, API-key gateways, tasks/assignment/dispatch/Plane boundary) are on `main` (local merges, not pushed). Real model replies need a working execution profile (not yet verified); demo mode uses clearly labelled scripted replies.
 
