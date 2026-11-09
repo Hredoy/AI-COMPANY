@@ -15,6 +15,7 @@ use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ProjectDependencyController;
 use App\Http\Controllers\ProjectMemberController;
 use App\Http\Controllers\SessionController;
+use App\Http\Controllers\TaskController;
 use App\Http\Controllers\WorktreeController;
 use App\Http\Controllers\MfaController;
 use Illuminate\Support\Facades\Route;
@@ -52,6 +53,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/projects/{project}/access/{employee}', [ProjectMemberController::class, 'access']);
         Route::get('/projects/{project}/dependencies', [ProjectDependencyController::class, 'index']);
         Route::get('/projects/{project}/budget', [BudgetController::class, 'show']);
+        Route::get('/tasks', [TaskController::class, 'index']);
+        Route::get('/tasks/{task}', [TaskController::class, 'show'])->whereUuid('task');
         Route::get('/office/layout', [OfficeController::class, 'layout']);
         Route::get('/office/roster', [OfficeController::class, 'roster']);
         Route::get('/employees', [EmployeeController::class, 'index']);
@@ -81,6 +84,9 @@ Route::prefix('v1')->group(function () {
             Route::patch('/employees/{employee}/manager', [EmployeeController::class, 'setManager']);
         });
         Route::middleware('role:ceo,admin,manager')->group(function () {
+            Route::post('/projects/{project}/tasks', [TaskController::class, 'store'])->whereUuid('project');
+            Route::post('/tasks/{task}/plan', [TaskController::class, 'plan'])->whereUuid('task');
+            Route::post('/tasks/{task}/cancel', [TaskController::class, 'cancel'])->whereUuid('task');
             Route::get('/sessions', [SessionController::class, 'index']);
             Route::get('/sessions/{session}/logs', [SessionController::class, 'logs']);
         });

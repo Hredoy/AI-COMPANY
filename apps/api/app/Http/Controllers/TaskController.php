@@ -1,0 +1,86 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Employee;
+use App\Models\Project;
+use App\Models\Task;
+use App\Services\InvalidTaskTransition;
+use App\Services\TaskService;
+use App\Services\TaskStateMachine;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+
+class TaskController extends Controller
+{
+    public function __construct(private TaskService $tasks)
+    {
+    }
+
+    public static function conflict(InvalidTaskTransition $e): JsonResponse
+    {
+        return response()->json(['error' => ['code' => 'invalid_transition', 'message' => $e->getMessage()]], 409);
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        $request->validate(['status' => ['nullable', Rule::in(TaskStateMachine::STATUSES)]]);
+        $q = Task::query()->with(['project:id,key', 'assignee:id,employee_id'])->latest();
+        if ($p = $request->query('project')) {
+            $project = Str::isUuid((string) $p) ? Project::find($p) : Project::where('key', $p)->first();
+            $q->where('project_id', $project?->id ?? '00000000-0000-0000-0000-000000000000');
+        }
+        if ($s = $request->query('status')) {
+            $q->where('status', $s);
+        }
+        if ($a = $request->query('assignee')) {
+            $q->where('assignee_employee_id', Employee::where('employee_id', $a)->value('id') ?? '00000000-0000-0000-0000-000000000000');
+        }
+
+        return response()->json(['data' => $q->limit(200)->get()->map->toApi()]);
+    }
+
+    public function show(Task $task): JsonResponse
+    {
+        return response()->json(['data' => $task->load(['project:id,key', 'assignee:id,employee_id'])->toApi()]);
+    }
+
+    public function store(Request $request, Project $project): JsonResponse
+    {
+        $d = $request->validate([
+            'title' => ['required', 'string', 'min:1', 'max:200'],
+            'description' => ['nullable', 'string', 'max:20000'],
+            'task_class' => ['nullable', Rule::in(['coding', 'qa'])],
+            'priority' => ['nullable', 'integer', 'between:1,5'],
+        ]);
+        $task = $this->tasks->create($project, $d, $request->user());
+
+        return response()->json(['data' => $task->load(['project:id,key', 'assignee:id,employee_id'])->toApi()], 201);
+    }
+
+    public function plan(Request $request, Task $task): JsonResponse
+    {
+        $d = $request->validate(['plan' => ['required', 'string', 'min:1', 'max:20000']]);
+        try {
+            $t = $this->tasks->plan($task, $d['plan'], $request->user());
+        } catch (InvalidTaskTransition $e) {
+            return self::conflict($e);
+        }
+
+        return response()->json(['data' => $t->load(['project:id,key', 'assignee:id,employee_id'])->toApi()]);
+    }
+
+    public function cancel(Request $request, Task $task): JsonResponse
+    {
+        $d = $request->validate(['reason' => ['nullable', 'string', 'max:300']]);
+        try {
+            $t = $this->tasks->cancel($task, $d['reason'] ?? null, $request->user());
+        } catch (InvalidTaskTransition $e) {
+            return self::conflict($e);
+        }
+
+        return response()->json(['data' => $t->load(['project:id,key', 'assignee:id,employee_id'])->toApi()]);
+    }
+}
