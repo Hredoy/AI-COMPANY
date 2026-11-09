@@ -169,6 +169,10 @@ class MemoryIndexer
             if ($decision === 'approved' && $note->status === 'proposed') {
                 $attrs['status'] = 'approved';
             }
+            // Stale `proposed` left in the file by a scope-only approval must not demote an approved row.
+            if ($row->status === 'approved' && $note->status === 'proposed') {
+                $attrs['status'] = 'approved';
+            }
             $row->fill($attrs)->save();
 
             if ($decision !== null) {

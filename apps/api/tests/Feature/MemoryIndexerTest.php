@@ -269,4 +269,42 @@ class MemoryIndexerTest extends TestCase
         $this->putNote($this->note());
         $this->artisan('memory:reindex')->expectsOutputToContain('"added": 1')->assertExitCode(0);
     }
+
+    private function scopeOnlyApproved(): array
+    {
+        Project::create(['key' => 'ERP3', 'name' => 'ERP']);
+        $n = $this->note(['scope' => 'project', 'scopeId' => 'ERP3', 'status' => 'proposed']);
+        $rel = $this->putNote($n);
+        $this->indexer()->syncAll();
+        $this->putNote($this->note(['id' => $n->id, 'status' => 'proposed']), $rel);
+        $this->indexer()->syncAll();
+        $this->assertSame('approved', MemoryRecord::first()->status);
+
+        return [$n, $rel];
+    }
+
+    public function test_scope_only_approval_survives_later_body_edit(): void
+    {
+        [$n, $rel] = $this->scopeOnlyApproved();
+        $audits = DB::table('audit_logs')->count();
+        $this->putNote($this->note(['id' => $n->id, 'status' => 'proposed', 'body' => 'Edited later']), $rel);
+        $this->indexer()->syncAll();
+        $this->assertSame('approved', MemoryRecord::first()->status);
+        $this->assertSame('Edited later', MemoryRecord::first()->body);
+        $this->assertSame($audits, DB::table('audit_logs')->count());
+    }
+
+    public function test_scope_only_approval_survives_file_move(): void
+    {
+        [$n, $rel] = $this->scopeOnlyApproved();
+        $audits = DB::table('audit_logs')->count();
+        $new = 'org/moved-'.basename($rel);
+        @mkdir($this->root.'/org', 0775, true);
+        rename($this->root.'/'.$rel, $this->root.'/'.$new);
+        $this->indexer()->syncAll();
+        $this->assertSame(1, MemoryRecord::count());
+        $this->assertSame($new, MemoryRecord::first()->path);
+        $this->assertSame('approved', MemoryRecord::first()->status);
+        $this->assertSame($audits, DB::table('audit_logs')->count());
+    }
 }
