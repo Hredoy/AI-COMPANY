@@ -19,3 +19,6 @@ config/profiles.json
 
 # Demo checkouts created by scripts/dev.ps1 -Demo
 .demo/
+
+# Second-brain vault (CEO-owned notes)
+/vault/
