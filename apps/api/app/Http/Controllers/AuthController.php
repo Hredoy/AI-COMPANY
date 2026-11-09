@@ -1,0 +1,50 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\LoginRequest;
+use App\Models\User;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Hash;
+
+class AuthController extends Controller
+{
+    public function login(LoginRequest $request): JsonResponse
+    {
+        $user = User::where('email', $request->string('email')->lower())->first();
+
+        // Always run a hash check to keep timing similar for unknown emails.
+        $ok = Hash::check($request->string('password'), $user->password ?? Hash::make('x'));
+        if (! $user || ! $ok) {
+            return $this->error('invalid_credentials', 'Invalid email or password.', 401);
+        }
+
+        $token = $user->createToken('api')->plainTextToken;
+
+        return response()->json(['token' => $token, 'user' => $this->present($user)]);
+    }
+
+    public function me(Request $request): JsonResponse
+    {
+        return response()->json(['user' => $this->present($request->user())]);
+    }
+
+    public function logout(Request $request): Response
+    {
+        $request->user()->currentAccessToken()->delete();
+
+        return response()->noContent();
+    }
+
+    private function present(User $u): array
+    {
+        return ['id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'role' => $u->role];
+    }
+
+    private function error(string $code, string $message, int $status): JsonResponse
+    {
+        return response()->json(['error' => ['code' => $code, 'message' => $message]], $status);
+    }
+}
