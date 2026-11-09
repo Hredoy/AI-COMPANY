@@ -5,6 +5,7 @@ use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\HealthController;
+use App\Http\Controllers\HireController;
 use App\Http\Controllers\MfaController;
 use Illuminate\Support\Facades\Route;
 
@@ -26,7 +27,11 @@ Route::prefix('v1')->group(function () {
         Route::get('/employees', [EmployeeController::class, 'index']);
         Route::get('/employees/{employee}', [EmployeeController::class, 'show']);
         Route::post('/employees/{employee}/prompt/{version}/approve', [EmployeeController::class, 'approvePrompt'])->middleware('role:ceo');
+        Route::post('/approvals/{approval}/approve', [HireController::class, 'approve'])->middleware('role:ceo');
+        Route::post('/approvals/{approval}/reject', [HireController::class, 'reject'])->middleware('role:ceo');
         Route::middleware('role:ceo,admin')->group(function () {
+            Route::get('/approvals', [HireController::class, 'index']);
+            Route::post('/employees/hire', [HireController::class, 'hire']);
             Route::patch('/employees/{employee}/prompt', [EmployeeController::class, 'proposePrompt']);
             Route::post('/departments', [DepartmentController::class, 'store']);
             Route::patch('/departments/{department}', [DepartmentController::class, 'update']);
