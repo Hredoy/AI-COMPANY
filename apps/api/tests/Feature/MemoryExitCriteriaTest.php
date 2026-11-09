@@ -20,6 +20,7 @@ use App\Services\Memory\MemoryService;
 use App\Services\Memory\OutcomeWriter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Redis;
 use Tests\TestCase;
@@ -257,6 +258,7 @@ class MemoryExitCriteriaTest extends TestCase
         $id = $this->approvedMeetingReport();
         $this->assertSame('approved', Meeting::find($id)->report->status);
         $this->assertSame(0, MemoryRecord::count());
+        $this->assertGreaterThan(0, DB::table('audit_logs')->where('action', 'memory.capture.failed')->where('outcome', 'denied')->count());
         @unlink($file);
     }
 }

@@ -64,8 +64,7 @@ class DemoSeed extends Command
             $memory = app(MemoryService::class);
             $samples = [
                 ['kind' => 'decision', 'title' => 'Demo decision: use sessions, not JWT', 'body' => 'DEMO NOTE. The ERP team decided to use server sessions for login.', 'scope' => 'project', 'project_id' => $erp, 'dedupe_key' => 'demo:decision'],
-                ['kind' => 'outcome', 'title' => 'Demo outcome: login page finished', 'body' => "DEMO NOTE.
-Result: ready for review", 'scope' => 'project', 'project_id' => $erp, 'dedupe_key' => 'demo:outcome'],
+                ['kind' => 'outcome', 'title' => 'Demo outcome: login page finished', 'body' => "DEMO NOTE.\nResult: ready for review", 'scope' => 'project', 'project_id' => $erp, 'dedupe_key' => 'demo:outcome'],
                 ['kind' => 'lesson', 'title' => 'Demo lesson: write migrations reversibly', 'body' => 'DEMO NOTE. Proposed company-wide lesson; approve it in Approvals to make it visible to every project.', 'scope' => 'org', 'dedupe_key' => 'demo:lesson'],
             ];
             foreach ($samples as $s) {
