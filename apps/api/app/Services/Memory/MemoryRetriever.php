@@ -66,7 +66,7 @@ class MemoryRetriever
     }
 
     /** Reduces free text to bare words OR-ed together, so no operator syntax from the caller ever reaches Postgres. */
-    private function buildQuery(string $text): ?string
+    public function buildQuery(string $text): ?string
     {
         if (! mb_check_encoding($text, 'UTF-8')) {
             $text = mb_convert_encoding($text, 'UTF-8', 'UTF-8');

@@ -17,7 +17,7 @@ class MeetingReport extends Model
     {
         return [
             'id' => $this->id, 'meeting_id' => $this->meeting_id, 'status' => $this->status, 'summary' => $this->summary,
-            'decisions' => $this->decisions ?? [], 'action_items' => $this->action_items ?? [], 'raw' => $this->raw, 'source' => $this->source,
+            'decisions' => $this->decisions ?? [], 'lessons' => $this->lessons ?? [], 'action_items' => $this->action_items ?? [], 'raw' => $this->raw, 'source' => $this->source,
             'decided_by' => $this->decided_by, 'decided_at' => $this->decided_at, 'created_task_ids' => $this->created_task_ids ?? [],
         ];
     }

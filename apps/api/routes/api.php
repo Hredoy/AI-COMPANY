@@ -21,6 +21,7 @@ use App\Http\Controllers\SessionController;
 use App\Http\Controllers\TaskController;
 use App\Http\Controllers\WorktreeController;
 use App\Http\Controllers\MeetingController;
+use App\Http\Controllers\MemoryController;
 use App\Http\Controllers\MfaController;
 use Illuminate\Support\Facades\Route;
 
@@ -63,6 +64,11 @@ Route::prefix('v1')->group(function () {
         Route::get('/projects/{project}/budget', [BudgetController::class, 'show']);
         Route::get('/meetings', [MeetingController::class, 'index']);
         Route::get('/meetings/{meeting}', [MeetingController::class, 'show'])->whereUuid('meeting');
+        Route::get('/memory', [MemoryController::class, 'index']);
+        Route::get('/memory/{id}', [MemoryController::class, 'show']);
+        Route::post('/memory', [MemoryController::class, 'store'])->middleware('role:ceo');
+        Route::post('/memory/{id}/approve', [MemoryController::class, 'approve'])->middleware('role:ceo');
+        Route::post('/memory/{id}/reject', [MemoryController::class, 'reject'])->middleware('role:ceo');
         Route::get('/conversations', [ChatController::class, 'index']);
         Route::get('/conversations/{conversation}/messages', [ChatController::class, 'messages'])->whereUuid('conversation');
         Route::get('/tasks', [TaskController::class, 'index']);
