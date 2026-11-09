@@ -5,6 +5,12 @@ _Last updated: 2026-11-09_
 ## Current phase
 **Phase 5/5b - Agent runtime: merged into `main` (local merge 57c126b, not pushed).** Phases 1-5b are on `main`. Phase 6 (tasks, assignment, dispatch, Plane boundary) is implemented on branch `phase-6-orchestrator`, awaiting CEO review/merge. The real-model run is **pending a dedicated logged-in profile** (see "Not verified"); everything else is verified offline and live with a scripted runner. Phase 5b (AI provider gateway) is next after review.
 
+## How to run and see it
+1. `scripts\dev.ps1 -Demo` starts Postgres/Redis (Docker), the API (15080), office-state (15103), worker-manager (15104) and the web app (15173), creates three demo projects (DERP, DHRM, DMOB) and uses **simulated sessions** (about 12 s, no AI model, your real repositories are untouched).
+2. Open http://127.0.0.1:15173 and log in with `CEO_EMAIL` / `CEO_PASSWORD` from `apps\api\.env`.
+3. Tasks tab: create a task in a demo project, Auto-assign, Dispatch; watch the status go `assigned > running > in_review` and the employee in the Virtual Office go `working` then `available`.
+4. `scripts\dev-stop.ps1` stops the four services. Without `-Demo` the real runner is used and needs a logged-in profile in `config\profiles.json`.
+
 ## Completed (verified by running)
 - **Phase 6 (tasks, assignment, dispatch, Plane boundary):**
   - Tasks are first-class (`tasks`, `task_events`, `task_assignments`). State machine `created > planned > assigned > running <> blocked > in_review > qa > security_review > awaiting_approval > done`, `cancelled` from any non-terminal state; invalid moves are 409. Actor rules: only the CEO marks `done`; an agent (a running session) can never move a task past `in_review` or cancel it; the system (Plane sync) can only cancel early tasks. Every change writes a task event.

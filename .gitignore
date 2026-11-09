@@ -16,3 +16,6 @@ config/profiles.json
 # Local runtime state
 .worktrees/
 .scenario/
+
+# Demo checkouts created by scripts/dev.ps1 -Demo
+.demo/
