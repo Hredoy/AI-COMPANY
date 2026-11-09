@@ -29,6 +29,12 @@ class TaskController extends Controller
 
     public static function conflict(InvalidTaskTransition $e): JsonResponse
     {
+        if ($e instanceof \App\Services\ReleaseBlocked) {
+            return response()->json(['error' => ['code' => 'release_blocked', 'message' => $e->getMessage(), 'details' => ['findings' => $e->findings->map(fn ($f) => [
+                'id' => $f->id, 'severity' => $f->severity, 'title' => $f->title, 'stage' => $f->stage,
+            ])->values()->all()]]], 409);
+        }
+
         return response()->json(['error' => ['code' => 'invalid_transition', 'message' => $e->getMessage()]], 409);
     }
 

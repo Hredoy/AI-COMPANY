@@ -57,6 +57,12 @@ class TaskService
             if (! TaskStateMachine::allows($from, $to, $actor)) {
                 throw new InvalidTaskTransition("Cannot go from $from to $to.");
             }
+            if (in_array($from, ['qa', 'security_review', 'awaiting_approval'], true) && ! in_array($to, ['running', 'cancelled'], true)) {
+                $blocking = app(FindingService::class)->blocking($t);
+                if ($blocking->isNotEmpty()) {
+                    throw new ReleaseBlocked("Cannot go from $from to $to: {$blocking->count()} open critical/high finding(s).", $blocking);
+                }
+            }
             $t->status = $to;
             if (isset($meta['plan'])) {
                 $t->plan = $meta['plan'];
