@@ -137,3 +137,6 @@ Postgres 15432 · Redis 15379 · API 15080 · Web 15173 · Orchestrator 15101 ·
 | D4 | Procedural avatars first, GLB optional later | **approved** (CEO) |
 | D5 | Reception/visitor flow dropped | **approved** (CEO) |
 | V1 | Claude Agent SDK capabilities/pricing, Reverb vs own WS, Plane token support | **to verify against live docs/instance before building** |
+
+## 13. Event bus and office-state (implemented in Phase 4)
+Stream `aico:events` (Redis, entries `event=<json envelope v1>`), consumer `services/office-state` on 127.0.0.1:15103. WebSocket: client sends `{type:"auth",token}` within 5 s (token verified against Laravel `/api/v1/auth/me`); server sends `{type:"snapshot",seq,server_time,employees}` then `{type:"delta",seq,employee}`; `GET /snapshot` (Bearer) is the polling fallback. Dev proxy: `/ws/office` and `/office-state` on the Vite server. Contract: `packages/events` (TS) mirrored by `EventPublisher::TYPES` (PHP, enforced by a test).
