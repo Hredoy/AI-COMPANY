@@ -81,8 +81,12 @@ class WorkerTurnResponderTest extends TestCase
             [422, ['error' => 'validation_failed', 'message' => 'Invalid "system".'], 'Invalid "system".'],
             [500, [], 'HTTP 500'],
         ];
+        $current = [200, []];
+        Http::fake(['worker.test/*' => function () use (&$current) {
+            return Http::response($current[1], $current[0]);
+        }]);
         foreach ($cases as [$status, $body, $needle]) {
-            Http::fake(['worker.test/*' => Http::response($body, $status)]);
+            $current = [$status, $body];
             $r = $this->ask();
             $this->assertFalse($r->ok(), "status $status");
             $this->assertStringContainsString($needle, (string) $r->error, "status $status");
