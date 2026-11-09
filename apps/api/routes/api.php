@@ -23,7 +23,11 @@ Route::prefix('v1')->group(function () {
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('/departments', [DepartmentController::class, 'index']);
+        Route::get('/employees', [EmployeeController::class, 'index']);
+        Route::get('/employees/{employee}', [EmployeeController::class, 'show']);
+        Route::post('/employees/{employee}/prompt/{version}/approve', [EmployeeController::class, 'approvePrompt'])->middleware('role:ceo');
         Route::middleware('role:ceo,admin')->group(function () {
+            Route::patch('/employees/{employee}/prompt', [EmployeeController::class, 'proposePrompt']);
             Route::post('/departments', [DepartmentController::class, 'store']);
             Route::patch('/departments/{department}', [DepartmentController::class, 'update']);
             Route::patch('/employees/{employee}/manager', [EmployeeController::class, 'setManager']);
