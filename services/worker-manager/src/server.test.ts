@@ -94,3 +94,27 @@ describe('control server', () => {
     expect(((await (await req('/status')).json()) as any).paused).toBe(false);
   });
 });
+
+describe('inline repository facts', () => {
+  const inline = {
+    local_path: 'E:/repos/inline', default_branch: 'develop', project_key: 'INL', project_priority: 1, project_deadline: '2026-12-31', project_status: 'active',
+  };
+
+  it('a_job_with_repo_facts_does_not_call_the_api_back', async () => {
+    const before = api.calls.length;
+    const res = await req('/jobs', { method: 'POST', body: JSON.stringify({ ...body, idempotency_key: 'inline-1', repo: inline }) });
+    expect(res.status).toBe(202);
+    expect(api.calls.length).toBe(before); // no GET /internal/repositories/...
+    const stored = await q.getJobData('inline-1');
+    expect(stored).toMatchObject({ repoPath: 'E:/repos/inline', base: 'develop', projectPriority: 1, deadline: '2026-12-31' });
+    expect(stored?.worktreePath.split('\\').join('/')).toContain('/INL/');
+  });
+
+  it('malformed_repo_facts_are_rejected_with_422', async () => {
+    for (const bad of [{ ...inline, local_path: '' }, { ...inline, project_priority: 9 }, { ...inline, project_status: 5 }, 'nope']) {
+      const res = await req('/jobs', { method: 'POST', body: JSON.stringify({ ...body, idempotency_key: 'inline-bad', repo: bad }) });
+      expect(res.status, JSON.stringify(bad)).toBe(422);
+    }
+    expect((await q.counts()).waiting).toBe(0);
+  });
+});

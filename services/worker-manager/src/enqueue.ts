@@ -16,6 +16,8 @@ export interface JobRequest {
   model?: string;
   retrySafe?: boolean;
   taskId?: string;
+  /** Repository facts supplied by the caller (the API), so the worker need not call back. */
+  repo?: RepoInfo;
 }
 
 export interface RepoInfo {
@@ -48,6 +50,20 @@ export function parseJobRequest(raw: unknown): JobRequest {
   if (b.task_cap_cents !== undefined) {
     if (!Number.isInteger(b.task_cap_cents) || (b.task_cap_cents as number) < 0) throw new ValidationError('task_cap_cents must be a non-negative integer.');
     out.taskCapCents = b.task_cap_cents as number;
+  }
+  if (b.repo !== undefined) {
+    const r = b.repo as Record<string, unknown> | null;
+    const bad = () => new ValidationError('Invalid "repo" facts.');
+    if (!r || typeof r !== 'object') throw bad();
+    const s = (k: string, max = 500) => { const v = r[k]; if (typeof v !== 'string' || v.length === 0 || v.length > max) throw bad(); return v; };
+    const prio = r.project_priority;
+    if (!Number.isInteger(prio) || (prio as number) < 1 || (prio as number) > 5) throw bad();
+    const dl = r.project_deadline;
+    if (dl !== null && dl !== undefined && typeof dl !== 'string') throw bad();
+    out.repo = {
+      id: out.repositoryId, local_path: s('local_path'), default_branch: s('default_branch', 100), project_key: s('project_key', 12),
+      project_priority: prio as number, project_deadline: (dl as string | null | undefined) ?? null, project_status: s('project_status', 12),
+    };
   }
   if (b.task_id !== undefined) out.taskId = str('task_id', /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, 36);
   if (b.retry_safe !== undefined) {

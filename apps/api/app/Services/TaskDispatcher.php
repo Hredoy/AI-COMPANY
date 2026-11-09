@@ -35,6 +35,9 @@ class TaskDispatcher
         if (! $task->assignee || $task->assignee->status !== 'active') {
             throw new \InvalidArgumentException('The assignee is not an active employee.');
         }
+        if (! $repo->local_path) {
+            throw new \InvalidArgumentException('That repository has no local checkout path configured (local_path).');
+        }
         $key = (string) config('agents.internal_key');
         $url = rtrim((string) config('agents.worker_manager_url'), '/');
         if ($key === '' || $url === '') {
@@ -51,6 +54,12 @@ class TaskDispatcher
             'class' => $task->task_class,
             'idempotency_key' => $idem,
             'retry_safe' => $task->task_class === 'qa',
+            // Everything the worker needs to place the job, so it never has to call this API back while we wait for its answer.
+            'repo' => [
+                'local_path' => $repo->local_path, 'default_branch' => $repo->default_branch, 'project_key' => $task->project->key,
+                'project_priority' => (int) $task->project->priority, 'project_deadline' => $task->project->deadline?->format('Y-m-d'),
+                'project_status' => $task->project->status,
+            ],
         ];
 
         try {

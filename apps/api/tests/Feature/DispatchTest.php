@@ -96,6 +96,31 @@ class DispatchTest extends TestCase
         $this->assertSame('assigned', Task::find($id)->status, 'dispatching alone never marks the task running');
     }
 
+    public function test_dispatch_sends_repository_facts_so_the_worker_never_has_to_call_back(): void
+    {
+        Http::fake(['worker.test/*' => Http::response(['job_id' => 'x', 'duplicate' => false], 202)]);
+        [$p, $r, , $id] = $this->world();
+        $p->update(['priority' => 2, 'deadline' => '2026-12-31']);
+        $this->postJson("/api/v1/tasks/$id/dispatch", ['repository_id' => $r->id])->assertStatus(202);
+        Http::assertSent(function (HttpRequest $req) {
+            $repo = $req->data()['repo'] ?? null;
+
+            return $repo === [
+                'local_path' => 'E:/repos/erp', 'default_branch' => 'main', 'project_key' => 'ERP',
+                'project_priority' => 2, 'project_deadline' => '2026-12-31', 'project_status' => 'active',
+            ];
+        });
+    }
+
+    public function test_a_repository_without_a_local_path_cannot_be_dispatched_to(): void
+    {
+        Http::fake();
+        [, $r, , $id] = $this->world();
+        $r->update(['local_path' => null]);
+        $this->postJson("/api/v1/tasks/$id/dispatch", ['repository_id' => $r->id])->assertStatus(422);
+        Http::assertNothingSent();
+    }
+
     public function test_qa_tasks_are_dispatched_as_retry_safe_and_coding_tasks_are_not(): void
     {
         Http::fake(['worker.test/*' => Http::response(['job_id' => 'x', 'duplicate' => false], 202)]);
