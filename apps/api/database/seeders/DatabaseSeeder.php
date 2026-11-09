@@ -9,7 +9,7 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        $this->call(WorkforceSeeder::class);
+        $this->call(OfficeSeeder::class);
 
         $email = env('CEO_EMAIL');
         $password = env('CEO_PASSWORD');

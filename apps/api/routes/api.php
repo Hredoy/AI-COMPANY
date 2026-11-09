@@ -6,6 +6,7 @@ use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\HireController;
+use App\Http\Controllers\OfficeController;
 use App\Http\Controllers\MfaController;
 use Illuminate\Support\Facades\Route;
 
@@ -24,6 +25,8 @@ Route::prefix('v1')->group(function () {
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('/departments', [DepartmentController::class, 'index']);
+        Route::get('/office/layout', [OfficeController::class, 'layout']);
+        Route::get('/office/roster', [OfficeController::class, 'roster']);
         Route::get('/employees', [EmployeeController::class, 'index']);
         Route::get('/employees/{employee}', [EmployeeController::class, 'show']);
         Route::post('/employees/{employee}/prompt/{version}/approve', [EmployeeController::class, 'approvePrompt'])->middleware('role:ceo');
