@@ -12,9 +12,11 @@ use App\Models\ProjectRepository;
 use App\Models\User;
 use App\Services\Chat\EmployeeResponder;
 use App\Services\Chat\Reply;
+use App\Services\Memory\MemoryIndexer;
 use App\Services\Memory\MemoryPrompt;
 use App\Services\Memory\MemoryRetriever;
 use App\Services\Memory\MemoryService;
+use App\Services\Memory\SecretScanner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Collection;
@@ -206,6 +208,66 @@ class MemoryPromptTest extends TestCase
         $this->assertDatabaseHas('memory_usages', ['memory_record_id' => $note->id, 'subject_type' => 'meeting_turn', 'subject_id' => $mid, 'employee_id' => $a->id]);
     }
 
+    /** Counts syncIfStale calls instead of syncing. */
+    private function syncSpy(): \stdClass
+    {
+        $calls = new \stdClass;
+        $calls->n = 0;
+        $this->app->instance(MemoryIndexer::class, new class(app(SecretScanner::class), $calls) extends MemoryIndexer
+        {
+            public function __construct(SecretScanner $s, private \stdClass $calls)
+            {
+                parent::__construct($s);
+            }
+
+            public function syncIfStale(): void
+            {
+                $this->calls->n++;
+            }
+        });
+
+        return $calls;
+    }
+
+    public function test_meeting_turn_reads_the_index_without_syncing_the_vault(): void
+    {
+        $p = $this->proj();
+        foreach (['BE-001', 'BE-002'] as $c) {
+            ProjectMember::firstOrCreate(['project_id' => $p->id, 'employee_id' => $this->emp($c)->id]);
+        }
+        $note = $this->note(['scope' => 'project', 'project_id' => $p->id, 'title' => 'Zebrafish login', 'body' => 'zebrafish remember rate limits']);
+        $this->actingAs(User::factory()->create(['role' => 'ceo']), 'sanctum');
+        $mid = $this->postJson("/api/v1/projects/{$p->id}/meetings", ['title' => 'Zebrafish sync', 'goal' => 'Plan zebrafish', 'participants' => ['BE-001', 'BE-002'], 'rounds' => 1])->assertCreated()->json('data.id');
+        $this->postJson("/api/v1/meetings/$mid/start")->assertOk();
+        $calls = $this->syncSpy();
+        $spy = new \stdClass;
+        $spy->system = null;
+        $this->app->bind(EmployeeResponder::class, fn () => new class($spy) implements EmployeeResponder
+        {
+            public function __construct(private \stdClass $spy) {}
+
+            public function reply(Employee $employee, string $system, array $messages, string $kind, array $ctx = []): Reply
+            {
+                $this->spy->system = $system;
+
+                return new Reply('ok', 'simulated');
+            }
+        });
+
+        $this->postJson("/api/v1/meetings/$mid/advance")->assertSuccessful();
+
+        $this->assertSame(0, $calls->n, 'a meeting turn must not sync the vault inside advance()\'s transaction');
+        $this->assertStringContainsString('[['.$this->noteName($note).']]', (string) $spy->system);
+    }
+
+    public function test_task_dispatch_still_syncs_the_vault(): void
+    {
+        [, $r, , $id] = $this->world();
+        $calls = $this->syncSpy();
+        $this->dispatchPrompt($id, $r);
+        $this->assertSame(1, $calls->n);
+    }
+
     public function test_usage_rows_written_with_subject(): void
     {
         [, $r, $e, $id] = $this->world();
@@ -258,7 +320,7 @@ class MemoryPromptTest extends TestCase
         {
             public function __construct() {}
 
-            public function retrieve(Employee $employee, ?Project $project, string $query, ?int $limit = null): Collection
+            public function retrieve(Employee $employee, ?Project $project, string $query, ?int $limit = null, bool $sync = true): Collection
             {
                 throw new \RuntimeException('boom');
             }
@@ -277,7 +339,7 @@ class MemoryPromptTest extends TestCase
         {
             public function __construct(private Collection $notes) {}
 
-            public function retrieve(Employee $employee, ?Project $project, string $query, ?int $limit = null): Collection
+            public function retrieve(Employee $employee, ?Project $project, string $query, ?int $limit = null, bool $sync = true): Collection
             {
                 try {
                     DB::select('select * from no_such_table_for_memory');
@@ -350,7 +412,7 @@ class MemoryPromptTest extends TestCase
         {
             public function __construct(private Collection $notes) {}
 
-            public function retrieve(Employee $employee, ?Project $project, string $query, ?int $limit = null): Collection
+            public function retrieve(Employee $employee, ?Project $project, string $query, ?int $limit = null, bool $sync = true): Collection
             {
                 return $this->notes;
             }

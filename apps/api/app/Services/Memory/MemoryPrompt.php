@@ -23,7 +23,11 @@ class MemoryPrompt
 
     public function __construct(private readonly MemoryRetriever $retriever) {}
 
-    public function section(Employee $e, ?Project $p, string $query, string $subjectType, string $subjectId): string
+    /**
+     * @param  bool  $sync  false when called inside a long transaction (a meeting turn spans the LLM call): read the
+     *                      current index without syncing the vault; the next call outside a transaction syncs.
+     */
+    public function section(Employee $e, ?Project $p, string $query, string $subjectType, string $subjectId, bool $sync = true): string
     {
         // Callers such as a meeting turn run inside a transaction: a savepoint keeps a database error here from
         // poisoning the surrounding transaction.
@@ -32,7 +36,7 @@ class MemoryPrompt
             if ($inTx) {
                 DB::unprepared('SAVEPOINT memory_prompt');
             }
-            $out = $this->build($e, $p, $query, $subjectType, $subjectId);
+            $out = $this->build($e, $p, $query, $subjectType, $subjectId, $sync);
             if ($inTx) {
                 DB::select('select 1'); // fails if the retriever swallowed an aborting error
                 DB::unprepared('RELEASE SAVEPOINT memory_prompt');
@@ -53,9 +57,9 @@ class MemoryPrompt
         }
     }
 
-    private function build(Employee $e, ?Project $p, string $query, string $subjectType, string $subjectId): string
+    private function build(Employee $e, ?Project $p, string $query, string $subjectType, string $subjectId, bool $sync): string
     {
-        $notes = $this->retriever->retrieve($e, $p, $query);
+        $notes = $this->retriever->retrieve($e, $p, $query, null, $sync);
         if ($notes->isEmpty()) {
             return '';
         }

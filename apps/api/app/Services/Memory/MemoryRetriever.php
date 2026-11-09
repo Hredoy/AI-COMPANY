@@ -22,12 +22,14 @@ class MemoryRetriever
     public function __construct(private readonly MemoryIndexer $indexer) {}
 
     /**
-     * Callers must not invoke this inside an open DB transaction: a swallowed Postgres error would leave the
-     * surrounding transaction aborted. Any failure returns an empty collection (never a wider result).
+     * Any failure returns an empty collection (never a wider result). A swallowed Postgres error would leave a
+     * surrounding transaction aborted, so a caller inside a transaction must guard with a savepoint (MemoryPrompt
+     * does) and pass $sync = false: a vault sync (file reads plus many writes) must not run inside a long
+     * transaction. With $sync = false the current index is read as is; the next call outside a transaction syncs.
      *
      * @return Collection<int, MemoryRecord>
      */
-    public function retrieve(Employee $employee, ?Project $project, string $query, ?int $limit = null): Collection
+    public function retrieve(Employee $employee, ?Project $project, string $query, ?int $limit = null, bool $sync = true): Collection
     {
         $tsQuery = $this->buildQuery($query);
         if ($tsQuery === null) {
@@ -36,7 +38,9 @@ class MemoryRetriever
         $limit = max(1, min($limit ?? (int) config('memory.retrieval_limit', 5), 50));
 
         try {
-            $this->indexer->syncIfStale();
+            if ($sync) {
+                $this->indexer->syncIfStale();
+            }
 
             $projectOk = $project !== null && ProjectAccess::check($employee, $project);
             $projectId = $projectOk ? $project->id : null;

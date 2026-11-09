@@ -255,11 +255,15 @@ class MeetingService
         }
     }
 
-    /** Vault notes for this turn, appended to the system prompt; empty on any failure. Runs inside advance()'s transaction, so MemoryPrompt guards itself with a savepoint. */
+    /**
+     * Vault notes for this turn, appended to the system prompt; empty on any failure. Runs inside advance()'s
+     * transaction (which spans the LLM call), so MemoryPrompt guards itself with a savepoint and the vault is not
+     * synced here (sync: false): the turn reads the current index; the next call outside a transaction syncs.
+     */
     private function notes(Meeting $m, Employee $speaker): string
     {
         try {
-            $s = app(MemoryPrompt::class)->section($speaker, Project::find($m->project_id), trim("{$m->title} {$m->goal}"), 'meeting_turn', $m->id);
+            $s = app(MemoryPrompt::class)->section($speaker, Project::find($m->project_id), trim("{$m->title} {$m->goal}"), 'meeting_turn', $m->id, sync: false);
 
             return $s === '' ? '' : "\n\n".$s;
         } catch (\Throwable $e) {
