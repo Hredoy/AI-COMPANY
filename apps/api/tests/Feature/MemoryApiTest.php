@@ -215,7 +215,7 @@ class MemoryApiTest extends TestCase
         $this->postJson('/api/v1/memory', ['kind' => 'x', 'title' => 't', 'body' => 'b', 'scope' => 'org'])->assertStatus(422);
         $this->postJson('/api/v1/memory', ['kind' => 'lesson', 'title' => 't', 'body' => 'b', 'scope' => 'galaxy'])->assertStatus(422);
         $this->postJson('/api/v1/memory', ['kind' => 'lesson', 'title' => 't', 'body' => 'b', 'scope' => 'project'])->assertStatus(422);
-        $this->postJson('/api/v1/memory', ['kind' => 'lesson', 'title' => 't', 'body' => 'b', 'scope' => 'project', 'project' => 'missing'])->assertStatus(422);
+        $this->postJson('/api/v1/memory', ['kind' => 'lesson', 'title' => 't', 'body' => 'b', 'scope' => 'project', 'project' => 'missing'])->assertStatus(422)->assertJsonPath('error.details.project.0', 'Unknown project.');
         $this->postJson('/api/v1/memory', ['kind' => 'lesson', 'title' => 't', 'body' => 'b', 'scope' => 'employee', 'employee' => 'ZZ-999'])->assertStatus(422);
         $this->postJson('/api/v1/memory', ['kind' => 'lesson', 'title' => '../../x', 'body' => 'b', 'scope' => 'project', 'project' => '../../etc'])->assertStatus(422);
     }

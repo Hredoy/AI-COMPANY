@@ -168,6 +168,6 @@ class MemoryController extends Controller
 
     private function invalid(string $field, string $msg): JsonResponse
     {
-        return response()->json(['error' => ['code' => 'validation_failed', 'message' => $msg, 'fields' => [$field => [$msg]]]], 422);
+        return response()->json(['error' => ['code' => 'validation_failed', 'message' => $msg, 'details' => [$field => [$msg]]]], 422);
     }
 }
