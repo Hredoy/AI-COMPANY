@@ -52,3 +52,21 @@ export interface LayoutRoom {
 }
 
 export interface OfficeLayout { rooms: LayoutRoom[] }
+
+export interface ProjectBudgetInfo {
+  limit_cents: number;
+  spent_cents: number;
+  alert_threshold_pct: number;
+  pause_on_exceed: boolean;
+}
+
+export interface ProjectSummary {
+  id: string;
+  key: string;
+  name: string;
+  status: 'active' | 'paused' | 'completed' | 'archived';
+  priority: number;
+  deadline: string | null;
+  budget: ProjectBudgetInfo | null;
+  depends_on: string[];
+}

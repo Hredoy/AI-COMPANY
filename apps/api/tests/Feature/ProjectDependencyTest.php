@@ -84,4 +84,15 @@ class ProjectDependencyTest extends TestCase
         [$a, $b] = $this->projects(2);
         $this->postJson("/api/v1/projects/{$a->id}/dependencies", ['depends_on_project_id' => $b->id])->assertStatus(403);
     }
+
+    public function test_projects_index_includes_depends_on_keys(): void
+    {
+        $this->as('ceo');
+        [$a, $b, $c] = $this->projects(3);
+        $this->postJson("/api/v1/projects/{$a->id}/dependencies", ['depends_on_project_id' => $b->id]);
+        $this->postJson("/api/v1/projects/{$a->id}/dependencies", ['depends_on_project_id' => $c->id]);
+        $rows = collect($this->getJson('/api/v1/projects')->assertOk()->json('data'))->keyBy('key');
+        $this->assertEqualsCanonicalizing(['P2', 'P3'], $rows['P1']['depends_on']);
+        $this->assertSame([], $rows['P2']['depends_on']);
+    }
 }

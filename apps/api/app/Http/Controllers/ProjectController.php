@@ -12,7 +12,15 @@ class ProjectController extends Controller
 {
     public function index(): JsonResponse
     {
-        return response()->json(['data' => Project::with('budget')->orderBy('key')->get()]);
+        $projects = Project::with('budget')->orderBy('key')->get();
+        $deps = \Illuminate\Support\Facades\DB::table('project_dependencies as d')
+            ->join('projects as up', 'up.id', '=', 'd.depends_on_project_id')
+            ->select('d.project_id', 'up.key')->orderBy('up.key')->get()->groupBy('project_id');
+        foreach ($projects as $p) {
+            $p->setAttribute('depends_on', ($deps[$p->id] ?? collect())->pluck('key')->values()->all());
+        }
+
+        return response()->json(['data' => $projects]);
     }
 
     public function show(Project $project): JsonResponse
