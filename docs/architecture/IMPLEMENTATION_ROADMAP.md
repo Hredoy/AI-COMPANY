@@ -16,7 +16,7 @@ One department (Engineering) · several real employee sessions · office reflect
 | 5 | Agent runtime: sessions, worktrees, scheduler, heartbeats, recovery, execution profiles (Claude Code, Codex) | working/blocked/idle from real transitions | a task runs in a worktree; avatar reflects it truthfully; crash + recovery preserves work (live model run pending a logged-in profile) |
 | 5b | API-key gateway profiles (OmniRoute): per-class model routing, gateway preflight, explicit retry-safe fallback | none | gateway profile passes preflight; coding/QA use their configured models; fallback only for retry-safe jobs (live check pending a running gateway) |
 | 6 | Tasks, assignment (CEO > manager > auto), dispatch to the runtime, Plane boundary (LLM CTO planning deferred) | Tasks tab; office shows real sessions per task | direct + auto assignment; task status follows real sessions; Plane **live check pending until instance configured** |
-| 7 | Chat + meeting orchestrator | conference room, speaker highlight | meeting → decision report → CEO approval gates task creation |
+| 7 | Chat + turn-based meetings, decision report, CEO approval gates task creation (employee-to-employee chat deferred) | Chat/Meetings tabs; `in_meeting` + speaker marker from events | meeting → decision report → CEO approval gates task creation (real-model turns pending a working profile) |
 | 8 | Second Brain & learning | memory panels | cross-employee retrieval with source refs; isolation test |
 | 9 | QA + cybersecurity + release gates | SQA/SEC rooms | Critical finding blocks approval |
 | 10 | GitHub, approvals hardening | PR/approval panels | protected merge needs CEO approval |

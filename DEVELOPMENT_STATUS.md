@@ -1,17 +1,26 @@
 # Development Status
 
-_Last updated: 2026-11-09_
+_Last updated: 2026-11-10_
 
 ## Current phase
-**Phase 5/5b - Agent runtime: merged into `main` (local merge 57c126b, not pushed).** Phases 1-5b are on `main`. Phase 6 (tasks, assignment, dispatch, Plane boundary) is implemented on branch `phase-6-orchestrator`, awaiting CEO review/merge. The real-model run is **pending a dedicated logged-in profile** (see "Not verified"); everything else is verified offline and live with a scripted runner. Phase 5b (AI provider gateway) is next after review.
+**Phase 7 - Chat and meeting orchestrator: implemented on branch `phase-7-chat-meetings`, awaiting CEO review/merge.** Phases 1-6 (agent runtime, API-key gateways, tasks/assignment/dispatch/Plane boundary) are on `main` (local merges, not pushed). Real model replies need a working execution profile (not yet verified); demo mode uses clearly labelled scripted replies.
 
 ## How to run and see it
 1. `scripts\dev.ps1 -Demo` starts Postgres/Redis (Docker), the API (15080), office-state (15103), worker-manager (15104) and the web app (15173), creates three demo projects (DERP, DHRM, DMOB) and uses **simulated sessions** (about 12 s, no AI model, your real repositories are untouched).
 2. Open http://127.0.0.1:15173 and log in with `CEO_EMAIL` / `CEO_PASSWORD` from `apps\api\.env`.
 3. Tasks tab: create a task in a demo project, Auto-assign, Dispatch; watch the status go `assigned > running > in_review` and the employee in the Virtual Office go `working` then `available`.
-4. `scripts\dev-stop.ps1` stops the four services. Without `-Demo` the real runner is used and needs a logged-in profile in `config\profiles.json`.
+4. Chat tab: pick an employee and write; the reply is badged **Simulated** in demo mode. Meetings tab: create a meeting (2 to 8 participants), Start, Run meeting (one turn at a time; the speaker is shown and gets a green marker in the Virtual Office), read the transcript and the decision report, and as the CEO Approve it: only then do its action items become tasks.
+5. `scripts\dev-stop.ps1` stops the four services. Without `-Demo` the real runner is used and needs a logged-in profile in `config\profiles.json`.
 
 ## Completed (verified by running)
+- **Phase 7 (chat and meetings):**
+  - Persistent CEO-employee chat (`conversations`, `conversation_messages`). Every message has `source = human | model | simulated`; failures are stored as failed (with the reason) and returned without a 5xx; the system prompt is the employee's approved prompt.
+  - `EmployeeResponder` with `WorkerTurnResponder` (real: worker-manager `POST /turns`, a tool-less single model turn through the same profiles, limits and cooldowns, in a scratch directory, never a worktree) and `ScriptedResponder` (always labelled simulated; used by tests and `-Demo`). `chat` is a new task class: no tools, one turn, system prompt.
+  - Turn-based meetings: 2 to 8 active project members, no one with an active agent session (409), round-robin turns then the first participant writes a JSON decision report. One `advance` call per turn (resumable, visible), a failed turn pauses the meeting with `last_error` and `retry` repeats it, project budget is checked and charged per turn. New event `employee.meeting.turn` (PHP list, `packages/events` and reducer in sync, contract-tested) drives a `speaking` flag; joined/left bracket the meeting; a stale running meeting (no activity for 90 min, `MEETING_STALE_MINUTES`) is cancelled by the worker sweep so nobody stays "in a meeting" forever.
+  - Decision report: strict validation (fenced JSON accepted, schema violations become a `draft` with the raw text kept), editable by ceo/admin/manager, **only the CEO approves or rejects**; approval creates the action items as tasks (origin `meeting`, state `created`) exactly once, approving twice returns the same tasks, rejection creates none, no task exists before approval.
+  - Web: Chat and Meetings tabs (source badges, runner loop with a visible speaker, report editor, CEO-only approve/reject), a green speaking marker on the avatar.
+  - Live scenario in demo mode through the web proxy: 18/18 checks (simulated chat reply, presence after start, the floor passing turn by turn, release after the report turn, no tasks before approval, tasks created once on approval, cancel sends everyone back); worker `POST /turns` answered in the live process marked simulated and 401 without the key. Scenario data cleaned up afterwards.
+
 - **Phase 6 (tasks, assignment, dispatch, Plane boundary):**
   - Tasks are first-class (`tasks`, `task_events`, `task_assignments`). State machine `created > planned > assigned > running <> blocked > in_review > qa > security_review > awaiting_approval > done`, `cancelled` from any non-terminal state; invalid moves are 409. Actor rules: only the CEO marks `done`; an agent (a running session) can never move a task past `in_review` or cancel it; the system (Plane sync) can only cancel early tasks. Every change writes a task event.
   - Assignment precedence **CEO > manager/admin > auto**: a lower source never replaces a higher one (409 `precedence`). Auto-assign is rules-based and explains itself (department for the task class, project members only, fewest open tasks, then seniority, then id; the previous assignee of a failed attempt is skipped when others exist; 409 `no_candidate` when nobody fits). Assigning never publishes an office event. Assigning from `created` records an implicit plan (the description) so nothing pretends an AI planned it.
@@ -57,8 +66,8 @@ _Last updated: 2026-11-09_
 ## Test results (2026-11-09)
 | Suite | Result |
 |---|---|
-| `php artisan test` (apps/api) | 193/193 pass |
-| `pnpm -r test`: events 24/24, office-state 35/35 (real Redis), web 42/42, execution-engine 55/55 (+1 live test skipped), worker-manager 61/61 (real Redis) | pass |
+| `php artisan test` (apps/api) | 240/240 pass |
+| `pnpm -r test`: events 26/26, office-state 35/35 (real Redis), web 56/56, execution-engine 59/59 (+1 live test skipped), worker-manager 76/76 (real Redis) | pass |
 | `pnpm -r typecheck`, `pnpm -r build` | pass |
 | Offline SDK smoke: real `claude.exe` via `pathToClaudeCodeExecutable` with an empty config dir (logged out) -> `started`, then `finished failed/auth`, no cost event, no model call | verified |
 | Live Phase 5 scenario with scripted runner (see Completed), crash + recovery | verified |
@@ -69,6 +78,8 @@ _Last updated: 2026-11-09_
 | Live multi-project scenario (Phase 3) against the running API (3 projects/3 repos/3 orgs, isolation matrix, worktree locks, independent budgets, dependency cycle refusal, audited denials) | 30/30 checks passed; dev DB reseeded afterwards |
 
 ## Not verified
+- **No real model has answered a chat or meeting turn.** `WorkerTurnResponder` and `POST /turns` are tested with fakes and live only with the scripted demo runner; real answers need a working execution profile (Claude login, or an OmniRoute model/combo built from providers that hold keys, with `chat` in its `allowedTaskClasses`). Quality of facilitator JSON from a real model is also unknown (malformed output becomes an editable draft by design).
+- The Chat and Meetings tabs and the green speaking marker have unit tests but have **not been opened in a browser**.
 - **Plane against a real instance.** The webhook format follows Plane's docs (signature header, `delivery_id`, `workitem.*`, `data: {}` on delete) and was exercised with synthetic signed payloads only. `HttpPlaneClient` REST paths (`.../work-items/{id}/`) are unverified until a Plane instance and token exist; `PLANE_PROJECT_MAP`, `PLANE_STATE_MAP`, `PLANE_WEBHOOK_SECRET`, `PLANE_BASE_URL`, `PLANE_WORKSPACE_SLUG`, `PLANE_API_KEY` are empty by default.
 - The Tasks tab has unit tests with a stubbed API but has **not been opened in a browser**.
 - **No real model run yet.** The live test (`AICO_LIVE_AGENT_TEST=1`) is written and skipped until a dedicated profile exists. Steps (the CEO does these in a terminal; no token is ever pasted into chat or stored by the platform): `set CLAUDE_CONFIG_DIR=E:\AI-COMPANY\.profiles\claude-aico`, `claude auth login`, copy `config/profiles.example.json` to `config/profiles.json`, then `scripts/live-agent-test.ps1`. Optionally the same for Codex with `CODEX_HOME`.
@@ -115,5 +126,6 @@ Unauthenticated requests without `Accept: application/json` returned 500 (login-
 1. CEO review/merge of `phase-5-agent-runtime`.
 2. Create the dedicated login profile and run `scripts/live-agent-test.ps1` (first real model run).
 3. Start OmniRoute, create a gateway key, `set OMNIROUTE_API_KEY` (root `.env`), enable `omniroute-claude` in `config/profiles.json`, and confirm the preflight passes; then run a tiny live task through it. Direct OpenAI API (without OmniRoute) is not built; add it only if wanted.
-4. CEO review/merge of `phase-6-orchestrator`; open the Tasks tab in a browser.
-5. Phase 7 (chat + meeting orchestrator). Plane live check whenever an instance and token exist.
+4. CEO review/merge of `phase-7-chat-meetings`; open the Chat and Meetings tabs (demo mode) and the Virtual Office while a meeting runs.
+5. Make one real execution profile work (Claude login or a valid OmniRoute model), then try a real chat reply and a short real meeting.
+6. Phase 8 (Second Brain and learning). Plane live check whenever an instance and token exist.
