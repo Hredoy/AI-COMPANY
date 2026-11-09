@@ -1,9 +1,11 @@
 # Development Status
 
-_Last updated: 2026-11-11_
+_Last updated: 2026-11-10_
 
 ## Current phase
-**Phase 8 - Second Brain (Obsidian vault memory): implemented on branch `phase-8-second-brain`, awaiting CEO review/merge.** Employees write and read lessons, decisions and task outcomes as markdown notes in a CEO-editable vault; scoped retrieval feeds task prompts and meeting turns; org-wide lessons wait for CEO approval; the web has a Memory tab. Phase 7 (below) is on its own branch, awaiting review.
+**Phase 9 - QA, cybersecurity and release gates: implemented on branch `phase-9-quality-gates`, awaiting CEO review/merge.** Tasks move in_review -> qa -> security_review -> awaiting_approval -> done; open critical/high findings block every exit with a 409 `release_blocked`; only the CEO can waive (audited with the reason) or approve; a QA engineer who is not the assignee can run an independent model review; the web Tasks detail has a findings panel and release controls. Phase 8 (below) is on its own branch, awaiting review.
+
+Phase 8 - Second Brain (Obsidian vault memory): implemented on branch `phase-8-second-brain`, awaiting CEO review/merge.** Employees write and read lessons, decisions and task outcomes as markdown notes in a CEO-editable vault; scoped retrieval feeds task prompts and meeting turns; org-wide lessons wait for CEO approval; the web has a Memory tab. Phase 7 (below) is on its own branch, awaiting review.
 
 **Phase 7 - Chat and meeting orchestrator: implemented on branch `phase-7-chat-meetings`, awaiting CEO review/merge.** Phases 1-6 (agent runtime, API-key gateways, tasks/assignment/dispatch/Plane boundary) are on `main` (local merges, not pushed). Real model replies need a working execution profile (not yet verified); demo mode uses clearly labelled scripted replies.
 
@@ -78,11 +80,21 @@ Deltas from the spec:
 - `demo:seed` also writes three labelled sample notes (approved decision, unreviewed outcome, proposed org lesson); skipped silently if the vault is unwritable.
 Known issues / deferred for Phase 8: embeddings / pgvector semantic search; department scope; demotion of stale unreviewed notes; token-level usage retention (usage rows are per task/meeting turn only); real-model lesson quality unverified (only scripted/log-block paths tested).
 
-## Test results (2026-11-09, after the Phase 8 final fix wave)
+## Phase 9 - Quality gates (status)
+Verified by `QualityExitCriteriaTest` (spec exit criteria 1-4 through the HTTP API with the scripted responder) plus the Finding/QualityFlow/ReviewRun tests; the findings panel is covered by web tests.
+Deltas / limits from the spec:
+- Reviews are model opinions on task metadata only (title, description, plan, branch, latest outcome note). No tests are run and no code or diff is read.
+- QA engineers serve both the qa and security_review stages; there is no dedicated security department yet.
+- No automatic rework loop: a blocked task stays put until findings are fixed or waived by a human.
+- Findings can still be added to done/cancelled tasks.
+- `GET /tasks/{id}/findings` returns at most 200 findings, newest first.
+- The viewer role can read findings (consistent with the other read endpoints).
+
+## Test results (2026-11-10, Phase 9 final run)
 | Suite | Result |
 |---|---|
-| `php artisan test` (apps/api) | 363/363 pass |
-| `pnpm -r test`: events 26/26, office-state 35/35 (real Redis), web 71/71, execution-engine 59/59 (+1 live test skipped), worker-manager 76/76 (real Redis) | pass |
+| `php artisan test` (apps/api) | 414/414 pass |
+| `pnpm -r test`: events 26/26, office-state 35/35 (real Redis), web 86/86, execution-engine 59/59 (+1 live test skipped), worker-manager 76/76 (real Redis) | pass |
 | `pnpm -r typecheck`, `pnpm -r build` | pass |
 | Offline SDK smoke: real `claude.exe` via `pathToClaudeCodeExecutable` with an empty config dir (logged out) -> `started`, then `finished failed/auth`, no cost event, no model call | verified |
 | Live Phase 5 scenario with scripted runner (see Completed), crash + recovery | verified |
@@ -135,6 +147,9 @@ Unauthenticated requests without `Accept: application/json` returned 500 (login-
 - **Vault write access (Phase 8 trust boundary):** coding agents have Bash/Write, so the vault must live OUTSIDE any agent worktree and be protected with an NTFS ACL that denies the worker account write access. Until then a prompt-injected agent could plant a note file, including an approved org note that every employee would retrieve. Every note the indexer adds from a file is audited (`memory.note.added_by_file`), CEO file edits are audited as `memory.approve.file_edit` / `memory.reject.file_edit`.
 - **Memory read endpoints are open to every authenticated role, including `viewer`:** `GET /memory` and `/memory/{id}` return employee-private notes, `proposed` and `rejected` notes and their bodies (consistent with the other read endpoints; part of the "human users are not project-scoped" issue above).
 
+- **Phase 9 reviews are advisory model output** on task metadata, not evidence of tested or scanned code; findings are labelled by source (`simulated`, `model`, `human`).
+- **Findings can be added to done/cancelled tasks** and the findings list is capped at 200.
+
 ## Blockers / open decisions
 - V1 partly closed (Agent SDK verified in Phase 5); still open: Plane instance URL + token support.
 - Phase 5b is implemented for API-key gateways (OmniRoute); live verification needs the running gateway and a key.
@@ -146,4 +161,4 @@ Unauthenticated requests without `Accept: application/json` returned 500 (login-
 4. CEO review/merge of `phase-7-chat-meetings`; open the Chat and Meetings tabs (demo mode) and the Virtual Office while a meeting runs.
 5. Make one real execution profile work (Claude login or a valid OmniRoute model), then try a real chat reply and a short real meeting.
 6. CEO review/merge of `phase-8-second-brain`; point `AICO_VAULT_PATH` at a folder (default `<repo>/vault`, created by `scripts/dev.ps1`), open it in Obsidian, and run `php artisan memory:reindex` after bulk edits.
-7. Phase 9 (QA, cybersecurity, release gates). Plane live check whenever an instance and token exist.
+7. CEO review/merge of `phase-9-quality-gates`; hire or define a security engineer; real test/scan execution for reviews; SQA/SEC office rooms. Plane live check whenever an instance and token exist.
