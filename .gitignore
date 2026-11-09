@@ -12,3 +12,7 @@ apps/api/storage/*.key
 # Execution profiles (real file may name local directories) and per-profile vendor logins
 config/profiles.json
 .profiles/
+
+# Local runtime state
+.worktrees/
+.scenario/
