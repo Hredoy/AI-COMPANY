@@ -1,4 +1,4 @@
-import type { ApiErrorBody } from '@aico/shared-types';
+import type { ApiErrorBody, MemoryKind, MemoryNote, MemoryNoteDetail, MemoryScope } from '@aico/shared-types';
 
 export class ApiError extends Error {
   override name = 'ApiError';
@@ -38,3 +38,15 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 export const apiGet = <T>(path: string) => request<T>('GET', path);
 export const apiPost = <T>(path: string, body?: unknown) => request<T>('POST', path, body ?? {});
 export const apiPatch = <T>(path: string, body?: unknown) => request<T>('PATCH', path, body ?? {});
+
+export interface MemoryFilters { kind?: string; status?: string; project?: string; q?: string; limit?: number }
+
+export function listMemory(f: MemoryFilters = {}) {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== '') qs.set(k, String(v));
+  const s = qs.toString();
+  return apiGet<{ data: MemoryNote[] }>(`/memory${s ? `?${s}` : ''}`);
+}
+export const getMemory = (id: string) => apiGet<{ data: MemoryNoteDetail }>(`/memory/${encodeURIComponent(id)}`);
+export const decideMemory = (id: string, decision: 'approve' | 'reject') => apiPost<{ data: MemoryNote }>(`/memory/${encodeURIComponent(id)}/${decision}`);
+export const createMemory = (body: { kind: MemoryKind; title: string; body: string; scope: MemoryScope; project?: string }) => apiPost<{ data: MemoryNote }>('/memory', body);

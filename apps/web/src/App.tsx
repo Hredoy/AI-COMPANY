@@ -4,6 +4,7 @@ import { CommandCenter } from './views/CommandCenter';
 import { TasksView } from './views/Tasks';
 import { ChatView } from './views/Chat';
 import { MeetingsView } from './views/Meetings';
+import { MemoryView } from './views/Memory';
 import { Comms } from './views/Comms';
 import { Login } from './views/Login';
 
@@ -12,6 +13,7 @@ const tabs: { id: View; label: string }[] = [
   { id: 'tasks', label: 'Tasks' },
   { id: 'chat', label: 'Chat' },
   { id: 'meetings', label: 'Meetings' },
+  { id: 'memory', label: 'Memory' },
   { id: 'command', label: 'Command Center' },
   { id: 'comms', label: 'Communication' },
 ];
@@ -38,6 +40,7 @@ export function App() {
         {view === 'tasks' && <TasksView canWrite={['ceo', 'admin', 'manager'].includes(user.role)} />}
         {view === 'chat' && <ChatView canWrite={['ceo', 'admin', 'manager'].includes(user.role)} />}
         {view === 'meetings' && <MeetingsView canWrite={['ceo', 'admin', 'manager'].includes(user.role)} isCeo={user.role === 'ceo'} />}
+        {view === 'memory' && <MemoryView isCeo={user.role === 'ceo'} />}
         {view === 'command' && <CommandCenter />}
         {view === 'comms' && <Comms />}
       </main>

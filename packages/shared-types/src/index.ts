@@ -131,6 +131,8 @@ export interface MeetingMessageInfo {
 
 export interface ReportActionItem { title: string; task_class: 'coding' | 'qa' }
 
+export interface ReportLesson { title: string; body: string; scope: string }
+
 export interface MeetingReportInfo {
   id: string;
   meeting_id: string;
@@ -143,6 +145,7 @@ export interface MeetingReportInfo {
   decided_by: string | null;
   decided_at: string | null;
   created_task_ids: string[];
+  lessons: ReportLesson[];
 }
 
 export interface MeetingSummary {
@@ -165,3 +168,34 @@ export interface MeetingSummary {
   messages?: MeetingMessageInfo[];
   report?: MeetingReportInfo | null;
 }
+
+export type MemoryKind = 'lesson' | 'decision' | 'outcome';
+export type MemoryScope = 'org' | 'project' | 'employee';
+export type MemoryStatus = 'unreviewed' | 'proposed' | 'approved' | 'rejected';
+
+export interface MemoryNote {
+  id: string;
+  kind: MemoryKind;
+  scope: MemoryScope;
+  scope_id: string | null;
+  project_key: string | null;
+  status: MemoryStatus;
+  title: string;
+  body: string;
+  confidence: number;
+  source_refs: string[];
+  created_by: string | null;
+  path: string;
+  approval_request_id: string | null;
+  broken: boolean;
+  created_at: string;
+}
+
+export interface MemoryUsageInfo {
+  subject_type: 'task' | 'meeting_turn';
+  subject_id: string;
+  employee_id: string;
+  created_at: string;
+}
+
+export type MemoryNoteDetail = MemoryNote & { usages: MemoryUsageInfo[] };

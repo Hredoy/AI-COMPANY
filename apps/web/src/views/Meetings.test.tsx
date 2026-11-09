@@ -21,7 +21,7 @@ const turn = (code: string, over: Partial<MeetingMessageInfo> = {}): MeetingMess
 const report = (over: Partial<MeetingReportInfo> = {}): MeetingReportInfo => ({
   id: 'r1', meeting_id: 'm1', status: 'pending_approval', summary: 'Rewrite login in two steps.', decisions: ['Use sessions'],
   action_items: [{ title: 'Rewrite login endpoint', task_class: 'coding' }, { title: 'Verify login', task_class: 'qa' }], raw: null, source: 'model',
-  decided_by: null, decided_at: null, created_task_ids: [], ...over,
+  decided_by: null, decided_at: null, created_task_ids: [], lessons: [], ...over,
 });
 const project = { id: 'p1', key: 'ERP', name: 'SaaS ERP', status: 'active', priority: 2, deadline: null, budget: null, depends_on: [] };
 const roster = people.map((p) => ({ ...p, department_key: 'engineering', avatar: null, workstation: null, status: 'simulated' }));
@@ -176,5 +176,13 @@ describe('MeetingsView', () => {
     fireEvent.click(screen.getByRole('button', { name: /create meeting/i }));
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/projects/p1/meetings')).toBe(true));
     expect(calls.find((c) => c.path === '/projects/p1/meetings')!.body).toEqual({ title: 'New one', goal: 'Plan the sprint', participants: ['BE-001', 'BE-002'], rounds: 2 });
+  });
+
+  it('report_shows_proposed_lessons_read_only', async () => {
+    stubApi(shared(meeting({ status: 'completed', report: report({ lessons: [{ title: 'Always pin versions', body: 'Pinning avoids drift.', scope: 'project' }] }) })));
+    render(<MeetingsView canWrite isCeo turnDelayMs={0} />);
+    await open();
+    expect(await screen.findByText(/lessons proposed/i)).toBeInTheDocument();
+    expect(screen.getByText(/Always pin versions/)).toBeInTheDocument();
   });
 });
