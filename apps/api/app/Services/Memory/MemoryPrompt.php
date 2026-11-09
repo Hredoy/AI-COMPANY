@@ -44,6 +44,7 @@ class MemoryPrompt
             if ($inTx) {
                 try {
                     DB::unprepared('ROLLBACK TO SAVEPOINT memory_prompt');
+                    DB::unprepared('RELEASE SAVEPOINT memory_prompt');
                 } catch (\Throwable) {
                 }
             }
@@ -98,6 +99,8 @@ class MemoryPrompt
     {
         $s = preg_replace('/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]+/u', ' ', $s) ?? '';
         $s = trim($s);
+        // No run of brackets survives, so note text can never forge a `[[name]]` label.
+        $s = preg_replace(['/\[(?=\[)/', '/\](?=\])/'], ['[ ', '] '], $s) ?? '';
 
         return mb_strlen($s) > $max ? rtrim(mb_substr($s, 0, $max - 1)).'…' : $s;
     }
