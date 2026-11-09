@@ -5,7 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\Employee;
 use App\Models\Project;
 use App\Models\Task;
+use App\Services\AssignmentService;
 use App\Services\InvalidTaskTransition;
+use App\Services\NoCandidate;
+use App\Services\PrecedenceConflict;
+use Illuminate\Auth\Access\AuthorizationException;
 use App\Services\TaskService;
 use App\Services\TaskStateMachine;
 use Illuminate\Http\JsonResponse;
@@ -15,7 +19,7 @@ use Illuminate\Validation\Rule;
 
 class TaskController extends Controller
 {
-    public function __construct(private TaskService $tasks)
+    public function __construct(private TaskService $tasks, private AssignmentService $assignments)
     {
     }
 
@@ -67,6 +71,35 @@ class TaskController extends Controller
             $t = $this->tasks->plan($task, $d['plan'], $request->user());
         } catch (InvalidTaskTransition $e) {
             return self::conflict($e);
+        }
+
+        return response()->json(['data' => $t->load(['project:id,key', 'assignee:id,employee_id'])->toApi()]);
+    }
+
+    public function assign(Request $request, Task $task): JsonResponse
+    {
+        $d = $request->validate([
+            'employee_id' => ['nullable', 'string', 'max:20', 'exists:employees,employee_id', 'required_without:auto'],
+            'auto' => ['nullable', 'boolean'],
+        ]);
+        $err = fn (string $code, string $msg, int $status) => response()->json(['error' => ['code' => $code, 'message' => $msg]], $status);
+        $by = $request->user();
+        try {
+            if (! empty($d['auto'])) {
+                $t = $this->assignments->autoAssign($task, $by);
+            } else {
+                $t = $this->assignments->assign($task, Employee::where('employee_id', $d['employee_id'])->firstOrFail(), $by, $by->role === 'ceo' ? 'ceo' : 'manager');
+            }
+        } catch (PrecedenceConflict $e) {
+            return $err('precedence', $e->getMessage(), 409);
+        } catch (NoCandidate $e) {
+            return $err('no_candidate', $e->getMessage(), 409);
+        } catch (InvalidTaskTransition $e) {
+            return self::conflict($e);
+        } catch (AuthorizationException) {
+            return $err('forbidden', 'Employee is not a member of this project.', 403);
+        } catch (\InvalidArgumentException $e) {
+            return $err('validation_failed', $e->getMessage(), 422);
         }
 
         return response()->json(['data' => $t->load(['project:id,key', 'assignee:id,employee_id'])->toApi()]);

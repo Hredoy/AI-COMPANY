@@ -87,6 +87,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/projects/{project}/tasks', [TaskController::class, 'store'])->whereUuid('project');
             Route::post('/tasks/{task}/plan', [TaskController::class, 'plan'])->whereUuid('task');
             Route::post('/tasks/{task}/cancel', [TaskController::class, 'cancel'])->whereUuid('task');
+            Route::post('/tasks/{task}/assign', [TaskController::class, 'assign'])->whereUuid('task');
             Route::get('/sessions', [SessionController::class, 'index']);
             Route::get('/sessions/{session}/logs', [SessionController::class, 'logs']);
         });
