@@ -8,6 +8,7 @@ use App\Models\MemoryRecord;
 use App\Models\Project;
 use App\Models\User;
 use App\Services\Audit;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -27,8 +28,6 @@ class MemoryService
     public function capture(array $spec): ?MemoryRecord
     {
         $dedupe = isset($spec['dedupe_key']) && $spec['dedupe_key'] !== '' ? (string) $spec['dedupe_key'] : null;
-        $vault = null;
-        $rel = null;
         try {
             if ($dedupe !== null && ($existing = MemoryRecord::where('dedupe_key', $dedupe)->first())) {
                 return $existing;
@@ -40,8 +39,11 @@ class MemoryService
             }
             [$scope, $scopeId, $projectId, $employeeId] = $this->resolveScope($spec);
 
-            $title = trim(preg_replace('/\s+/u', ' ', $this->scanner->redact((string) ($spec['title'] ?? ''))[0]) ?? '');
-            $body = rtrim($this->scanner->redact((string) ($spec['body'] ?? ''))[0]);
+            [$title, $titleHits] = $this->scanner->redact((string) ($spec['title'] ?? ''));
+            [$body, $bodyHits] = $this->scanner->redact((string) ($spec['body'] ?? ''));
+            $redacted = $titleHits + $bodyHits;
+            $title = trim(preg_replace('/\s+/u', ' ', $title) ?? '');
+            $body = rtrim($body);
             if ($title === '' || trim($body) === '') {
                 throw new \InvalidArgumentException('Memory note needs a title and a body.');
             }
@@ -73,36 +75,48 @@ class MemoryService
             );
             $rel = $vault->relPath($scope, $scopeId, $title, $id);
             $rendered = $note->render();
-            $vault->write($rel, $note);
 
-            return DB::transaction(function () use ($note, $rel, $rendered, $dedupe, $projectId, $employeeId, $reason, $id, $title, $scope, $body) {
-                $record = new MemoryRecord([
-                    'dedupe_key' => $dedupe, 'path' => $rel, 'kind' => $note->kind, 'scope' => $scope,
-                    'scope_id' => $note->scopeId, 'project_id' => $projectId, 'employee_id' => $employeeId,
-                    'status' => $note->status, 'title' => $note->title, 'body' => $body,
-                    'confidence' => (int) round($note->confidence * 100), 'source_refs' => $note->sourceRefs,
-                    'created_by' => $note->createdBy === '' ? null : $note->createdBy,
-                    'content_hash' => hash('sha256', $rendered), 'broken' => false,
-                ]);
-                $record->id = $id;
-                $record->save();
-                if ($reason !== null) {
-                    $req = ApprovalRequest::create([
-                        'type' => 'memory_note', 'subject_id' => $id, 'requested_by_type' => 'agent',
-                        'payload' => ['title' => $title, 'scope' => $scope, 'reason' => $reason],
-                    ]);
-                    $record->update(['approval_request_id' => $req->id]);
+            // File and row are written under the vault/index lock so a sync never sees one without the other.
+            // A timeout lands in the catch below: the capture fails closed.
+            return MemoryIndexer::locked(function () use ($vault, $note, $rel, $rendered, $dedupe, $projectId, $employeeId, $reason, $id, $title, $scope, $body, $redacted) {
+                try {
+                    $vault->write($rel, $note);
+
+                    return DB::transaction(function () use ($note, $rel, $rendered, $dedupe, $projectId, $employeeId, $reason, $id, $title, $scope, $body, $redacted) {
+                        $record = new MemoryRecord([
+                            'dedupe_key' => $dedupe, 'path' => $rel, 'kind' => $note->kind, 'scope' => $scope,
+                            'scope_id' => $note->scopeId, 'project_id' => $projectId, 'employee_id' => $employeeId,
+                            'status' => $note->status, 'title' => $note->title, 'body' => $body,
+                            'confidence' => (int) round($note->confidence * 100), 'source_refs' => $note->sourceRefs,
+                            'created_by' => $note->createdBy === '' ? null : $note->createdBy,
+                            'content_hash' => hash('sha256', $rendered), 'broken' => false,
+                        ]);
+                        $record->id = $id;
+                        $record->save();
+                        if ($reason !== null) {
+                            $req = ApprovalRequest::create([
+                                'type' => 'memory_note', 'subject_id' => $id, 'requested_by_type' => 'agent',
+                                'payload' => ['title' => $title, 'scope' => $scope, 'reason' => $reason],
+                            ]);
+                            $record->update(['approval_request_id' => $req->id]);
+                        }
+                        if ($redacted > 0) {
+                            // Count and place only; the matched text is never logged.
+                            Audit::record('memory.secret.redacted', $record, 'allowed', ['count' => $redacted, 'path' => $rel, 'source' => 'capture']);
+                        }
+
+                        return $record->fresh();
+                    });
+                } catch (\Throwable $e) {
+                    // Still under the lock, so no sync can index the orphan file in between.
+                    try {
+                        $vault->delete($rel);
+                    } catch (\Throwable) {
+                    }
+                    throw $e;
                 }
-
-                return $record->fresh();
             });
         } catch (\Throwable $e) {
-            if ($vault !== null && $rel !== null) {
-                try {
-                    $vault->delete($rel);
-                } catch (\Throwable) {
-                }
-            }
             if ($dedupe !== null) {
                 try {
                     // Lost a race with a concurrent capture of the same key.
@@ -164,11 +178,27 @@ class MemoryService
         return false;
     }
 
+    /**
+     * Runs under the vault/index lock (the reconciling syncAll and the status write alike), so no sync can
+     * interleave with the decision.
+     *
+     * @throws MemoryBusyException when a sync holds the lock past memory.lock_wait_seconds
+     * @throws NoteUnavailableException when the file is missing or cannot be parsed
+     */
     private function decide(ApprovalRequest $r, User $ceo, string $decision): bool
     {
         if ($r->type !== 'memory_note') {
             return false;
         }
+        try {
+            return MemoryIndexer::locked(fn () => $this->decideLocked($r, $ceo, $decision));
+        } catch (LockTimeoutException) {
+            throw new MemoryBusyException('The vault is being re-indexed; try again in a moment.');
+        }
+    }
+
+    private function decideLocked(ApprovalRequest $r, User $ceo, string $decision): bool
+    {
         $req = ApprovalRequest::find($r->id);
         if ($req === null || $req->status !== 'pending') {
             return false;

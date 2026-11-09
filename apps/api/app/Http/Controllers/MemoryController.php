@@ -128,8 +128,8 @@ class MemoryController extends Controller
         }
         try {
             $ok = $approve ? $this->memory->approve($req, $request->user()) : $this->memory->reject($req, $request->user());
-        } catch (NoteUnavailableException) {
-            return response()->json(['error' => ['code' => 'note_unavailable', 'message' => 'The note file is missing or unreadable; fix it in the vault first.']], 409);
+        } catch (NoteUnavailableException $e) {
+            return $e->toJsonResponse();
         }
         if (! $ok) {
             return $this->notPending();

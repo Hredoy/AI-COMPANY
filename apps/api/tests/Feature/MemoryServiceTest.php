@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\Memory\MemoryIndexer;
 use App\Services\Memory\MemoryService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -290,6 +291,47 @@ class MemoryServiceTest extends TestCase
         $this->assertFileDoesNotExist($this->root.'/'.$r->path);
         $this->assertSame('pending', ApprovalRequest::find($r->approval_request_id)->status);
         $this->assertSame('proposed', $r->fresh()->status);
+    }
+
+    public function test_capture_redaction_is_audited_with_count_only(): void
+    {
+        $r = $this->svc()->capture($this->spec(['body' => 'Use token: abc123secretvalue for the API', 'title' => 'Key sk-abcdefghijklmnop leak']));
+        $audit = DB::table('audit_logs')->where('action', 'memory.secret.redacted')->first();
+        $this->assertNotNull($audit);
+        $this->assertSame($r->id, $audit->subject_id);
+        $this->assertEquals(['count' => 2, 'path' => $r->path, 'source' => 'capture'], json_decode($audit->meta, true));
+        $this->assertStringNotContainsString('abc123secretvalue', (string) $audit->meta);
+        $this->assertStringNotContainsString('sk-abcdefghijklmnop', (string) $audit->meta);
+        $this->svc()->capture($this->spec(['title' => 'Clean note', 'body' => 'Nothing secret here.']));
+        $this->assertSame(1, DB::table('audit_logs')->where('action', 'memory.secret.redacted')->count());
+    }
+
+    public function test_capture_fails_closed_while_a_sync_holds_the_lock(): void
+    {
+        config(['memory.lock_wait_seconds' => 0]);
+        $lock = Cache::lock(MemoryIndexer::LOCK, 60);
+        $this->assertTrue($lock->get());
+        $this->assertNull($this->svc()->capture($this->spec()));
+        $this->assertSame(0, MemoryRecord::count());
+        $this->assertSame([], glob($this->root.'/projects/alpha/*.md') ?: []);
+        $this->assertSame(1, DB::table('audit_logs')->where('action', 'memory.capture.failed')->count());
+        $lock->release();
+        $this->assertNotNull($this->svc()->capture($this->spec()));
+    }
+
+    public function test_decision_answers_409_while_a_sync_holds_the_lock(): void
+    {
+        $this->ceo();
+        $r = $this->svc()->capture($this->spec(['scope' => 'org']));
+        config(['memory.lock_wait_seconds' => 0]);
+        $lock = Cache::lock(MemoryIndexer::LOCK, 60);
+        $this->assertTrue($lock->get());
+        $this->postJson('/api/v1/approvals/'.$r->approval_request_id.'/approve')->assertStatus(409)->assertJsonPath('error.code', 'memory_busy');
+        $this->postJson('/api/v1/memory/'.$r->id.'/approve')->assertStatus(409)->assertJsonPath('error.code', 'memory_busy');
+        $this->assertSame('pending', ApprovalRequest::find($r->approval_request_id)->status);
+        $this->assertStringContainsString('status: proposed', file_get_contents($this->root.'/'.$r->path));
+        $lock->release();
+        $this->postJson('/api/v1/approvals/'.$r->approval_request_id.'/approve')->assertOk();
     }
 
     public function test_unresolvable_project_returns_null_and_audits(): void

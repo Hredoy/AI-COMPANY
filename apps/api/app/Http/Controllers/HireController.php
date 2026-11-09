@@ -39,8 +39,8 @@ class HireController extends Controller
         if ($approval->type === 'memory_note') {
             try {
                 $ok = app(\App\Services\Memory\MemoryService::class)->approve($approval, $request->user());
-            } catch (\App\Services\Memory\NoteUnavailableException) {
-                return response()->json(['error' => ['code' => 'note_unavailable', 'message' => 'The note file is missing or unreadable; fix it in the vault first.']], 409);
+            } catch (\App\Services\Memory\NoteUnavailableException $e) {
+                return $e->toJsonResponse();
             }
             if (! $ok) {
                 return response()->json(['error' => ['code' => 'not_pending', 'message' => 'This request was already decided.']], 409);
@@ -68,8 +68,8 @@ class HireController extends Controller
         if ($approval->type === 'memory_note') {
             try {
                 $ok = app(\App\Services\Memory\MemoryService::class)->reject($approval, $request->user());
-            } catch (\App\Services\Memory\NoteUnavailableException) {
-                return response()->json(['error' => ['code' => 'note_unavailable', 'message' => 'The note file is missing or unreadable; fix it in the vault first.']], 409);
+            } catch (\App\Services\Memory\NoteUnavailableException $e) {
+                return $e->toJsonResponse();
             }
             if (! $ok) {
                 return response()->json(['error' => ['code' => 'not_pending', 'message' => 'This request was already decided.']], 409);

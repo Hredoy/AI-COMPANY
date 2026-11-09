@@ -10,4 +10,7 @@ return [
 
     // Retrieval re-syncs the vault into the index at most this often.
     'sync_ttl_seconds' => 10,
+
+    // How long a capture, an approval decision or memory:reindex waits for a running vault sync.
+    'lock_wait_seconds' => 5,
 ];

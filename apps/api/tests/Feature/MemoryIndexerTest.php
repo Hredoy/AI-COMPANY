@@ -6,9 +6,12 @@ use App\Models\ApprovalRequest;
 use App\Models\MemoryRecord;
 use App\Models\Project;
 use App\Services\Memory\MemoryIndexer;
+use App\Services\Memory\MemoryService;
 use App\Services\Memory\NoteFile;
+use App\Services\Memory\SecretScanner;
 use App\Services\Memory\Vault;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -241,8 +244,157 @@ class MemoryIndexerTest extends TestCase
         $row = MemoryRecord::where('path', $rel)->first();
         $this->assertSame('approved', $row->status);
         $this->assertSame('approved', $req->fresh()->status);
-        $this->assertStringContainsString('status: proposed', file_get_contents($this->root.'/'.$rel));
         $this->assertSame(1, DB::table('audit_logs')->where('action', 'memory.approve.file_edit')->count());
+
+        // The decision is written back to the file (status line only), so the vault can rebuild the index.
+        $text = file_get_contents($this->root.'/'.$rel);
+        $this->assertStringContainsString("status: approved\n", $text);
+        $this->assertStringNotContainsString('status: proposed', $text);
+        $this->assertSame(hash('sha256', $text), trim($row->content_hash));
+        $audits = DB::table('audit_logs')->count();
+        $r = $this->indexer()->syncAll();
+        $this->assertSame([0, 0, 0, 0], [$r['added'], $r['updated'], $r['removed'], $r['approved_by_edit']]);
+        $this->assertSame($audits, DB::table('audit_logs')->count());
+
+        MemoryRecord::query()->delete();
+        $this->indexer()->syncAll();
+        $this->assertSame('approved', MemoryRecord::where('path', $rel)->value('status'));
+    }
+
+    /** An indexer that runs $mid after it listed the vault files and before it scans the index rows. */
+    private function racingIndexer(\Closure $mid): MemoryIndexer
+    {
+        return new class(app(SecretScanner::class), $mid) extends MemoryIndexer
+        {
+            public function __construct(SecretScanner $s, private \Closure $mid)
+            {
+                parent::__construct($s);
+            }
+
+            protected function listFiles(Vault $vault): array
+            {
+                $files = parent::listFiles($vault);
+                ($this->mid)();
+
+                return $files;
+            }
+        };
+    }
+
+    public function test_capture_during_sync_is_not_deleted_and_keeps_its_request(): void
+    {
+        foreach (['A', 'B', 'C', 'D'] as $t) {
+            $this->putNote($this->note(['title' => "Note $t"]));
+        }
+        $this->indexer()->syncAll();
+        $captured = null;
+        $r = $this->racingIndexer(function () use (&$captured) {
+            $captured = app(MemoryService::class)->capture([
+                'kind' => 'lesson', 'scope' => 'org', 'title' => 'Mid sync lesson', 'body' => 'Captured while syncing.', 'dedupe_key' => 'race:1',
+            ]);
+        })->syncAll();
+        $this->assertNotNull($captured);
+        $this->assertSame(0, $r['removed']);
+        $row = MemoryRecord::find($captured->id);
+        $this->assertNotNull($row);
+        $this->assertSame('race:1', $row->dedupe_key);
+        $this->assertSame('pending', ApprovalRequest::find($captured->approval_request_id)->status);
+
+        // The next sync sees the file and leaves the row as it is.
+        $r2 = $this->indexer()->syncAll();
+        $this->assertSame([0, 0, 0], [$r2['added'], $r2['updated'], $r2['removed']]);
+        $row = $row->fresh();
+        $this->assertSame(['proposed', 'race:1', $captured->approval_request_id], [$row->status, $row->dedupe_key, $row->approval_request_id]);
+        $this->assertSame(1, ApprovalRequest::count());
+    }
+
+    public function test_row_created_during_sync_is_not_deleted_even_without_file(): void
+    {
+        foreach (['A', 'B', 'C', 'D'] as $t) {
+            $this->putNote($this->note(['title' => "Note $t"]));
+        }
+        $this->indexer()->syncAll();
+        $r = $this->racingIndexer(function () {
+            MemoryRecord::create(['path' => 'org/not-yet-written.md', 'kind' => 'lesson', 'scope' => 'org', 'status' => 'approved',
+                'title' => 'Ghost', 'body' => 'Ghost body', 'content_hash' => str_repeat('0', 64)]);
+        })->syncAll();
+        $this->assertSame(0, $r['removed']);
+        $this->assertSame(1, MemoryRecord::where('path', 'org/not-yet-written.md')->count());
+    }
+
+    public function test_file_restored_after_listing_keeps_its_row(): void
+    {
+        $rels = [];
+        foreach (['A', 'B', 'C', 'D'] as $t) {
+            $rels[] = $this->putNote($this->note(['title' => "Note $t"]));
+        }
+        $this->indexer()->syncAll();
+        $abs = $this->root.'/'.$rels[0];
+        $text = file_get_contents($abs);
+        unlink($abs);
+        $r = $this->racingIndexer(fn () => file_put_contents($abs, $text))->syncAll();
+        $this->assertSame(0, $r['removed']);
+        $this->assertSame(4, MemoryRecord::count());
+    }
+
+    public function test_hand_added_proposed_file_gets_a_pending_request_and_audit(): void
+    {
+        $n = $this->note(['status' => 'proposed', 'createdBy' => 'BE-001']);
+        $rel = $this->putNote($n);
+        $this->indexer()->syncAll();
+        $row = MemoryRecord::where('path', $rel)->first();
+        $this->assertNotNull($row->approval_request_id);
+        $req = ApprovalRequest::find($row->approval_request_id);
+        $this->assertSame(['memory_note', 'pending', $n->id], [$req->type, $req->status, $req->subject_id]);
+        $audit = DB::table('audit_logs')->where('action', 'memory.note.added_by_file')->first();
+        $this->assertNotNull($audit);
+        $this->assertSame($n->id, $audit->subject_id);
+        $this->assertEquals(['path' => $rel, 'status' => 'proposed', 'scope' => 'org'], json_decode($audit->meta, true));
+        $this->indexer()->syncAll();
+        $this->assertSame(1, ApprovalRequest::count());
+    }
+
+    public function test_re_added_proposed_file_relinks_existing_pending_request(): void
+    {
+        $n = $this->note(['status' => 'proposed']);
+        $req = ApprovalRequest::create(['type' => 'memory_note', 'subject_id' => $n->id, 'payload' => [], 'status' => 'pending']);
+        $rel = $this->putNote($n);
+        $this->indexer()->syncAll();
+        $this->assertSame($req->id, MemoryRecord::where('path', $rel)->value('approval_request_id'));
+        $this->assertSame(1, ApprovalRequest::count());
+    }
+
+    public function test_ceo_file_without_status_indexes_approved(): void
+    {
+        $n = $this->note(['createdBy' => 'ceo:1']);
+        $rel = $this->putNote($n);
+        $abs = $this->root.'/'.$rel;
+        file_put_contents($abs, str_replace("status: approved\n", '', file_get_contents($abs)));
+        $this->indexer()->syncAll();
+        $this->assertSame('approved', MemoryRecord::where('path', $rel)->value('status'));
+    }
+
+    public function test_reindex_redaction_is_audited_without_the_secret(): void
+    {
+        $n = $this->note(['body' => 'deploy with token: abc123supersecret ok']);
+        $rel = $this->putNote($n);
+        $this->indexer()->syncAll();
+        $audit = DB::table('audit_logs')->where('action', 'memory.secret.redacted')->first();
+        $this->assertNotNull($audit);
+        $this->assertSame($n->id, $audit->subject_id);
+        $this->assertEquals(['count' => 1, 'path' => $rel, 'source' => 'reindex'], json_decode($audit->meta, true));
+        $this->assertStringNotContainsString('abc123supersecret', (string) $audit->meta);
+    }
+
+    public function test_reindex_command_reports_a_running_sync(): void
+    {
+        $this->putNote($this->note());
+        $lock = Cache::lock('memory:index:sync', 60);
+        $this->assertTrue($lock->get());
+        config(['memory.lock_wait_seconds' => 0]);
+        $this->artisan('memory:reindex')->expectsOutputToContain('sync is running')->assertExitCode(1);
+        $this->assertSame(0, MemoryRecord::count());
+        $lock->release();
     }
 
     public function test_duplicate_note_ids_are_stable_and_listed_as_skipped(): void
