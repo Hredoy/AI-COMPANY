@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\AuditLogController;
+use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\HealthController;
@@ -32,6 +33,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/projects/{project}', [ProjectController::class, 'show']);
         Route::get('/projects/{project}/access/{employee}', [ProjectMemberController::class, 'access']);
         Route::get('/projects/{project}/dependencies', [ProjectDependencyController::class, 'index']);
+        Route::get('/projects/{project}/budget', [BudgetController::class, 'show']);
         Route::get('/office/layout', [OfficeController::class, 'layout']);
         Route::get('/office/roster', [OfficeController::class, 'roster']);
         Route::get('/employees', [EmployeeController::class, 'index']);
@@ -42,6 +44,8 @@ Route::prefix('v1')->group(function () {
         Route::middleware('role:ceo,admin')->group(function () {
             Route::put('/projects/{project}/members/{employee}', [ProjectMemberController::class, 'put']);
             Route::delete('/projects/{project}/members/{employee}', [ProjectMemberController::class, 'destroy']);
+            Route::put('/projects/{project}/budget', [BudgetController::class, 'set']);
+            Route::post('/projects/{project}/budget/spend', [BudgetController::class, 'spend']);
             Route::post('/projects/{project}/dependencies', [ProjectDependencyController::class, 'store']);
             Route::delete('/projects/{project}/dependencies/{dependsOn}', [ProjectDependencyController::class, 'destroy']);
             Route::post('/projects', [ProjectController::class, 'store']);
