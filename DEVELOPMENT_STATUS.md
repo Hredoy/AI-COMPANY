@@ -71,17 +71,18 @@ Deltas from the spec:
 - The outcome note is written when a task reaches `in_review` and when a session fails or is stopped. Agents never mark tasks `done`, so there is no "done" trigger.
 - Lessons come only from fenced `lesson` blocks in execution logs and from meeting-report `lessons`; there is no extra model call.
 - Full-text search only (Postgres `simple` config). No embeddings yet.
-- A CEO frontmatter edit in Obsidian (status or wider scope) counts as approval; the approval request is closed and `memory.approve.file_edit` is audited. An approved DB row ignores a stale `proposed` status left in the file.
+- A CEO frontmatter edit in Obsidian (status or wider scope) counts as approval; the approval request is closed and `memory.approve.file_edit` is audited. A scope-only approval is written back to the file (its `status:` line only); an approved DB row still ignores a stale `proposed` status left in the file. A hand-written file with no `status` defaults to `approved` when `created_by` is empty or `ceo:…`; a file with a repeated frontmatter key is `broken`.
+- Vault sync, capture, approval decisions and `memory:reindex` share one lock; meeting turns read the index without syncing (they run inside a transaction).
 - Memory capture is best-effort: a broken or unwritable vault never blocks a task transition, report approval or meeting turn (`memory.capture.failed` audit).
 - Read endpoints (`GET /memory`, `/memory/{id}`) inherit the existing "any authenticated role" visibility issue (see Known issues).
 - `demo:seed` also writes three labelled sample notes (approved decision, unreviewed outcome, proposed org lesson); skipped silently if the vault is unwritable.
 Known issues / deferred for Phase 8: embeddings / pgvector semantic search; department scope; demotion of stale unreviewed notes; token-level usage retention (usage rows are per task/meeting turn only); real-model lesson quality unverified (only scripted/log-block paths tested).
 
-## Test results (2026-11-09)
+## Test results (2026-11-09, after the Phase 8 final fix wave)
 | Suite | Result |
 |---|---|
-| `php artisan test` (apps/api) | 240/240 pass |
-| `pnpm -r test`: events 26/26, office-state 35/35 (real Redis), web 56/56, execution-engine 59/59 (+1 live test skipped), worker-manager 76/76 (real Redis) | pass |
+| `php artisan test` (apps/api) | 363/363 pass |
+| `pnpm -r test`: events 26/26, office-state 35/35 (real Redis), web 71/71, execution-engine 59/59 (+1 live test skipped), worker-manager 76/76 (real Redis) | pass |
 | `pnpm -r typecheck`, `pnpm -r build` | pass |
 | Offline SDK smoke: real `claude.exe` via `pathToClaudeCodeExecutable` with an empty config dir (logged out) -> `started`, then `finished failed/auth`, no cost event, no model call | verified |
 | Live Phase 5 scenario with scripted runner (see Completed), crash + recovery | verified |
@@ -131,6 +132,8 @@ Unauthenticated requests without `Accept: application/json` returned 500 (login-
 - Single-manager hierarchy (`manager_id`); matrix orgs need a join table.
 - `apps/api/CLAUDE.md` asks to install `laravel/boost`; skipped (auto-mode blocked it) - owner decision.
 - Dev `.env` holds a generated CEO password (gitignored). Rotate and enable MFA before real use.
+- **Vault write access (Phase 8 trust boundary):** coding agents have Bash/Write, so the vault must live OUTSIDE any agent worktree and be protected with an NTFS ACL that denies the worker account write access. Until then a prompt-injected agent could plant a note file, including an approved org note that every employee would retrieve. Every note the indexer adds from a file is audited (`memory.note.added_by_file`), CEO file edits are audited as `memory.approve.file_edit` / `memory.reject.file_edit`.
+- **Memory read endpoints are open to every authenticated role, including `viewer`:** `GET /memory` and `/memory/{id}` return employee-private notes, `proposed` and `rejected` notes and their bodies (consistent with the other read endpoints; part of the "human users are not project-scoped" issue above).
 
 ## Blockers / open decisions
 - V1 partly closed (Agent SDK verified in Phase 5); still open: Plane instance URL + token support.
