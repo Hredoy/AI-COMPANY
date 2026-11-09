@@ -229,30 +229,10 @@ class MemoryService
     {
         $vault = new Vault((string) config('memory.vault_path'));
         $raw = $this->readParsable($vault, $record);
-        $lines = preg_split('/(?<=\n)/', $raw, -1, PREG_SPLIT_NO_EMPTY);
-        $done = false;
-        foreach ($lines as $i => $line) {
-            $bare = trim(ltrim($line, "\xEF\xBB\xBF"));
-            if ($i === 0) {
-                if ($bare !== '---') {
-                    break;
-                }
-
-                continue;
-            }
-            if ($bare === '---') {
-                break;
-            }
-            if (preg_match('/^status[ \t]*:/', $line)) {
-                $lines[$i] = 'status: '.$status.substr($line, strlen(rtrim($line, "\r\n")));
-                $done = true;
-                break;
-            }
-        }
-        if (! $done) {
+        $text = NoteFile::withStatus($raw, $status);
+        if ($text === null) {
             throw new NoteUnavailableException('The note file has no status line.');
         }
-        $text = implode('', $lines);
         $vault->writeRaw($record->path, $text);
         $record->update(['status' => $status, 'content_hash' => hash('sha256', $text), 'broken' => false]);
     }

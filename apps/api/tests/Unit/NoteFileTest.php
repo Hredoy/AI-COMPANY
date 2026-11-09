@@ -66,6 +66,38 @@ class NoteFileTest extends TestCase
         $this->assertNotNull(NoteFile::parse($raw));
     }
 
+    public function test_duplicate_frontmatter_key_is_broken(): void
+    {
+        $raw = str_replace("status: approved\n", "status: approved\nstatus: rejected\n", $this->note('hello')->render());
+        $this->assertNull(NoteFile::parse($raw));
+        $raw = str_replace("kind: lesson\n", "kind: lesson\nkind: decision\n", $this->note('hello')->render());
+        $this->assertNull(NoteFile::parse($raw));
+    }
+
+    public function test_missing_status_defaults_approved_only_for_ceo_created_notes(): void
+    {
+        $base = str_replace("status: approved\n", '', $this->note('hello')->render());
+        $this->assertNull(NoteFile::parse($base), 'employee-created note without status stays invalid');
+        $ceo =preg_replace('/^created_by: .*$/m', 'created_by: ceo:42', $base);
+        $this->assertSame('approved', NoteFile::parse($ceo)?->status);
+        $anon = preg_replace('/^created_by: .*$/m', 'created_by: ', $base);
+        $this->assertSame('approved', NoteFile::parse($anon)?->status);
+        $none = preg_replace('/^created_by: .*\n/m', '', $base);
+        $this->assertSame('approved', NoteFile::parse($none)?->status);
+        // Other required fields are still required.
+        $noKind = preg_replace('/^kind: .*\n/m', '', $ceo);
+        $this->assertNull(NoteFile::parse($noKind));
+    }
+
+    public function test_with_status_swaps_only_the_status_line(): void
+    {
+        $raw = str_replace("\n", "\r\n", $this->note('status: proposed in body')->render());
+        $out = NoteFile::withStatus($raw, 'rejected');
+        $this->assertSame(str_replace("status: approved\r\n", "status: rejected\r\n", $raw), $out);
+        $this->assertNull(NoteFile::withStatus("---\nid: a\n---\nbody", 'approved'));
+        $this->assertNull(NoteFile::withStatus('no frontmatter', 'approved'));
+    }
+
     public function test_invalid_input_is_null(): void
     {
         $this->assertNull(NoteFile::parse('no frontmatter'));

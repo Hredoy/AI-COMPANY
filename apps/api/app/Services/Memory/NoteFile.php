@@ -84,7 +84,20 @@ final class NoteFile
                 return null;
             }
             $lastKey = trim(substr($line, 0, $pos));
+            if (array_key_exists($lastKey, $fm)) {
+                // A repeated key is ambiguous (withStatus rewrites the first, a reader may take the last): broken.
+                return null;
+            }
             $fm[$lastKey] = trim(substr($line, $pos + 1));
+        }
+
+        // CEO-created notes default to approved (spec): a hand-written file with no status and no creator, or a
+        // `ceo:` creator, is approved. Any other note must say its status.
+        if (! isset($fm['status']) || self::decode($fm['status']) === '') {
+            $by = self::decode($fm['created_by'] ?? '');
+            if ($by === '' || str_starts_with($by, 'ceo:')) {
+                $fm['status'] = 'approved';
+            }
         }
 
         foreach (['id', 'kind', 'scope', 'status'] as $req) {
@@ -130,6 +143,35 @@ final class NoteFile
             createdBy: self::decode($fm['created_by'] ?? ''),
             createdAt: self::decode($fm['created_at'] ?? ''),
         );
+    }
+
+    /**
+     * The file's own text with only the frontmatter `status:` line changed (line ending, every other byte and any
+     * unknown keys kept). Null when there is no frontmatter or no status line.
+     */
+    public static function withStatus(string $raw, string $status): ?string
+    {
+        $lines = preg_split('/(?<=\n)/', $raw, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        foreach ($lines as $i => $line) {
+            $bare = trim(ltrim($line, "\xEF\xBB\xBF"));
+            if ($i === 0) {
+                if ($bare !== '---') {
+                    return null;
+                }
+
+                continue;
+            }
+            if ($bare === '---') {
+                return null;
+            }
+            if (preg_match('/^status[ \t]*:/', $line)) {
+                $lines[$i] = 'status: '.$status.substr($line, strlen(rtrim($line, "\r\n")));
+
+                return implode('', $lines);
+            }
+        }
+
+        return null;
     }
 
     private static function scalar(string $v): string
