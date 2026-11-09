@@ -48,7 +48,7 @@ class AssignmentService
                 throw new InvalidTaskTransition("Cannot assign a {$t->status} task.");
             }
             if ($t->assignee_employee_id && $t->assignment_source && self::RANK[$t->assignment_source] > self::RANK[$source]) {
-                throw new PrecedenceConflict("The task was assigned by {$t->assignment_source}; a {$source} assignment cannot replace it.");
+                throw new PrecedenceConflict("The task was assigned by {$t->assignment_source}; an assignment by {$source} cannot replace it.");
             }
             $previous = $t->status === 'assigned' ? $t->assignee_employee_id : null;
             $no = (int) $t->assignment_no + 1;

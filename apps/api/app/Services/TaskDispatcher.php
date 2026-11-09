@@ -49,7 +49,7 @@ class TaskDispatcher
             'employee_id' => $task->assignee->employee_id,
             'repository_id' => $repo->id,
             'task_id' => $task->id,
-            'task_ref' => Str::limit(preg_replace('/[\x00-\x1f]+/', ' ', "{$task->project->key} {$task->title}"), 117),
+            'task_ref' => Str::limit(preg_replace('/[\x00-\x1f]+/', ' ', "{$task->project->key}: {$task->title}"), 117),
             'prompt' => $this->prompt($task),
             'class' => $task->task_class,
             'idempotency_key' => $idem,
