@@ -40,3 +40,8 @@ export function statusLabel(state: EmployeeState | undefined, loaded: boolean): 
   }
   return { text: TEXT[state.status], detail: state.activity, manual: state.origin === 'manual', tone: TONE[state.status] };
 }
+
+/** Highlight for the current speaker. Only meaningful (and only shown) while the employee is in a meeting. */
+export function isSpeaking(state?: EmployeeState): boolean {
+  return state?.status === 'in_meeting' && state.speaking === true;
+}

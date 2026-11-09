@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EmployeeState, Status } from '@aico/events';
-import { poseFor, statusLabel } from './pose';
+import { isSpeaking, poseFor, statusLabel } from './pose';
 
 const st = (status: Status, extra: Partial<EmployeeState> = {}): EmployeeState => ({
   employee_id: 'BE-001', status, activity: 'x', task_ref: null, project_key: null, blocker: null, last_outcome: null, reason: null,
@@ -51,5 +51,15 @@ describe('statusLabel', () => {
     expect(statusLabel(undefined, true).text).toBe('Available');
     expect(statusLabel(undefined, false).text).toBe('Unknown');
     expect(statusLabel(undefined, true).text).not.toMatch(/working/i);
+  });
+});
+
+describe('isSpeaking', () => {
+  it('is true only for someone in a meeting who holds the floor', () => {
+    expect(isSpeaking(st('in_meeting', { speaking: true }))).toBe(true);
+    expect(isSpeaking(st('in_meeting', { speaking: false }))).toBe(false);
+    expect(isSpeaking(st('in_meeting'))).toBe(false);
+    expect(isSpeaking(st('working', { speaking: true }))).toBe(false); // a stale flag outside a meeting never shows
+    expect(isSpeaking(undefined)).toBe(false);
   });
 });

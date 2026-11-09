@@ -5,7 +5,7 @@ import type { Group } from 'three';
 import type { EmployeeState } from '@aico/events';
 import type { SceneModel, SceneSeat } from './layout';
 import { Avatar } from './Avatar';
-import { poseFor } from './pose';
+import { isSpeaking, poseFor } from './pose';
 
 const WALK_SPEED = 2.5; // metres per second
 
@@ -40,7 +40,7 @@ function Person({ seat, state, loaded }: { seat: SceneSeat; state: EmployeeState
 
   return (
     <group ref={group} position={[target.x, 0, target.z]} rotation={[0, seat.yaw, 0]}>
-      <Avatar params={seat.avatar} pose={pose} standing={standing} />
+      <Avatar params={seat.avatar} pose={pose} standing={standing} speaking={loaded && isSpeaking(state)} />
     </group>
   );
 }

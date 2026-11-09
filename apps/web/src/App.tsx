@@ -2,12 +2,16 @@ import { useApp, type View } from './store/app';
 import { Office } from './views/Office';
 import { CommandCenter } from './views/CommandCenter';
 import { TasksView } from './views/Tasks';
+import { ChatView } from './views/Chat';
+import { MeetingsView } from './views/Meetings';
 import { Comms } from './views/Comms';
 import { Login } from './views/Login';
 
 const tabs: { id: View; label: string }[] = [
   { id: 'office', label: 'Virtual Office' },
   { id: 'tasks', label: 'Tasks' },
+  { id: 'chat', label: 'Chat' },
+  { id: 'meetings', label: 'Meetings' },
   { id: 'command', label: 'Command Center' },
   { id: 'comms', label: 'Communication' },
 ];
@@ -32,6 +36,8 @@ export function App() {
       <main className="min-h-0 flex-1">
         {view === 'office' && <Office />}
         {view === 'tasks' && <TasksView canWrite={['ceo', 'admin', 'manager'].includes(user.role)} />}
+        {view === 'chat' && <ChatView canWrite={['ceo', 'admin', 'manager'].includes(user.role)} />}
+        {view === 'meetings' && <MeetingsView canWrite={['ceo', 'admin', 'manager'].includes(user.role)} isCeo={user.role === 'ceo'} />}
         {view === 'command' && <CommandCenter />}
         {view === 'comms' && <Comms />}
       </main>

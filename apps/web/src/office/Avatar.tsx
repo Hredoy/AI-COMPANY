@@ -11,13 +11,13 @@ function Mat({ color, opacity }: { color: string; opacity: number }) {
   return <meshStandardMaterial color={color} transparent={opacity < 1} opacity={opacity} />;
 }
 
-interface Props { params: AvatarParams | null; pose: Pose; standing: boolean }
+interface Props { params: AvatarParams | null; pose: Pose; standing: boolean; /** Holds the floor in a meeting right now (green, livelier marker). */ speaking?: boolean }
 
 /**
  * Procedural figure (look ported from the HQ prototype). Pose comes from server state only:
  * `type` animates the arms, `blocked` shows a red marker, `offline` is faded, `meeting` shows a blue marker.
  */
-export function Avatar({ params, pose, standing }: Props) {
+export function Avatar({ params, pose, standing, speaking = false }: Props) {
   const a = params ?? DEFAULT;
   const op = pose === 'offline' ? 0.35 : 1;
   const left = useRef<Group>(null);
@@ -29,7 +29,7 @@ export function Avatar({ params, pose, standing }: Props) {
     const typing = pose === 'type';
     if (left.current) left.current.rotation.x = typing ? -0.9 + Math.sin(t * 14) * 0.18 : -0.15;
     if (right.current) right.current.rotation.x = typing ? -0.9 + Math.sin(t * 14 + 1.7) * 0.18 : -0.15;
-    if (marker.current) marker.current.position.y = 1.95 + Math.sin(t * 4) * 0.05;
+    if (marker.current) marker.current.position.y = 1.95 + Math.sin(t * (speaking ? 9 : 4)) * (speaking ? 0.09 : 0.05);
   });
 
   const skin = hexColor(a.skin);
@@ -60,7 +60,7 @@ export function Avatar({ params, pose, standing }: Props) {
       {a.headset && <mesh position={[0.22, 1.42, 0.05]}><boxGeometry args={[0.04, 0.12, 0.12]} /><meshStandardMaterial color="#222436" /></mesh>}
       {(pose === 'blocked' || pose === 'meeting') && (
         <group ref={marker} position={[0, 1.95, 0]}>
-          <mesh><sphereGeometry args={[0.1, 12, 10]} /><meshStandardMaterial color={pose === 'blocked' ? '#dc2626' : '#2563eb'} emissive={pose === 'blocked' ? '#dc2626' : '#2563eb'} emissiveIntensity={0.6} /></mesh>
+          <mesh><sphereGeometry args={[0.1, 12, 10]} /><meshStandardMaterial color={pose === 'blocked' ? '#dc2626' : speaking ? '#16a34a' : '#2563eb'} emissive={pose === 'blocked' ? '#dc2626' : speaking ? '#16a34a' : '#2563eb'} emissiveIntensity={speaking ? 1.1 : 0.6} /></mesh>
         </group>
       )}
     </group>

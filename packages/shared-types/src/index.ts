@@ -94,3 +94,74 @@ export interface TaskSummary {
   created_at: string;
   updated_at: string;
 }
+
+/** Where a message came from. `simulated` is a scripted stand-in and is always labelled as such in the UI. */
+export type MessageSource = 'human' | 'model' | 'simulated';
+
+export interface ChatMessage {
+  id: string;
+  seq: number;
+  author_type: 'ceo' | 'employee' | 'system';
+  author_id: string | null;
+  body: string;
+  source: MessageSource;
+  status: 'ok' | 'failed';
+  error: string | null;
+  cost_cents: number;
+  created_at: string;
+}
+
+export interface ConversationSummary { id: string; employee: string; employee_name: string; updated_at: string; preview: string | null }
+
+export interface MeetingParticipantInfo { employee_id: string; name: string; role: string; position: number }
+
+export interface MeetingMessageInfo {
+  id: string;
+  seq: number;
+  kind: 'turn' | 'report';
+  round: number | null;
+  employee_id: string;
+  body: string;
+  source: MessageSource;
+  status: 'ok' | 'failed';
+  error: string | null;
+  cost_cents: number;
+  created_at: string;
+}
+
+export interface ReportActionItem { title: string; task_class: 'coding' | 'qa' }
+
+export interface MeetingReportInfo {
+  id: string;
+  meeting_id: string;
+  status: 'draft' | 'pending_approval' | 'approved' | 'rejected';
+  summary: string;
+  decisions: string[];
+  action_items: ReportActionItem[];
+  raw: string | null;
+  source: MessageSource;
+  decided_by: string | null;
+  decided_at: string | null;
+  created_task_ids: string[];
+}
+
+export interface MeetingSummary {
+  id: string;
+  project_id: string;
+  project_key: string | null;
+  title: string;
+  goal: string;
+  rounds: number;
+  status: 'planned' | 'running' | 'completed' | 'cancelled';
+  current_turn: number;
+  total_turns: number;
+  last_error: string | null;
+  /** Employee code who speaks next (while running). */
+  next_speaker: string | null;
+  participants: MeetingParticipantInfo[];
+  created_at: string;
+  started_at: string | null;
+  ended_at: string | null;
+  messages?: MeetingMessageInfo[];
+  report?: MeetingReportInfo | null;
+}
