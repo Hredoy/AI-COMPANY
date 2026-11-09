@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\LoginRequest;
 use App\Models\User;
+use App\Services\Audit;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -18,6 +19,7 @@ class AuthController extends Controller
         // Always run a hash check to keep timing similar for unknown emails.
         $ok = Hash::check($request->string('password'), $user->password ?? Hash::make('x'));
         if (! $user || ! $ok) {
+            Audit::record('auth.login', $user, 'denied', ['email' => (string) $request->input('email'), 'reason' => 'invalid_credentials'], $user?->id);
             return $this->error('invalid_credentials', 'Invalid email or password.', 401);
         }
 
@@ -26,12 +28,14 @@ class AuthController extends Controller
                 ? $google2fa->verifyKeyNewer($user->mfa_secret, (string) $request->input('otp'), $user->mfa_last_step, 1)
                 : false;
             if ($step === false) {
+                Audit::record('auth.login', $user, 'denied', ['reason' => 'mfa'], $user->id);
                 return $this->error('mfa_required', 'A valid one-time code is required.', 401);
             }
             $user->forceFill(['mfa_last_step' => $step])->save();
         }
 
         $token = $user->createToken('api')->plainTextToken;
+        Audit::record('auth.login', $user, 'allowed', [], $user->id);
 
         return response()->json(['token' => $token, 'user' => $this->present($user)]);
     }
@@ -43,6 +47,7 @@ class AuthController extends Controller
 
     public function logout(Request $request): Response
     {
+        Audit::record('auth.logout', $request->user());
         $request->user()->currentAccessToken()->delete();
 
         return response()->noContent();
