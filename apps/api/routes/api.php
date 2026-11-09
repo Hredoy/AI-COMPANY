@@ -7,6 +7,7 @@ use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\HireController;
+use App\Http\Controllers\InternalSessionController;
 use App\Http\Controllers\OfficeController;
 use App\Http\Controllers\OfficeEventController;
 use App\Http\Controllers\ProjectController;
@@ -27,6 +28,12 @@ Route::prefix('v1')->group(function () {
             Route::post('/mfa/enroll', [MfaController::class, 'enroll']);
             Route::post('/mfa/confirm', [MfaController::class, 'confirm']);
         });
+    });
+
+    // Service-to-service only (worker-manager). Never proxied to the browser.
+    Route::prefix('internal')->middleware('internal')->group(function () {
+        Route::post('/sessions', [InternalSessionController::class, 'store']);
+        Route::post('/sessions/{session}/transition', [InternalSessionController::class, 'transition']);
     });
 
     Route::middleware('auth:sanctum')->group(function () {
