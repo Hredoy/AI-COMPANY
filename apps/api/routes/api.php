@@ -11,6 +11,7 @@ use App\Http\Controllers\OfficeController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ProjectDependencyController;
 use App\Http\Controllers\ProjectMemberController;
+use App\Http\Controllers\WorktreeController;
 use App\Http\Controllers\MfaController;
 use Illuminate\Support\Facades\Route;
 
@@ -44,6 +45,8 @@ Route::prefix('v1')->group(function () {
         Route::middleware('role:ceo,admin')->group(function () {
             Route::put('/projects/{project}/members/{employee}', [ProjectMemberController::class, 'put']);
             Route::delete('/projects/{project}/members/{employee}', [ProjectMemberController::class, 'destroy']);
+            Route::post('/repositories/{repository}/worktrees', [WorktreeController::class, 'acquire']);
+            Route::delete('/worktrees/{lock}', [WorktreeController::class, 'release']);
             Route::put('/projects/{project}/budget', [BudgetController::class, 'set']);
             Route::post('/projects/{project}/budget/spend', [BudgetController::class, 'spend']);
             Route::post('/projects/{project}/dependencies', [ProjectDependencyController::class, 'store']);
