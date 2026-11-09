@@ -9,6 +9,7 @@ export interface SdkOptions {
   settingSources: never[];
   maxTurns: number;
   maxBudgetUsd: number;
+  systemPrompt?: string;
   env: Record<string, string>;
   abortController: AbortController;
   model?: string;
@@ -23,6 +24,7 @@ export interface OptionsSpec {
   extraEnv?: Record<string, string>;
   model?: string;
   maxTurns?: number;
+  systemPrompt?: string;
   taskCapCents?: number;
   projectRemainingCents?: number;
   resume?: string;
@@ -39,6 +41,8 @@ const ENV_ESSENTIALS = ['PATH', 'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR',
 const TOOLS: Record<TaskClass, string[]> = {
   coding: ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash'],
   qa: ['Read', 'Glob', 'Grep', 'Bash'],
+  // Chat and meeting turns are plain conversation: no tool is pre-approved, so under dontAsk every tool call is denied.
+  chat: [],
 };
 
 const DENIED = [
@@ -65,12 +69,13 @@ export function buildOptions(spec: OptionsSpec): SdkOptions {
     disallowedTools: [...DENIED],
     permissionMode: 'dontAsk',
     settingSources: [],
-    maxTurns: spec.maxTurns ?? DEFAULT_MAX_TURNS,
+    maxTurns: spec.maxTurns ?? (spec.taskClass === 'chat' ? 1 : DEFAULT_MAX_TURNS),
     maxBudgetUsd: (cents * BUDGET_HEADROOM) / 100,
     env: scrubEnv(spec.baseEnv, spec.extraEnv),
     abortController: spec.abortController ?? new AbortController(),
   };
   if (spec.model) o.model = spec.model;
+  if (spec.systemPrompt) o.systemPrompt = spec.systemPrompt;
   if (spec.resume) o.resume = spec.resume;
   if (spec.pathToClaudeCodeExecutable) o.pathToClaudeCodeExecutable = spec.pathToClaudeCodeExecutable;
   return o;

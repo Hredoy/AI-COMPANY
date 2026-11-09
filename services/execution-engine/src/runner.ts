@@ -1,7 +1,10 @@
-export type TaskClass = 'coding' | 'qa';
+export type TaskClass = 'coding' | 'qa' | 'chat';
 
 export interface RunnerSpec {
   prompt: string;
+  /** Persona/instructions for chat-style turns (SDK systemPrompt; prepended for Codex). */
+  systemPrompt?: string;
+  /** For chat turns this is a scratch directory, never a repository worktree. */
   worktree: string;
   taskClass: TaskClass;
   model?: string;

@@ -48,7 +48,7 @@ function parseBaseUrl(where: string, v: unknown): string {
 const SECRET_FIELD = /secret|token|password|passwd|credential|api_?key$/i;
 const ENV_NAME = /^[A-Z][A-Z0-9_]{1,63}$/;
 const KINDS: ProfileKind[] = ['claude-code', 'codex'];
-const CLASSES: TaskClass[] = ['coding', 'qa'];
+const CLASSES: TaskClass[] = ['coding', 'qa', 'chat'];
 
 export function loadProfiles(json: unknown): Profile[] {
   const list = (json as { profiles?: unknown })?.profiles;

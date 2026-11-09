@@ -90,7 +90,11 @@ export class CodexRunner implements Runner {
     let stderr = '';
     child.stderr.on('data', (d) => { if (stderr.length < 4000) stderr += String(d); });
     child.stdin.on('error', () => {});
-    child.stdin.end(spec.prompt);
+    child.stdin.end(spec.systemPrompt ? `${spec.systemPrompt}
+
+---
+
+${spec.prompt}` : spec.prompt);
 
     let aborted = false;
     const onAbort = () => { aborted = true; if (child.pid) this.killTree(child.pid); };

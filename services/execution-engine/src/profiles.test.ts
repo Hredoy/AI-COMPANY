@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { childEnv, loadProfiles } from './profiles.js';
+import { childEnv, loadProfiles, modelFor } from './profiles.js';
 import { preflight, type ExecFn } from './preflight.js';
 
 const sub = { id: 'claude-aico', name: 'Claude AICO', kind: 'claude-code', authMode: 'subscription', configDir: 'E:\\profiles\\aico', allowedTaskClasses: ['coding', 'qa'], priority: 1, enabled: true };
@@ -173,5 +173,14 @@ describe('committed example', () => {
     const ps = loadProfiles(JSON.parse(readFileSync(file, 'utf8')));
     expect(ps.map((p) => p.id)).toEqual(['claude-aico', 'codex-aico', 'omniroute-claude', 'omniroute-codex']);
     for (const p of ps.filter((x) => x.baseUrl)) expect(p).toMatchObject({ enabled: false, fallbackOnly: true });
+  });
+});
+
+describe('chat class in profiles', () => {
+  it('a_profile_may_allow_chat_and_route_it_to_its_own_model', () => {
+    const p = loadProfiles({ profiles: [{ ...gw, allowedTaskClasses: ['chat', 'coding'], models: { chat: 'auto/fast', coding: 'auto/coding' } }] })[0]!;
+    expect(p.allowedTaskClasses).toEqual(['chat', 'coding']);
+    expect(modelFor(p, 'chat')).toBe('auto/fast');
+    expect(() => loadProfiles({ profiles: [{ ...gw, allowedTaskClasses: ['chat', 'deploy'] }] })).toThrow(/allowedTaskClasses/);
   });
 });

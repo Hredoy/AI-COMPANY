@@ -156,3 +156,12 @@ describe('CodexRunner via a gateway profile', () => {
     expect(s.calls[0]!.args).toContain('model_providers.aico_gateway.base_url="http://localhost:20128/v1"');
   });
 });
+
+describe('CodexRunner chat turns', () => {
+  it('prepends_the_system_prompt_to_the_stdin_prompt', async () => {
+    const s = setup((c) => c.finish(0, ok));
+    await collect(new CodexRunner({ profile, spawn: s.spawn, baseEnv, killTree: s.killTree }).run({ ...spec, taskClass: 'chat', systemPrompt: 'You are Dana.' }, new AbortController().signal));
+    expect(s.child.stdinData.startsWith('You are Dana.')).toBe(true);
+    expect(s.child.stdinData.endsWith('fix it')).toBe(true);
+  });
+});

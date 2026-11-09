@@ -118,3 +118,14 @@ describe('AgentSdkRunner', () => {
     expect(ev).toEqual([{ kind: 'finished', outcome: 'failed', reason: 'budget_exceeded' }]);
   });
 });
+
+describe('chat turns through the SDK runner', () => {
+  it('passes_the_system_prompt_and_a_tool_less_single_turn_option_set', async () => {
+    const q = fakeQuery([ok]);
+    await collect(new AgentSdkRunner({ query: q.fn }).run({ ...spec, taskClass: 'chat', systemPrompt: 'You are Dana.' }, new AbortController().signal));
+    const o = q.seen[0]!.options;
+    expect(o.systemPrompt).toBe('You are Dana.');
+    expect(o.allowedTools).toEqual([]);
+    expect(o.maxTurns).toBe(1);
+  });
+});

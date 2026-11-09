@@ -40,3 +40,16 @@ describe('options', () => {
     expect(() => buildOptions({ ...base, projectRemainingCents: 0 })).toThrow(/budget/i);
   });
 });
+
+describe('chat class', () => {
+  it('chat_class_has_no_tools_one_turn_and_carries_the_system_prompt', () => {
+    const o = buildOptions({ ...base, taskClass: 'chat', systemPrompt: 'You are Dana, a backend engineer.' });
+    expect(o.allowedTools).toEqual([]);
+    expect(o.maxTurns).toBe(1);
+    expect(o.permissionMode).toBe('dontAsk');
+    expect(o.settingSources).toEqual([]);
+    expect(o.systemPrompt).toBe('You are Dana, a backend engineer.');
+    expect(buildOptions({ ...base, taskClass: 'coding' }).systemPrompt).toBeUndefined();
+    expect(buildOptions({ ...base, taskClass: 'chat', maxTurns: 3 }).maxTurns).toBe(3);
+  });
+});
