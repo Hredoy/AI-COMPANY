@@ -70,6 +70,59 @@ class SessionService
         return [$session, false];
     }
 
+    /** @throws InvalidTransition when the session is not running/waiting/blocked */
+    public function heartbeat(string $id): AgentSession
+    {
+        $s = DB::transaction(function () use ($id) {
+            $s = AgentSession::whereKey($id)->lockForUpdate()->firstOrFail();
+            if (! in_array($s->status, ['running', 'waiting', 'blocked'], true)) {
+                throw new InvalidTransition("Session is {$s->status}; heartbeat refused.");
+            }
+            $s->last_heartbeat_at = now();
+            $s->lease_expires_at = now()->addSeconds((int) config('agents.lease_seconds'));
+            $s->save();
+
+            return $s;
+        });
+        $this->events->publish('employee.session.heartbeat', Employee::find($s->employee_id)->employee_id,
+            ['task_ref' => $s->task_ref, 'session_id' => $s->id], 'worker-manager');
+
+        return $s;
+    }
+
+    /** @return bool can_continue */
+    public function recordCost(string $id, int $cents, string $key): bool
+    {
+        $s = AgentSession::findOrFail($id);
+        $project = Project::findOrFail($s->project_id);
+        if ($this->budget->record($project, $cents, "session:{$s->id}:{$key}")) {
+            AgentSession::whereKey($s->id)->increment('cost_cents', $cents);
+            $s->refresh();
+        }
+        $underCap = $s->budget_cap_cents === null || $s->cost_cents < $s->budget_cap_cents;
+
+        return $underCap && $this->budget->canStart($project);
+    }
+
+    /** @return string[] ids of sessions interrupted */
+    public function expireLeases(): array
+    {
+        $ids = AgentSession::whereIn('status', ['running', 'waiting', 'blocked'])
+            ->where('lease_expires_at', '<', now())->orderBy('lease_expires_at')->pluck('id')->all();
+        $expired = [];
+        foreach ($ids as $id) {
+            try {
+                $this->transition($id, 'interrupted', 'lease_expired');
+            } catch (InvalidTransition) {
+                continue; // changed under us (e.g. heartbeat/finish raced): leave it
+            }
+            \App\Models\ExecutionRecoveryEvent::create(['session_id' => $id, 'action' => 'lease_expired', 'reason' => 'No heartbeat before the lease ended.']);
+            $expired[] = $id;
+        }
+
+        return $expired;
+    }
+
     /** @throws InvalidTransition */
     public function transition(string $id, string $to, ?string $reason = null, ?string $sdkSessionId = null): AgentSession
     {

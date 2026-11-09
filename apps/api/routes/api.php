@@ -13,6 +13,7 @@ use App\Http\Controllers\OfficeEventController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ProjectDependencyController;
 use App\Http\Controllers\ProjectMemberController;
+use App\Http\Controllers\SessionController;
 use App\Http\Controllers\WorktreeController;
 use App\Http\Controllers\MfaController;
 use Illuminate\Support\Facades\Route;
@@ -32,8 +33,14 @@ Route::prefix('v1')->group(function () {
 
     // Service-to-service only (worker-manager). Never proxied to the browser.
     Route::prefix('internal')->middleware('internal')->group(function () {
+        Route::get('/sessions', [InternalSessionController::class, 'index']);
         Route::post('/sessions', [InternalSessionController::class, 'store']);
+        Route::post('/sessions/expire-leases', [InternalSessionController::class, 'expireLeases']);
         Route::post('/sessions/{session}/transition', [InternalSessionController::class, 'transition']);
+        Route::post('/sessions/{session}/heartbeat', [InternalSessionController::class, 'heartbeat']);
+        Route::post('/sessions/{session}/cost', [InternalSessionController::class, 'cost']);
+        Route::post('/sessions/{session}/logs', [InternalSessionController::class, 'logs']);
+        Route::post('/sessions/{session}/recovery', [InternalSessionController::class, 'recovery']);
     });
 
     Route::middleware('auth:sanctum')->group(function () {
@@ -70,6 +77,10 @@ Route::prefix('v1')->group(function () {
             Route::post('/departments', [DepartmentController::class, 'store']);
             Route::patch('/departments/{department}', [DepartmentController::class, 'update']);
             Route::patch('/employees/{employee}/manager', [EmployeeController::class, 'setManager']);
+        });
+        Route::middleware('role:ceo,admin,manager')->group(function () {
+            Route::get('/sessions', [SessionController::class, 'index']);
+            Route::get('/sessions/{session}/logs', [SessionController::class, 'logs']);
         });
         Route::get('/audit-logs', [AuditLogController::class, 'index'])->middleware('role:ceo,admin');
         Route::post('/_probe/write', fn () => response()->json(['ok' => true]))->middleware('role:ceo,admin,manager');
