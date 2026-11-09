@@ -121,6 +121,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/tasks/{task}/dispatch', [TaskController::class, 'dispatch'])->whereUuid('task');
             Route::post('/tasks/{task}/findings', [FindingController::class, 'store'])->whereUuid('task');
             Route::post('/findings/{finding}/fix', [FindingController::class, 'fix'])->whereUuid('finding');
+            Route::post('/tasks/{task}/review', [FindingController::class, 'review'])->whereUuid('task');
             Route::post('/tasks/{task}/advance', [TaskController::class, 'advance'])->whereUuid('task');
             Route::get('/sessions', [SessionController::class, 'index']);
             Route::get('/sessions/{session}/logs', [SessionController::class, 'logs']);

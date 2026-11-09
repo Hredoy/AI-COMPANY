@@ -5,13 +5,16 @@ namespace App\Http\Controllers;
 use App\Models\Finding;
 use App\Models\Task;
 use App\Services\FindingService;
+use App\Services\InvalidTaskTransition;
+use App\Services\Quality\NoReviewer;
+use App\Services\Quality\ReviewService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 class FindingController extends Controller
 {
-    public function __construct(private FindingService $findings)
+    public function __construct(private FindingService $findings, private ReviewService $reviews)
     {
     }
 
@@ -58,6 +61,17 @@ class FindingController extends Controller
         $f = $this->findings->waive($finding, $d['reason'], $request->user());
 
         return response()->json(['data' => $f->toApi()]);
+    }
+
+    public function review(Request $request, Task $task): JsonResponse
+    {
+        try {
+            return response()->json(['data' => $this->reviews->run($task, $request->user())]);
+        } catch (NoReviewer $e) {
+            return response()->json(['error' => ['code' => 'no_reviewer', 'message' => $e->getMessage()]], 409);
+        } catch (InvalidTaskTransition $e) {
+            return TaskController::conflict($e);
+        }
     }
 
     private function invalidState(Finding $f): JsonResponse

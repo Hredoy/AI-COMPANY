@@ -16,10 +16,22 @@ class ScriptedResponder implements EmployeeResponder
         $text = match ($kind) {
             'meeting' => "[Simulated] {$who} on \"".($ctx['goal'] ?? 'the topic')."\" (round ".($ctx['round'] ?? 1)."): I would break this into small steps, start with the riskiest one, and report blockers early.",
             'report' => json_encode($this->report($ctx), JSON_THROW_ON_ERROR),
-            default => "[Simulated reply from {$who}] I received: \"{$snippet}\". This is a scripted demo answer, not model output.",
+            'review' => json_encode($this->review($ctx), JSON_THROW_ON_ERROR),
+            default =>"[Simulated reply from {$who}] I received: \"{$snippet}\". This is a scripted demo answer, not model output.",
         };
 
         return new Reply($text, 'simulated', 0);
+    }
+
+    /** @return array{findings: list<array{severity: string, title: string, detail: string}>} */
+    private function review(array $ctx): array
+    {
+        $stage = (string) ($ctx['stage'] ?? 'qa');
+
+        return ['findings' => [
+            ['severity' => 'medium', 'title' => "[Simulated] {$stage} review: add coverage for edge cases", 'detail' => '[Simulated] Scripted demo finding, not model output.'],
+            ['severity' => 'info', 'title' => "[Simulated] {$stage} review: document the behaviour", 'detail' => '[Simulated] Scripted demo finding, not model output.'],
+        ]];
     }
 
     /** @return array{summary: string, decisions: list<string>, action_items: list<array{title: string, task_class: string}>} */
