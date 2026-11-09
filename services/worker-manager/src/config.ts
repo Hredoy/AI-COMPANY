@@ -20,7 +20,7 @@ export interface Config {
   queuePrefix: string;
   heartbeatMs: number;
   logFlushMs: number;
-  limits: { global: number; coding: number; qa: number };
+  limits: { global: number; coding: number; qa: number; chat: number };
   profilesPath: string;
   worktreesRoot: string;
   claudeExecutable: string | undefined;
@@ -45,7 +45,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     queuePrefix: env.AICO_QUEUE_PREFIX ?? 'aico',
     heartbeatMs: int(env.AGENT_HEARTBEAT_SECONDS, 30) * 1000,
     logFlushMs: 1000,
-    limits: { global: int(env.AICO_MAX_CONCURRENT, 4), coding: int(env.AICO_MAX_CODING, 3), qa: int(env.AICO_MAX_QA, 2) },
+    limits: { global: int(env.AICO_MAX_CONCURRENT, 4), coding: int(env.AICO_MAX_CODING, 3), qa: int(env.AICO_MAX_QA, 2), chat: int(env.AICO_MAX_CHAT, 2) },
     profilesPath: env.AICO_PROFILES_PATH ?? 'config/profiles.json',
     worktreesRoot: env.AICO_WORKTREES_ROOT ?? 'E:\\AI-COMPANY\\.worktrees',
     claudeExecutable: env.AICO_CLAUDE_EXE || undefined,

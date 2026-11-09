@@ -19,6 +19,12 @@ export class Dispatcher {
     });
   }
 
+  /** Gives up waiting for a slot. The job leaves the scheduler queue and nothing will resolve its promise later. */
+  cancel(jobId: string): boolean {
+    this.waiters.delete(jobId);
+    return this.scheduler.dequeue(jobId);
+  }
+
   release(jobId: string): void {
     this.scheduler.release(jobId);
     void this.pump();

@@ -14,7 +14,7 @@ export interface SchedJob {
 
 export interface SchedulerOptions {
   profiles: Profile[];
-  limits: { global: number; coding: number; qa: number };
+  limits: { global: number; coding: number; qa: number; chat?: number };
   preflight: (p: Profile) => Promise<PreflightResult>;
   now?: () => number;
   preflightTtlMs?: number;
@@ -60,6 +60,13 @@ export class Scheduler<J extends SchedJob> {
   pause(): void { this.paused = true; }
   resume(): void { this.paused = false; }
   isPaused(): boolean { return this.paused; }
+
+  /** Withdraws a waiting job (e.g. an interactive request that gave up). Returns false if it was not waiting. */
+  dequeue(jobId: string): boolean {
+    const before = this.queue.length;
+    this.queue = this.queue.filter((j) => j.id !== jobId);
+    return this.queue.length < before;
+  }
 
   release(jobId: string): void {
     this.active.delete(jobId);
@@ -108,7 +115,7 @@ export class Scheduler<J extends SchedJob> {
     if (this.paused || this.active.size >= this.o.limits.global) return null;
     const profiles = [...this.o.profiles].filter((p) => p.enabled).sort((a, b) => Number(a.fallbackOnly) - Number(b.fallbackOnly) || a.priority - b.priority);
     for (const job of this.waiting()) {
-      if (this.activeOfClass(job.class) >= this.o.limits[job.class]) continue;
+      if (this.activeOfClass(job.class) >= (job.class === 'chat' ? (this.o.limits.chat ?? 2) : this.o.limits[job.class])) continue;
       for (const p of profiles) {
         if (!p.allowedTaskClasses.includes(job.class) || this.activeOn(p.id) >= p.maxConcurrent) continue;
         if (p.fallbackOnly && !job.retrySafe) continue; // a waiting job is never moved to another provider unless it is safe to retry

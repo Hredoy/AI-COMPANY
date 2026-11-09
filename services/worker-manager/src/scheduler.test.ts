@@ -131,3 +131,21 @@ describe('Scheduler fallback profiles', () => {
     expect((await s.tryStart())?.profile.id).toBe('p2'); // primary full -> fallback allowed for c
   });
 });
+
+describe('Scheduler chat class', () => {
+  it('chat_has_its_own_limit_and_a_waiting_job_can_be_withdrawn', async () => {
+    const s = new Scheduler<SchedJob>({ profiles: profiles({ maxConcurrent: 10, allowedTaskClasses: ['coding', 'chat'] }), limits: { global: 10, coding: 3, qa: 2, chat: 2 }, preflight: okPre });
+    for (let i = 0; i < 4; i++) s.enqueue(job(`c${i}`, { class: 'chat' }));
+    expect(await drain(s)).toHaveLength(2);
+    expect(s.waiting().map((j) => j.id)).toEqual(['c2', 'c3']);
+    expect(s.dequeue('c2')).toBe(true);
+    expect(s.dequeue('c2')).toBe(false);
+    expect(s.waiting().map((j) => j.id)).toEqual(['c3']);
+  });
+
+  it('a_profile_that_does_not_allow_chat_never_gets_chat_jobs', async () => {
+    const s = new Scheduler<SchedJob>({ profiles: profiles({ allowedTaskClasses: ['coding'] }), limits: { global: 4, coding: 3, qa: 2 }, preflight: okPre });
+    s.enqueue(job('x', { class: 'chat' }));
+    expect(await s.tryStart()).toBeNull();
+  });
+});

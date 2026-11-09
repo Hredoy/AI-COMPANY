@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type { TaskClass } from '@aico/execution-engine';
 import type { Job } from './lifecycle.js';
+import type { TurnRequest } from './turns.js';
 
 export class ValidationError extends Error {}
 
@@ -71,6 +72,30 @@ export function parseJobRequest(raw: unknown): JobRequest {
     out.retrySafe = b.retry_safe;
   }
   if (b.model !== undefined) out.model = str('model', /^[\w.:-]+$/, 80);
+  return out;
+}
+
+export function parseTurnRequest(raw: unknown): TurnRequest {
+  const b = (raw ?? {}) as Record<string, unknown>;
+  const bad = (m: string) => new ValidationError(m);
+  const code = b.employee_id;
+  if (typeof code !== 'string' || !/^[A-Z]+-\d{3,}$/.test(code)) throw bad('Invalid "employee_id".');
+  const system = b.system;
+  if (typeof system !== 'string' || system.length === 0 || system.length > 20000) throw bad('Invalid "system".');
+  if (b.kind !== 'chat' && b.kind !== 'meeting' && b.kind !== 'report') throw bad('kind must be chat, meeting or report.');
+  const msgs = b.messages;
+  if (!Array.isArray(msgs) || msgs.length < 1 || msgs.length > 40) throw bad('messages must hold 1 to 40 entries.');
+  const messages = msgs.map((m: unknown) => {
+    const x = m as { role?: unknown; content?: unknown };
+    if ((x?.role !== 'user' && x?.role !== 'assistant') || typeof x.content !== 'string' || x.content.length === 0 || x.content.length > 20000) throw bad('Invalid message.');
+    return { role: x.role as 'user' | 'assistant', content: x.content };
+  });
+  if (messages[messages.length - 1]!.role !== 'user') throw bad('The last message must be from the user.');
+  const out: TurnRequest = { employeeId: code, system, messages, kind: b.kind };
+  if (b.timeout_ms !== undefined) {
+    if (!Number.isInteger(b.timeout_ms) || (b.timeout_ms as number) < 1000 || (b.timeout_ms as number) > 300000) throw bad('timeout_ms must be 1000 to 300000.');
+    out.timeoutMs = b.timeout_ms as number;
+  }
   return out;
 }
 

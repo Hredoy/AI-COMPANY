@@ -15,6 +15,7 @@ import { JobQueue } from './queue.js';
 import { Scheduler, type SchedJob } from './scheduler.js';
 import { createControlServer } from './server.js';
 import { recoverInterrupted } from './startup.js';
+import { runTurn, type TurnRequest } from './turns.js';
 
 const log = (msg: string, extra: Record<string, unknown> = {}) => console.log(JSON.stringify({ t: new Date().toISOString(), msg, ...extra }));
 
@@ -29,7 +30,7 @@ const fakeMs = Number(process.env.AICO_FAKE_RUNNER_MS ?? 4000);
 
 let profiles: Profile[] = [];
 if (fake) {
-  profiles = loadProfiles({ profiles: [{ id: 'fake', name: 'Fake runner (no model)', kind: 'claude-code', authMode: 'subscription', configDir: 'none', maxConcurrent: 4, allowedTaskClasses: ['coding', 'qa'] }] });
+  profiles = loadProfiles({ profiles: [{ id: 'fake', name: 'Fake runner (no model)', kind: 'claude-code', authMode: 'subscription', configDir: 'none', maxConcurrent: 4, allowedTaskClasses: ['coding', 'qa', 'chat'] }] });
   log('FAKE RUNNER ENABLED: no model will be called');
 } else if (existsSync(profilesFile)) {
   profiles = loadProfiles(JSON.parse(readFileSync(profilesFile, 'utf8')));
@@ -87,7 +88,16 @@ const worker = queue.createWorker(async (bj) => {
 }, 50);
 worker.on('failed', (j, e) => log('job failed', { job: j?.id, error: e.message }));
 
-const controller = new Controller({ api, queue, dispatcher, config: { worktreesRoot: cfg.worktreesRoot, limits: cfg.limits } });
+// Chat/meeting turns go through the same profiles and limits. The demo runner answers with text that says so,
+// and the worker marks such answers simulated so the API never stores them as model output.
+const turnRunnerFor = (p: Profile): Runner => fake
+  ? new FakeRunner([{ kind: 'started', sdkSessionId: 'fake-turn' }, { kind: 'progress', text: '[Simulated by the worker demo runner] No model was called for this answer.' }, { kind: 'finished', outcome: 'success' }])
+  : runnerFor(p);
+const turn = (r: TurnRequest) => runTurn(r, {
+  dispatcher, runnerFor: turnRunnerFor, baseEnv: process.env, isSimulated: () => fake,
+  onRateLimited: (id, sec) => { scheduler.cooldown(id, Date.now() + (sec ?? 300) * 1000); log('profile cooling down', { profile: id, seconds: sec ?? 300 }); },
+});
+const controller = new Controller({ api, queue, dispatcher, turn, config: { worktreesRoot: cfg.worktreesRoot, limits: cfg.limits } });
 const server = createControlServer({ controller, key: cfg.internalKey });
 
 const sweep = async () => {

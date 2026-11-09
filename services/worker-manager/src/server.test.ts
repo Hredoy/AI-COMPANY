@@ -4,6 +4,7 @@ import type { Server } from 'node:http';
 import { loadProfiles } from '@aico/execution-engine';
 import { ApiClient } from './api.js';
 import { Controller } from './controller.js';
+import { TurnError } from './turns.js';
 import { Dispatcher } from './dispatch.js';
 import { JobQueue } from './queue.js';
 import { Scheduler, type SchedJob } from './scheduler.js';
@@ -28,7 +29,7 @@ beforeEach(async () => {
   t = await testRedis();
   q = new JobQueue({ connection: t.connection, prefix: t.prefix });
   const dispatcher = new Dispatcher(new Scheduler<SchedJob>({ profiles, limits: { global: 4, coding: 3, qa: 2 }, preflight: async () => ({ ok: true }) }));
-  const controller = new Controller({ api: new ApiClient({ baseUrl: api.url, key: 'api-key', retryDelayMs: 1 }), queue: q, dispatcher, config: { worktreesRoot: 'E:\\wt', limits: { global: 4, coding: 3, qa: 2 } } });
+  const controller = new Controller({ api: new ApiClient({ baseUrl: api.url, key: 'api-key', retryDelayMs: 1 }), queue: q, dispatcher, turn: async (r) => { if (r.system === 'FAIL') throw new TurnError('nope', 'auth', 502); return { text: `echo: ${r.messages.at(-1)!.content}`, cents: 2, simulated: false, profile: 'p1' }; }, config: { worktreesRoot: 'E:\\wt', limits: { global: 4, coding: 3, qa: 2 } } });
   server = createControlServer({ controller, key: KEY });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -116,5 +117,30 @@ describe('inline repository facts', () => {
       expect(res.status, JSON.stringify(bad)).toBe(422);
     }
     expect((await q.counts()).waiting).toBe(0);
+  });
+});
+
+describe('turns endpoint', () => {
+  const turn = { employee_id: 'BE-001', system: 'You are Dana.', kind: 'chat', messages: [{ role: 'user', content: 'Status?' }] };
+
+  it('turns_endpoint_requires_the_key_and_validates_the_body', async () => {
+    expect((await req('/turns', { method: 'POST', body: JSON.stringify(turn), key: null })).status).toBe(401);
+    expect((await req('/turns', { method: 'POST', body: JSON.stringify(turn), key: 'wrong' })).status).toBe(401);
+    for (const bad of [{}, { ...turn, employee_id: 'bob' }, { ...turn, kind: 'gossip' }, { ...turn, messages: [] }, { ...turn, messages: [{ role: 'assistant', content: 'x' }] },
+      { ...turn, messages: [{ role: 'user', content: '' }] }, { ...turn, system: '' }, { ...turn, timeout_ms: 5 }]) {
+      expect((await req('/turns', { method: 'POST', body: JSON.stringify(bad) })).status, JSON.stringify(bad)).toBe(422);
+    }
+  });
+
+  it('a_valid_turn_returns_the_runner_text_and_cost', async () => {
+    const res = await req('/turns', { method: 'POST', body: JSON.stringify({ ...turn, timeout_ms: 5000 }) });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ text: 'echo: Status?', cents: 2, simulated: false, profile: 'p1' });
+  });
+
+  it('a_failed_turn_is_reported_with_its_status_and_reason_not_a_hang', async () => {
+    const res = await req('/turns', { method: 'POST', body: JSON.stringify({ ...turn, system: 'FAIL' }) });
+    expect(res.status).toBe(502);
+    expect(await res.json()).toMatchObject({ error: 'turn_failed', reason: 'auth' });
   });
 });

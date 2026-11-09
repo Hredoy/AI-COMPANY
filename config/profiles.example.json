@@ -7,7 +7,7 @@
       "authMode": "subscription",
       "configDir": "E:\\AI-COMPANY\\.profiles\\claude-aico",
       "maxConcurrent": 1,
-      "allowedTaskClasses": ["coding", "qa"],
+      "allowedTaskClasses": ["coding", "qa", "chat"],
       "priority": 1,
       "enabled": true
     },
@@ -18,7 +18,7 @@
       "authMode": "subscription",
       "configDir": "E:\\AI-COMPANY\\.profiles\\codex-aico",
       "maxConcurrent": 1,
-      "allowedTaskClasses": ["coding", "qa"],
+      "allowedTaskClasses": ["coding", "qa", "chat"],
       "priority": 2,
       "enabled": false
     },
@@ -32,7 +32,7 @@
       "model": "auto/coding",
       "models": { "coding": "auto/coding", "qa": "auto/fast" },
       "maxConcurrent": 3,
-      "allowedTaskClasses": ["coding", "qa"],
+      "allowedTaskClasses": ["coding", "qa", "chat"],
       "priority": 10,
       "fallbackOnly": true,
       "enabled": false
@@ -46,7 +46,7 @@
       "baseUrl": "http://localhost:20128/v1",
       "model": "auto/coding",
       "maxConcurrent": 3,
-      "allowedTaskClasses": ["coding", "qa"],
+      "allowedTaskClasses": ["coding", "qa", "chat"],
       "priority": 11,
       "fallbackOnly": true,
       "enabled": false
