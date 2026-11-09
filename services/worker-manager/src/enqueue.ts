@@ -15,6 +15,7 @@ export interface JobRequest {
   taskCapCents?: number;
   model?: string;
   retrySafe?: boolean;
+  taskId?: string;
 }
 
 export interface RepoInfo {
@@ -48,6 +49,7 @@ export function parseJobRequest(raw: unknown): JobRequest {
     if (!Number.isInteger(b.task_cap_cents) || (b.task_cap_cents as number) < 0) throw new ValidationError('task_cap_cents must be a non-negative integer.');
     out.taskCapCents = b.task_cap_cents as number;
   }
+  if (b.task_id !== undefined) out.taskId = str('task_id', /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, 36);
   if (b.retry_safe !== undefined) {
     if (typeof b.retry_safe !== 'boolean') throw new ValidationError('retry_safe must be true or false.');
     out.retrySafe = b.retry_safe;
@@ -81,6 +83,7 @@ export function buildJob(req: JobRequest, repo: RepoInfo, cfg: { worktreesRoot: 
     // Read-only QA may run on a fallback provider; coding changes files, so only when the CEO says it is safe.
     retrySafe: req.retrySafe ?? req.class === 'qa',
     ...(req.taskCapCents !== undefined ? { taskCapCents: req.taskCapCents } : {}),
+    ...(req.taskId ? { taskId: req.taskId } : {}),
     ...(req.model ? { model: req.model } : {}),
   };
 }

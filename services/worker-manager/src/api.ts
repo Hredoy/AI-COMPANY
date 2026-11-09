@@ -26,6 +26,7 @@ export interface StartSpec {
   worktree_path: string;
   branch: string;
   budget_cap_cents?: number;
+  task_id?: string;
 }
 
 export type ToStatus = 'running' | 'waiting' | 'blocked' | 'completed' | 'failed' | 'interrupted' | 'stopped';

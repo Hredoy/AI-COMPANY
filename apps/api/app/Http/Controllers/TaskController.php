@@ -5,7 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\Employee;
 use App\Models\Project;
 use App\Models\Task;
+use App\Models\ProjectRepository;
 use App\Services\AssignmentService;
+use App\Services\DispatchFailed;
+use App\Services\TaskDispatcher;
 use App\Services\InvalidTaskTransition;
 use App\Services\NoCandidate;
 use App\Services\PrecedenceConflict;
@@ -19,7 +22,7 @@ use Illuminate\Validation\Rule;
 
 class TaskController extends Controller
 {
-    public function __construct(private TaskService $tasks, private AssignmentService $assignments)
+    public function __construct(private TaskService $tasks, private AssignmentService $assignments, private TaskDispatcher $dispatcher)
     {
     }
 
@@ -103,6 +106,23 @@ class TaskController extends Controller
         }
 
         return response()->json(['data' => $t->load(['project:id,key', 'assignee:id,employee_id'])->toApi()]);
+    }
+
+    public function dispatch(Request $request, Task $task): JsonResponse
+    {
+        $d = $request->validate(['repository_id' => ['required', 'uuid', 'exists:project_repositories,id']]);
+        $err = fn (string $code, string $msg, int $status) => response()->json(['error' => ['code' => $code, 'message' => $msg]], $status);
+        try {
+            $out = $this->dispatcher->dispatch($task, ProjectRepository::findOrFail($d['repository_id']), $request->user());
+        } catch (InvalidTaskTransition $e) {
+            return self::conflict($e);
+        } catch (\InvalidArgumentException $e) {
+            return $err('validation_failed', $e->getMessage(), 422);
+        } catch (DispatchFailed $e) {
+            return $err($e->errorCode, $e->getMessage(), $e->httpStatus);
+        }
+
+        return response()->json(['data' => $out], 202);
     }
 
     public function cancel(Request $request, Task $task): JsonResponse

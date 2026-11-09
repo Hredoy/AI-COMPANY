@@ -40,3 +40,16 @@ describe('retry_safe', () => {
     expect(() => parseJobRequest({ ...b2, class: 'qa', retry_safe: 'yes' })).toThrow(ValidationError);
   });
 });
+
+describe('task_id', () => {
+  const repo3 = { id: 'r1', local_path: 'E:/repos/erp', default_branch: 'main', project_key: 'ERP', project_priority: 2, project_deadline: null, project_status: 'active' };
+  const b3 = { employee_id: 'BE-001', repository_id: '00000000-0000-0000-0000-000000000001', task_ref: 'ERP Fix login', prompt: 'p', class: 'coding', idempotency_key: 'k9' };
+  const TASK = '01a1c07f-c19d-7178-880c-3c6435e8530b';
+
+  it('job_request_accepts_task_id_and_builds_it_into_the_job', () => {
+    const job = buildJob(parseJobRequest({ ...b3, task_id: TASK }), repo3, { worktreesRoot: 'E:/wt' });
+    expect(job.taskId).toBe(TASK);
+    expect(buildJob(parseJobRequest(b3), repo3, { worktreesRoot: 'E:/wt' }).taskId).toBeUndefined();
+    expect(() => parseJobRequest({ ...b3, task_id: 'not-a-uuid' })).toThrow(ValidationError);
+  });
+});
