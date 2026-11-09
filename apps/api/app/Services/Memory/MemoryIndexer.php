@@ -48,13 +48,20 @@ class MemoryIndexer
     public function syncAll(): array
     {
         $result = ['added' => 0, 'updated' => 0, 'removed' => 0, 'approved_by_edit' => 0, 'skipped' => []];
-        $vault = new Vault((string) config('memory.vault_path'));
+        $root = (string) config('memory.vault_path');
+        if ($root === '' || ! is_dir($root)) {
+            report(new \RuntimeException('Memory vault is missing; sync skipped.'));
+            $result['refused'] = 'vault_missing';
+
+            return $result;
+        }
+        $vault = new Vault($root);
         $paths = $vault->files();
         $seen = array_flip($paths);
 
         foreach ($paths as $path) {
             try {
-                $this->syncFile($vault, $path, $result);
+                $this->syncFile($vault, $path, $result, $seen);
             } catch (\Throwable $e) {
                 report($e);
                 $result['skipped'][] = $path;
@@ -62,10 +69,15 @@ class MemoryIndexer
             }
         }
 
-        foreach (MemoryRecord::all() as $row) {
-            if (isset($seen[$row->path])) {
-                continue;
-            }
+        $rows = MemoryRecord::all();
+        $gone = $rows->filter(fn ($r) => ! isset($seen[$r->path]));
+        if ($gone->isNotEmpty() && ($paths === [] || ($rows->count() >= 4 && $gone->count() * 2 > $rows->count()))) {
+            report(new \RuntimeException('Memory vault sync refused to delete '.$gone->count().' of '.$rows->count().' indexed notes.'));
+            $result['refused'] = 'mass_delete';
+            $gone = collect();
+        }
+
+        foreach ($gone as $row) {
             try {
                 DB::transaction(function () use ($row) {
                     $this->closeRequest($row, 'rejected');
@@ -80,7 +92,7 @@ class MemoryIndexer
         return $result;
     }
 
-    private function syncFile(Vault $vault, string $path, array &$result): void
+    private function syncFile(Vault $vault, string $path, array &$result, array $seen): void
     {
         $raw = $vault->read($path);
         $note = $raw === null ? null : NoteFile::parse($raw);
@@ -103,7 +115,14 @@ class MemoryIndexer
         $hash = hash('sha256', $raw);
         if ($row === null && Str::isUuid($note->id)) {
             // File moved or renamed in Obsidian: same note id, new path.
-            $row = MemoryRecord::find($note->id);
+            $byId = MemoryRecord::find($note->id);
+            if ($byId !== null && isset($seen[$byId->path])) {
+                // Duplicate id (copied file): the original still exists, leave its row alone.
+                $result['skipped'][] = $path;
+
+                return;
+            }
+            $row = $byId;
         }
 
         $attrs = [
@@ -146,6 +165,10 @@ class MemoryIndexer
                 $decision = $note->status === 'rejected' ? 'rejected' : 'approved';
             }
 
+            // A scope change is the CEO's approval: a still-proposed note becomes approved in the index only.
+            if ($decision === 'approved' && $note->status === 'proposed') {
+                $attrs['status'] = 'approved';
+            }
             $row->fill($attrs)->save();
 
             if ($decision !== null) {

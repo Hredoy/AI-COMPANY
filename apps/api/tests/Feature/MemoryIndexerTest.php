@@ -82,7 +82,10 @@ class MemoryIndexerTest extends TestCase
         $this->assertSame(80, $row->confidence);
         $this->assertFalse($row->broken);
         $this->assertSame(hash('sha256', file_get_contents($this->root.'/'.$rel)), trim($row->content_hash));
-        $this->assertSame(0, $this->indexer()->syncAll()['added']);
+        $audits = DB::table('audit_logs')->count();
+        $r2 = $this->indexer()->syncAll();
+        $this->assertSame([0, 0, 0], [$r2['added'], $r2['updated'], $r2['removed']]);
+        $this->assertSame($audits, DB::table('audit_logs')->count());
     }
 
     public function test_edited_body_updates_index(): void
@@ -100,13 +103,14 @@ class MemoryIndexerTest extends TestCase
     {
         $n = $this->note(['status' => 'proposed']);
         $rel = $this->putNote($n);
+        $this->putNote($this->note(['title' => 'Keeper']));
         $req = ApprovalRequest::create(['type' => 'memory_note', 'payload' => [], 'status' => 'pending']);
         $this->indexer()->syncAll();
         MemoryRecord::where('path', $rel)->update(['approval_request_id' => $req->id]);
         unlink($this->root.'/'.$rel);
         $r = $this->indexer()->syncAll();
         $this->assertSame(1, $r['removed']);
-        $this->assertSame(0, MemoryRecord::count());
+        $this->assertSame(1, MemoryRecord::count());
         $this->assertSame('rejected', $req->fresh()->status);
     }
 
@@ -176,5 +180,93 @@ class MemoryIndexerTest extends TestCase
         $this->assertStringNotContainsString('abc123supersecret', MemoryRecord::where('path', $rel)->value('body'));
         $this->assertStringContainsString('[REDACTED]', MemoryRecord::where('path', $rel)->value('body'));
         $this->assertStringContainsString('abc123supersecret', file_get_contents($this->root.'/'.$rel));
+    }
+
+    private function seedPending(): array
+    {
+        $rels = [];
+        foreach (['A', 'B', 'C', 'D'] as $t) {
+            $rels[] = $this->putNote($this->note(['title' => "Note $t"]));
+        }
+        $this->indexer()->syncAll();
+        $req = ApprovalRequest::create(['type' => 'memory_note', 'payload' => [], 'status' => 'pending']);
+        MemoryRecord::where('path', $rels[0])->update(['approval_request_id' => $req->id]);
+
+        return [$rels, $req];
+    }
+
+    public function test_missing_vault_deletes_nothing(): void
+    {
+        [$rels, $req] = $this->seedPending();
+        config(['memory.vault_path' => $this->root.'-gone']);
+        $r = $this->indexer()->syncAll();
+        $this->assertSame('vault_missing', $r['refused']);
+        $this->assertSame(4, MemoryRecord::count());
+        $this->assertSame('pending', $req->fresh()->status);
+        $this->assertDirectoryDoesNotExist($this->root.'-gone');
+    }
+
+    public function test_emptied_vault_deletes_nothing(): void
+    {
+        [$rels, $req] = $this->seedPending();
+        foreach ($rels as $rel) {
+            unlink($this->root.'/'.$rel);
+        }
+        $r = $this->indexer()->syncAll();
+        $this->assertSame('mass_delete', $r['refused']);
+        $this->assertSame(4, MemoryRecord::count());
+        $this->assertSame('pending', $req->fresh()->status);
+    }
+
+    public function test_mass_deletion_over_half_is_refused(): void
+    {
+        [$rels] = $this->seedPending();
+        foreach (array_slice($rels, 0, 3) as $rel) {
+            unlink($this->root.'/'.$rel);
+        }
+        $this->assertSame('mass_delete', $this->indexer()->syncAll()['refused']);
+        $this->assertSame(4, MemoryRecord::count());
+    }
+
+    public function test_scope_only_edit_approves_proposed_note_in_index(): void
+    {
+        Project::create(['key' => 'ERP2', 'name' => 'ERP']);
+        $n = $this->note(['scope' => 'project', 'scopeId' => 'ERP2', 'status' => 'proposed']);
+        $rel = $this->putNote($n);
+        $this->indexer()->syncAll();
+        $req = ApprovalRequest::create(['type' => 'memory_note', 'payload' => [], 'status' => 'pending']);
+        MemoryRecord::where('path', $rel)->update(['approval_request_id' => $req->id]);
+        $this->putNote($this->note(['id' => $n->id, 'scope' => 'org', 'scopeId' => null, 'status' => 'proposed']), $rel);
+        $this->indexer()->syncAll();
+        $row = MemoryRecord::where('path', $rel)->first();
+        $this->assertSame('approved', $row->status);
+        $this->assertSame('approved', $req->fresh()->status);
+        $this->assertStringContainsString('status: proposed', file_get_contents($this->root.'/'.$rel));
+        $this->assertSame(1, DB::table('audit_logs')->where('action', 'memory.approve.file_edit')->count());
+    }
+
+    public function test_duplicate_note_ids_are_stable_and_listed_as_skipped(): void
+    {
+        $n = $this->note(['title' => 'Original']);
+        $relA = $this->putNote($n);
+        $relB = $this->putNote($this->note(['id' => $n->id, 'title' => 'Copy']));
+        $r1 = $this->indexer()->syncAll();
+        $this->assertSame(1, MemoryRecord::count());
+        $this->assertCount(1, $r1['skipped']);
+        $audits = DB::table('audit_logs')->count();
+        $path = MemoryRecord::first()->path;
+        $r2 = $this->indexer()->syncAll();
+        $this->assertSame($path, MemoryRecord::first()->path);
+        $this->assertSame(1, MemoryRecord::count());
+        $this->assertCount(1, $r2['skipped']);
+        $this->assertSame([0, 0, 0], [$r2['added'], $r2['updated'], $r2['removed']]);
+        $this->assertSame($audits, DB::table('audit_logs')->count());
+        $this->assertContains(array_values(array_diff([$relA, $relB], [$path]))[0], $r2['skipped']);
+    }
+
+    public function test_reindex_command_prints_result(): void
+    {
+        $this->putNote($this->note());
+        $this->artisan('memory:reindex')->expectsOutputToContain('"added": 1')->assertExitCode(0);
     }
 }
