@@ -21,7 +21,12 @@ class MemoryRetriever
 
     public function __construct(private readonly MemoryIndexer $indexer) {}
 
-    /** @return Collection<int, MemoryRecord> */
+    /**
+     * Callers must not invoke this inside an open DB transaction: a swallowed Postgres error would leave the
+     * surrounding transaction aborted. Any failure returns an empty collection (never a wider result).
+     *
+     * @return Collection<int, MemoryRecord>
+     */
     public function retrieve(Employee $employee, ?Project $project, string $query, ?int $limit = null): Collection
     {
         $tsQuery = $this->buildQuery($query);
@@ -30,12 +35,12 @@ class MemoryRetriever
         }
         $limit = max(1, min($limit ?? (int) config('memory.retrieval_limit', 5), 50));
 
-        $this->indexer->syncIfStale();
-
-        $projectOk = $project !== null && ProjectAccess::check($employee, $project);
-        $projectId = $projectOk ? $project->id : null;
-
         try {
+            $this->indexer->syncIfStale();
+
+            $projectOk = $project !== null && ProjectAccess::check($employee, $project);
+            $projectId = $projectOk ? $project->id : null;
+
             return MemoryRecord::query()
                 ->where('broken', false)
                 ->where(function (Builder $v) use ($employee, $projectId) {

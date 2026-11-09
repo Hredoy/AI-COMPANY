@@ -7,10 +7,12 @@ use App\Models\Employee;
 use App\Models\MemoryRecord;
 use App\Models\Project;
 use App\Models\ProjectMember;
+use App\Services\Memory\MemoryIndexer;
 use App\Services\Memory\MemoryRetriever;
 use App\Services\Memory\MemoryService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Tests\TestCase;
 
 class MemoryRetrievalTest extends TestCase
@@ -237,10 +239,11 @@ class MemoryRetrievalTest extends TestCase
 
     public function test_hostile_queries_do_not_error(): void
     {
+        Exceptions::fake();
         $e = $this->emp('E-1');
         $p = $this->proj('AAA');
         $this->member($p, $e);
-        $this->note(['scope' => 'org', 'title' => 'বাংলা নোট', 'body' => 'এটি একটি পরীক্ষা বাংলা']);
+        $org = $this->note(['scope' => 'org', 'title' => 'বাংলা নোট', 'body' => 'এটি একটি পরীক্ষা বাংলা zebrafish']);
         $r = app(MemoryRetriever::class);
         foreach (['', '   ', "\n\t", str_repeat('zebrafish ', 700), "' | & ! (", '"unclosed', '); DROP TABLE memory_records;--', ':* <-> !!', "nul\0byte", 'বাংলা নোট', "\xB1\x31 bad utf8", '-', 'OR OR AND'] as $q) {
             $this->assertInstanceOf(\Illuminate\Support\Collection::class, $r->retrieve($e, $p, $q));
@@ -248,7 +251,43 @@ class MemoryRetrievalTest extends TestCase
         $this->assertCount(0, $r->retrieve($e, $p, ''));
         $this->assertCount(0, $r->retrieve($e, $p, "  \n "));
         $this->assertCount(1, $r->retrieve($e, $p, 'বাংলা'));
+        foreach (["zebrafish' | & ! (", '-zebrafish', '"zebrafish', 'zebrafish:*', '!zebrafish <-> (x', "zebrafish\0"] as $q) {
+            $this->assertSame([$org->id], $this->ids($r->retrieve($e, $p, $q)), "query: $q");
+        }
         $this->assertTrue(\Illuminate\Support\Facades\Schema::hasTable('memory_records'));
+        Exceptions::assertNothingReported();
+    }
+
+    public function test_status_variants_in_other_scopes_are_not_returned(): void
+    {
+        $a = $this->proj('AAA');
+        $b = $this->proj('BBB');
+        $e = $this->emp('E-1');
+        $this->member($b, $e);
+        $other = $this->note(['kind' => 'outcome', 'scope' => 'project', 'project_id' => $a->id]);
+        $this->assertSame('unreviewed', $other->status);
+        $orgRej = $this->note(['scope' => 'org', 'title' => 'Zebrafish orgrej', 'body' => 'zebrafish orgrej']);
+        $orgRej->update(['status' => 'rejected']);
+        $projProp = $this->note(['scope' => 'project', 'project_id' => $b->id, 'title' => 'Zebrafish projprop', 'body' => 'zebrafish projprop']);
+        $projProp->update(['status' => 'proposed']);
+        $projRej = $this->note(['scope' => 'project', 'project_id' => $b->id, 'title' => 'Zebrafish projrej', 'body' => 'zebrafish projrej']);
+        $projRej->update(['status' => 'rejected']);
+        $this->assertCount(0, app(MemoryRetriever::class)->retrieve($e, $b, 'zebrafish'));
+    }
+
+    public function test_internal_failure_returns_empty_and_reports_once(): void
+    {
+        Exceptions::fake();
+        $e = $this->emp('E-1');
+        $this->note(['scope' => 'org']);
+        $this->assertCount(1, app(MemoryRetriever::class)->retrieve($e, null, 'zebrafish'));
+
+        $bad = \Mockery::mock(MemoryIndexer::class);
+        $bad->shouldReceive('syncIfStale')->andThrow(new \RuntimeException('db down'));
+        $res = (new MemoryRetriever($bad))->retrieve($e, null, 'zebrafish');
+        $this->assertCount(0, $res);
+        Exceptions::assertReported(fn (\RuntimeException $x) => $x->getMessage() === 'db down');
+        $this->assertCount(1, Exceptions::reported());
     }
 
     public function test_very_long_query_is_truncated_so_late_terms_are_ignored(): void
