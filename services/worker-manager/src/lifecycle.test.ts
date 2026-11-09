@@ -163,6 +163,26 @@ describe('runSession', () => {
     expect(g.remove).not.toHaveBeenCalled();
   });
 
+  it('redelivered_job_for_a_session_stuck_in_starting_reuses_the_worktree_the_crashed_attempt_created', async () => {
+    api.respond.set('POST /internal/sessions', () => ({ status: 200, body: { data: { id: 'sess-7', status: 'starting', idempotent_replay: true } } }));
+    const { d, g } = deps(happy, { worktreeExists: () => true });
+    const out = await runSession(job(), d);
+    expect(out).toMatchObject({ status: 'completed', sessionId: 'sess-7' });
+    expect(g.create).not.toHaveBeenCalled();
+
+    const again = deps(happy, { worktreeExists: () => false }); // crashed before the worktree existed: create it now
+    await runSession(job(), again.d);
+    expect(again.g.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('replay_of_an_already_running_session_is_refused_not_run_twice', async () => {
+    api.respond.set('POST /internal/sessions', () => ({ status: 200, body: { data: { id: 'sess-7', status: 'running', idempotent_replay: true } } }));
+    const { d, g, runner } = deps(happy);
+    expect(await runSession(job(), d)).toMatchObject({ status: 'refused', code: 'already_active' });
+    expect(g.create).not.toHaveBeenCalled();
+    expect(runner.specs).toHaveLength(0);
+  });
+
   it('resume_with_a_missing_worktree_fails_instead_of_running_somewhere_else', async () => {
     const { d, runner } = deps(happy, { worktreeExists: () => false });
     const out = await runSession(job({ resume: { sessionId: 'sess-9' } }), d);

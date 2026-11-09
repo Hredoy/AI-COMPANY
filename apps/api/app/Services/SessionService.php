@@ -70,6 +70,19 @@ class SessionService
         return [$session, false];
     }
 
+    /**
+     * The database is the truth and the transition is already committed. If the event bus is down the office
+     * lags (and heals on the next accepted event) but the worker must not be told its accepted work failed.
+     */
+    private function emit(string $type, string $employeeCode, array $data): void
+    {
+        try {
+            $this->events->publish($type, $employeeCode, $data, 'worker-manager');
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
     /** @throws InvalidTransition when the session is not running/waiting/blocked */
     public function heartbeat(string $id): AgentSession
     {
@@ -84,8 +97,8 @@ class SessionService
 
             return $s;
         });
-        $this->events->publish('employee.session.heartbeat', Employee::find($s->employee_id)->employee_id,
-            ['task_ref' => $s->task_ref, 'session_id' => $s->id], 'worker-manager');
+        $this->emit('employee.session.heartbeat', Employee::find($s->employee_id)->employee_id,
+            ['task_ref' => $s->task_ref, 'session_id' => $s->id]);
 
         return $s;
     }
@@ -165,7 +178,7 @@ class SessionService
         } elseif ($to === 'stopped') {
             $data['reason'] = 'stopped';
         }
-        $this->events->publish(SessionStateMachine::eventFor($from, $to), $employee->employee_id, $data, 'worker-manager');
+        $this->emit(SessionStateMachine::eventFor($from, $to), $employee->employee_id, $data);
 
         return $session;
     }

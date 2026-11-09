@@ -145,6 +145,13 @@ class SessionLifecycleTest extends TestCase
         $this->assertDatabaseCount('execution_recovery_events', 1);
     }
 
+    public function test_staff_logs_for_a_malformed_or_unknown_session_id_is_404_not_500(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'manager']), 'sanctum');
+        $this->getJson('/api/v1/sessions/not-a-uuid/logs')->assertStatus(404);
+        $this->getJson('/api/v1/sessions/00000000-0000-0000-0000-000000000000/logs')->assertStatus(404);
+    }
+
     public function test_internal_list_filters_by_status(): void
     {
         $a = $this->running('BE-001', 'E:/work/a', 'k-a');

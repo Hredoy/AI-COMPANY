@@ -197,6 +197,22 @@ class InternalSessionTest extends TestCase
         $this->assertDatabaseMissing('worktree_locks', ['session_ref' => $id, 'released_at' => null]);
     }
 
+    public function test_event_publish_failure_does_not_fail_the_transition_or_heartbeat(): void
+    {
+        [, $r] = $this->world();
+        $id = $this->start($this->spec($r))->json('data.id');
+        $this->app->instance(\App\Services\EventPublisher::class, new class extends \App\Services\EventPublisher {
+            public function publish(string $type, string $employeeCode, array $data, string $origin, ?string $id = null): string
+            {
+                throw new \RuntimeException('redis is down');
+            }
+        });
+        $this->go($id, 'running')->assertOk()->assertJsonPath('data.status', 'running');
+        $this->postJson("/api/v1/internal/sessions/$id/heartbeat", [], $this->h())->assertOk();
+        $this->assertSame('running', AgentSession::find($id)->status);
+        $this->go($id, 'running')->assertStatus(409); // the worker must never see a 5xx for work that was committed
+    }
+
     public function test_unknown_session_404(): void
     {
         $this->go('00000000-0000-0000-0000-000000000000', 'running')->assertStatus(404);

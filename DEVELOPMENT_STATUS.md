@@ -37,8 +37,8 @@ _Last updated: 2026-11-09_
 ## Test results (2026-11-09)
 | Suite | Result |
 |---|---|
-| `php artisan test` (apps/api) | 140/140 pass |
-| `pnpm -r test`: events 24/24, office-state 35/35 (real Redis), web 35/35, execution-engine 45/45 (+1 live test skipped), worker-manager 50/50 (real Redis) | pass |
+| `php artisan test` (apps/api) | 142/142 pass |
+| `pnpm -r test`: events 24/24, office-state 35/35 (real Redis), web 35/35, execution-engine 45/45 (+1 live test skipped), worker-manager 52/52 (real Redis) | pass |
 | `pnpm -r typecheck`, `pnpm -r build` | pass |
 | Offline SDK smoke: real `claude.exe` via `pathToClaudeCodeExecutable` with an empty config dir (logged out) -> `started`, then `finished failed/auth`, no cost event, no model call | verified |
 | Live Phase 5 scenario with scripted runner (see Completed), crash + recovery | verified |

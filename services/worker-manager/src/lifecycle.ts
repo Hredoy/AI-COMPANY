@@ -54,6 +54,7 @@ const TERMINAL = ['completed', 'failed', 'stopped'];
 /** Drives exactly one session from start to a terminal (or interrupted) state. Laravel decides every transition. */
 export async function runSession(job: Job, d: LifecycleDeps): Promise<SessionOutcome> {
   let sessionId: string;
+  let reuse = job.reuseWorktree === true;
   if (job.resume) {
     sessionId = job.resume.sessionId;
   } else {
@@ -68,6 +69,8 @@ export async function runSession(job: Job, d: LifecycleDeps): Promise<SessionOut
           : { status: 'refused', code: 'already_active', httpStatus: 200, message: `Session ${s.id} is already ${s.status}.` };
       }
       sessionId = s.id;
+      // A redelivered job whose session is still "starting": the crashed attempt may already have created the worktree.
+      if (s.idempotent_replay) reuse = true;
     } catch (e) {
       if (e instanceof ApiError) return { status: 'refused', code: e.code, httpStatus: e.status, message: e.message };
       throw e;
@@ -104,7 +107,7 @@ export async function runSession(job: Job, d: LifecycleDeps): Promise<SessionOut
         await go('failed', { reason: 'worktree' });
         return finish('failed', 'worktree');
       }
-    } else if (!(job.reuseWorktree && exists(job.worktreePath))) {
+    } else if (!(reuse && exists(job.worktreePath))) {
       try {
         await d.git.create({ repoPath: job.repoPath, worktreePath: job.worktreePath, branch: job.branch, base: job.base });
       } catch {
