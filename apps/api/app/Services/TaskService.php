@@ -5,11 +5,17 @@ namespace App\Services;
 use App\Models\Project;
 use App\Models\Task;
 use App\Models\User;
+use App\Services\Plane\PlaneNotifier;
 use Illuminate\Support\Facades\DB;
 
 class TaskService
 {
-    public function create(Project $project, array $data, User $by, string $origin = 'api', array $extra = []): Task
+    public function __construct(private PlaneNotifier $plane)
+    {
+    }
+
+    /** @param User|null $by null = the system (e.g. a Plane webhook) */
+    public function create(Project $project, array $data, ?User $by, string $origin = 'api', array $extra = []): Task
     {
         return DB::transaction(function () use ($project, $data, $by, $origin, $extra) {
             $task = Task::create(array_merge([
@@ -17,8 +23,8 @@ class TaskService
                 'task_class' => $data['task_class'] ?? 'coding', 'priority' => $data['priority'] ?? 3, 'status' => 'created',
                 'fingerprint' => sha1($project->id.'|'.$data['title'].'|'.($data['description'] ?? '')),
             ], $extra));
-            $this->event($task, 'created', null, 'created', TaskActor::user($by->role, $by->id));
-            Audit::record('task.create', $task, 'allowed', ['project' => $project->key, 'origin' => $origin], $by->id);
+            $this->event($task, 'created', null, 'created', $by ? TaskActor::user($by->role, $by->id) : TaskActor::system());
+            Audit::record('task.create', $task, 'allowed', ['project' => $project->key, 'origin' => $origin], $by?->id);
 
             return $task;
         });
@@ -45,7 +51,7 @@ class TaskService
      */
     public function move(Task $task, string $to, TaskActor $actor, array $meta = [], ?string $eventType = null, ?string $auditAction = null, ?string $auditActor = null, array $fields = []): Task
     {
-        return DB::transaction(function () use ($task, $to, $actor, $meta, $eventType, $auditAction, $auditActor, $fields) {
+        $moved = DB::transaction(function () use ($task, $to, $actor, $meta, $eventType, $auditAction, $auditActor, $fields) {
             $t = Task::whereKey($task->id)->lockForUpdate()->firstOrFail();
             $from = $t->status;
             if (! TaskStateMachine::allows($from, $to, $actor)) {
@@ -66,6 +72,9 @@ class TaskService
 
             return $t;
         });
+        $this->plane->statusChanged($moved); // best effort; never throws
+
+        return $moved;
     }
 
     public function event(Task $task, string $type, ?string $from, ?string $to, TaskActor $actor, array $meta = []): void

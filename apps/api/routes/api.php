@@ -11,6 +11,7 @@ use App\Http\Controllers\InternalRepositoryController;
 use App\Http\Controllers\InternalSessionController;
 use App\Http\Controllers\OfficeController;
 use App\Http\Controllers\OfficeEventController;
+use App\Http\Controllers\PlaneWebhookController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ProjectDependencyController;
 use App\Http\Controllers\ProjectMemberController;
@@ -22,6 +23,9 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
     Route::get('/health', HealthController::class);
+
+    // Plane webhook: public but HMAC-signed over the raw body; an empty secret refuses everything.
+    Route::post('/integrations/plane/webhook', [PlaneWebhookController::class, 'handle'])->middleware('throttle:300,1');
 
     Route::prefix('auth')->group(function () {
         Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
