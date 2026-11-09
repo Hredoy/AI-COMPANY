@@ -7,8 +7,16 @@ export type ChangeListener = (state: EmployeeState, seq: number) => void;
 /** Applies events and lease sweeps to the store. All mutations are serialised. */
 export class Engine {
   private chain: Promise<unknown> = Promise.resolve();
+  private listeners = new Set<ChangeListener>();
 
-  constructor(private store: StateStore, private onChange: ChangeListener = () => {}) {}
+  constructor(private store: StateStore, onChange?: ChangeListener) {
+    if (onChange) this.listeners.add(onChange);
+  }
+
+  subscribe(fn: ChangeListener): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
 
   private exclusive<T>(fn: () => Promise<T>): Promise<T> {
     const run = this.chain.then(fn, fn);
@@ -39,6 +47,9 @@ export class Engine {
 
   private async commit(s: EmployeeState): Promise<void> {
     await this.store.put(s);
-    this.onChange(s, await this.store.nextSeq());
+    const seq = await this.store.nextSeq();
+    for (const fn of this.listeners) {
+      try { fn(s, seq); } catch { /* a broken listener must not stop state updates */ }
+    }
   }
 }
