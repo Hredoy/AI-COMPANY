@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\ProjectRepository;
 use App\Models\Task;
 use App\Models\User;
+use App\Services\Memory\MemoryPrompt;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -92,7 +93,24 @@ class TaskDispatcher
             $parts[] = "Plan:\n{$task->plan}";
         }
         $parts[] = 'Work only inside this worktree. Commit your changes on the current branch. Do not push, merge or delete branches. Report anything that blocks you.';
+        $notes = $this->notes($task);
+        if ($notes !== '') {
+            $parts[] = $notes;
+        }
+        $parts[] = 'If you learned something worth keeping, end your final message with a fenced `lesson` block (title: …, optional scope: project|org, then the body).';
 
         return implode("\n\n", $parts);
+    }
+
+    /** Vault notes for this task; any failure just means no notes. */
+    private function notes(Task $task): string
+    {
+        try {
+            return app(MemoryPrompt::class)->section($task->assignee, $task->project, trim("{$task->title} {$task->description}"), 'task', $task->id);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return '';
+        }
     }
 }

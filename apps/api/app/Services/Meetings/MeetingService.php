@@ -16,6 +16,7 @@ use App\Services\Chat\ChatService;
 use App\Services\Chat\EmployeeResponder;
 use App\Services\Chat\Reply;
 use App\Services\EventPublisher;
+use App\Services\Memory\MemoryPrompt;
 use App\Services\ProjectAccess;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
@@ -240,6 +241,7 @@ class MeetingService
         $who = $people->map(fn (Employee $e) => "{$e->employee_id} {$e->name} ({$e->role})")->implode('; ');
         $system = ChatService::systemFor($speaker)."\n\nYou are in a meeting titled \"{$m->title}\".\nGoal: {$m->goal}\nParticipants: {$who}\n"
             ."This is round {$round} of {$m->rounds}. Speak in at most about 120 words, build on what others said, and be concrete.";
+        $system .= $this->notes($m, $speaker);
         $transcript = MeetingMessage::where('meeting_id', $m->id)->where('status', 'ok')->where('kind', 'turn')->orderBy('seq')->with('employee:id,employee_id,name')->get()
             ->map(fn (MeetingMessage $x) => "[{$x->employee->employee_id} {$x->employee->name}] {$x->body}")->implode("\n");
         $prompt = ($transcript !== '' ? "Meeting so far:\n{$transcript}\n\n" : "Nobody has spoken yet.\n\n")."It is your turn, {$speaker->name}.";
@@ -250,6 +252,20 @@ class MeetingService
             report($e);
 
             return Reply::failed('The turn could not be produced.');
+        }
+    }
+
+    /** Vault notes for this turn, appended to the system prompt; empty on any failure. Runs inside advance()'s transaction, so MemoryPrompt guards itself with a savepoint. */
+    private function notes(Meeting $m, Employee $speaker): string
+    {
+        try {
+            $s = app(MemoryPrompt::class)->section($speaker, Project::find($m->project_id), trim("{$m->title} {$m->goal}"), 'meeting_turn', $m->id);
+
+            return $s === '' ? '' : "\n\n".$s;
+        } catch (\Throwable $e) {
+            report($e);
+
+            return '';
         }
     }
 
