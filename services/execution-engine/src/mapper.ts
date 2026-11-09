@@ -7,6 +7,8 @@ const FAIL_REASON: Record<string, FinishReason> = {
   error_max_structured_output_retries: 'structured_output',
 };
 
+const AUTH_ERRORS = ['authentication_failed', 'oauth_org_not_allowed', 'account_on_hold', 'verification_required', 'cloud_credential_error'];
+
 export function usdToCents(usd: number): number {
   return Math.ceil(Number((usd * 100).toFixed(6)));
 }
@@ -22,6 +24,24 @@ export function mapMessage(msg: unknown): RunnerEvent[] {
   if (!m || typeof m !== 'object') return [];
   if (m.type === 'system' && m.subtype === 'init' && typeof m.session_id === 'string') {
     return [{ kind: 'started', sdkSessionId: m.session_id }];
+  }
+  if (m.type === 'rate_limit_event') {
+    const info = m.rate_limit_info ?? {};
+    if (info.status !== 'rejected') return [];
+    const ev: RunnerEvent = { kind: 'rate_limited' };
+    if (typeof info.resetsAt === 'number') {
+      const resetMs = info.resetsAt > 1e12 ? info.resetsAt : info.resetsAt * 1000;
+      ev.retryAfterSec = Math.max(1, Math.ceil((resetMs - Date.now()) / 1000));
+    }
+    return [ev];
+  }
+  if (m.type === 'system' && m.subtype === 'api_retry') {
+    if (m.error !== 'rate_limit') return [];
+    return [{ kind: 'rate_limited', ...(typeof m.retry_delay_ms === 'number' ? { retryAfterSec: Math.ceil(m.retry_delay_ms / 1000) } : {}) }];
+  }
+  if (m.type === 'assistant' && typeof m.error === 'string') {
+    if (m.error === 'rate_limit') return [{ kind: 'rate_limited' }];
+    if (AUTH_ERRORS.includes(m.error)) return [{ kind: 'finished', outcome: 'failed', reason: 'auth' }];
   }
   if (m.type === 'assistant') {
     const blocks: Msg[] = Array.isArray(m.message?.content) ? m.message.content : [];
