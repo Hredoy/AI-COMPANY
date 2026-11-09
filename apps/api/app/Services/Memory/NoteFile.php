@@ -65,15 +65,26 @@ final class NoteFile
         $after = ltrim($after, "\n") === $after ? $after : substr($after, 1);
 
         $fm = [];
+        $lists = [];
+        $lastKey = null;
         foreach (explode("\n", $head) as $line) {
             if (trim($line) === '') {
+                continue;
+            }
+            // Block-style list item (Obsidian Properties rewrites arrays this way).
+            if (preg_match('/^\s+-(?:\s+(.*))?$/', $line, $lm)) {
+                if ($lastKey !== null) {
+                    $lists[$lastKey][] = self::decode($lm[1] ?? '');
+                }
+
                 continue;
             }
             $pos = strpos($line, ':');
             if ($pos === false) {
                 return null;
             }
-            $fm[trim(substr($line, 0, $pos))] = trim(substr($line, $pos + 1));
+            $lastKey = trim(substr($line, 0, $pos));
+            $fm[$lastKey] = trim(substr($line, $pos + 1));
         }
 
         foreach (['id', 'kind', 'scope', 'status'] as $req) {
@@ -96,7 +107,9 @@ final class NoteFile
         }
 
         $refs = [];
-        if (($fm['source_refs'] ?? '') !== '') {
+        if (isset($lists['source_refs'])) {
+            $refs = array_values(array_filter($lists['source_refs'], fn ($r) => $r !== ''));
+        } elseif (($fm['source_refs'] ?? '') !== '') {
             $d = json_decode($fm['source_refs'], true);
             if (is_array($d)) {
                 $refs = array_values(array_map('strval', array_filter($d, 'is_scalar')));

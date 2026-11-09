@@ -87,7 +87,7 @@ final class Vault
 
     private function resolve(string $rel): string
     {
-        if ($rel === '' || str_contains($rel, "\0") || str_contains($rel, '\\')
+        if ($rel === '' || str_contains($rel, "\0") || str_contains($rel, '\\') || str_contains($rel, ':')
             || str_starts_with($rel, '/') || preg_match('/^[A-Za-z]:/', $rel)) {
             throw new InvalidArgumentException('Invalid vault path.');
         }
@@ -105,7 +105,36 @@ final class Vault
             throw new InvalidArgumentException('Vault path must name a .md file.');
         }
 
-        return $this->root.'/'.implode('/', $parts);
+        $abs = $this->root.'/'.implode('/', $parts);
+        $this->assertInsideRoot($abs);
+
+        return $abs;
+    }
+
+    /** A symlink/junction inside the vault must not lead outside it. */
+    private function assertInsideRoot(string $abs): void
+    {
+        $probe = $abs;
+        while (! file_exists($probe) && ! is_link($probe)) {
+            $parent = dirname($probe);
+            if ($parent === $probe) {
+                throw new InvalidArgumentException('Vault path escapes the root.');
+            }
+            $probe = $parent;
+        }
+        $real = realpath($probe);
+        if ($real === false) {
+            throw new InvalidArgumentException('Vault path escapes the root.');
+        }
+        $real = rtrim(str_replace('\\', '/', $real), '/');
+        $root = $this->root;
+        if (DIRECTORY_SEPARATOR === '\\') {
+            $real = strtolower($real);
+            $root = strtolower($root);
+        }
+        if ($real !== $root && ! str_starts_with($real, $root.'/')) {
+            throw new InvalidArgumentException('Vault path escapes the root.');
+        }
     }
 
     private static function slug(string $s, string $fallback = 'note'): string

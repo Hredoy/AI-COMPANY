@@ -18,7 +18,7 @@ final class SecretScanner
             '/\bghp_[A-Za-z0-9]{20,}/',
             '/\bAKIA[0-9A-Z]{16}\b/',
             '/\bBearer\s+[A-Za-z0-9._~+\/=\-]{6,}/i',
-            '/\b(?:password|secret|token|api_key)\s*[:=]\s*\S+/i',
+            '/(?:password|secret|token|api[_-]?key)["\']?\s*[:=]\s*(?!\[REDACTED\])\S+/i',
         ];
         foreach ($patterns as $p) {
             $text = preg_replace($p, self::MASK, $text, -1, $n) ?? $text;

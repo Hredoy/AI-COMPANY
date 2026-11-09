@@ -45,6 +45,27 @@ class NoteFileTest extends TestCase
         $this->assertSame('hello', NoteFile::parse($raw)?->body);
     }
 
+    public function test_parses_block_style_source_refs_from_obsidian(): void
+    {
+        $raw = str_replace(
+            'source_refs: ["task:12","report:\"x\""]',
+            "source_refs:\n  - task:12\n  - \"report:\\\"x\\\"\"",
+            $this->note('hello')->render()
+        );
+        $this->assertStringContainsString("source_refs:\n  - task:12", $raw);
+        $p = NoteFile::parse($raw);
+        $this->assertNotNull($p);
+        $this->assertSame(['task:12', 'report:"x"'], $p->sourceRefs);
+        $this->assertSame('hello', $p->body);
+        $this->assertSame('employee:7', $p->createdBy);
+    }
+
+    public function test_stray_list_item_does_not_null_note(): void
+    {
+        $raw = str_replace("kind: lesson\n", "kind: lesson\n  - stray\n", $this->note('hello')->render());
+        $this->assertNotNull(NoteFile::parse($raw));
+    }
+
     public function test_invalid_input_is_null(): void
     {
         $this->assertNull(NoteFile::parse('no frontmatter'));

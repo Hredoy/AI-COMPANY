@@ -74,6 +74,44 @@ class VaultTest extends TestCase
         $this->assertSame(['projects/p/a-abcdef12.md'], $v->files());
     }
 
+    public function test_rejects_colon_in_path(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->vault()->write('org/a:b.md', $this->note());
+    }
+
+    public function test_symlink_or_junction_cannot_escape(): void
+    {
+        $v = $this->vault();
+        $outside = $this->base.'/outside';
+        mkdir($outside);
+        $link = $this->base.'/vault/link';
+        $made = @symlink($outside, $link);
+        if (! $made && DIRECTORY_SEPARATOR === '\\') {
+            @exec('mklink /J '.escapeshellarg(str_replace('/', '\\', $link)).' '.escapeshellarg(str_replace('/', '\\', $outside)).' 2>&1', $o, $code);
+            $made = is_dir($link);
+        }
+        if (! $made) {
+            $this->markTestSkipped('Cannot create symlink/junction on this platform.');
+        }
+        try {
+            foreach (['write', 'read', 'delete'] as $m) {
+                try {
+                    $m === 'write' ? $v->write('link/x.md', $this->note()) : $v->$m('link/x.md');
+                    $this->fail("$m followed link");
+                } catch (\InvalidArgumentException) {
+                    $this->addToAssertionCount(1);
+                }
+            }
+            $this->assertFileDoesNotExist($outside.'/x.md');
+        } finally {
+            is_link($link) && ! is_dir($link) ? unlink($link) : @rmdir($link);
+            if (file_exists($link)) {
+                @unlink($link);
+            }
+        }
+    }
+
     public function test_rejects_escaping_paths(): void
     {
         $v = $this->vault();
