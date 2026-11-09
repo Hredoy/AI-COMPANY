@@ -9,6 +9,8 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        $this->call(WorkforceSeeder::class);
+
         $email = env('CEO_EMAIL');
         $password = env('CEO_PASSWORD');
         if (! $email || ! $password) {
