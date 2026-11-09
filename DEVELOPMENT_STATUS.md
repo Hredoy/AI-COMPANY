@@ -1,8 +1,10 @@
 # Development Status
 
-_Last updated: 2026-11-10_
+_Last updated: 2026-11-11_
 
 ## Current phase
+**Phase 8 - Second Brain (Obsidian vault memory): implemented on branch `phase-8-second-brain`, awaiting CEO review/merge.** Employees write and read lessons, decisions and task outcomes as markdown notes in a CEO-editable vault; scoped retrieval feeds task prompts and meeting turns; org-wide lessons wait for CEO approval; the web has a Memory tab. Phase 7 (below) is on its own branch, awaiting review.
+
 **Phase 7 - Chat and meeting orchestrator: implemented on branch `phase-7-chat-meetings`, awaiting CEO review/merge.** Phases 1-6 (agent runtime, API-key gateways, tasks/assignment/dispatch/Plane boundary) are on `main` (local merges, not pushed). Real model replies need a working execution profile (not yet verified); demo mode uses clearly labelled scripted replies.
 
 ## How to run and see it
@@ -62,6 +64,18 @@ _Last updated: 2026-11-10_
   - `services/office-state` (Node/TS, 127.0.0.1:15103): Redis-stream consumer with resume cursor and event-id dedupe, Redis-backed state, authenticated WebSocket (snapshot then deltas, monotonic seq, 4401 on bad/no auth, payload cap, ping/pong) and HTTP `/snapshot`, lease sweeper. Run with `scripts/office-state.ps1`.
   - Laravel: `EventPublisher` (raw, unprefixed XADD with MAXLEN), flagged `POST /api/v1/office/events` (ceo/admin, `OFFICE_ALLOW_MANUAL_EVENTS`, origin forced to `manual`), contract test keeping PHP and TS event types identical.
   - Web: `useOfficeState` (live / reconnecting with HTTP polling / stale, backoff, 4401 stops retries), truthful poses (only `working` types), blocked/meeting markers, offline fade, walk between desk and idle spot, connection badge, Directory shows real status with a "manual test" badge.
+
+## Phase 8 - Second Brain (status)
+Verified by `MemoryExitCriteriaTest` (spec exit criteria 1-5, scripted responder, temp vault) plus the per-component Memory* tests; Memory view covered by web tests.
+Deltas from the spec:
+- The outcome note is written when a task reaches `in_review` and when a session fails or is stopped. Agents never mark tasks `done`, so there is no "done" trigger.
+- Lessons come only from fenced `lesson` blocks in execution logs and from meeting-report `lessons`; there is no extra model call.
+- Full-text search only (Postgres `simple` config). No embeddings yet.
+- A CEO frontmatter edit in Obsidian (status or wider scope) counts as approval; the approval request is closed and `memory.approve.file_edit` is audited. An approved DB row ignores a stale `proposed` status left in the file.
+- Memory capture is best-effort: a broken or unwritable vault never blocks a task transition, report approval or meeting turn (`memory.capture.failed` audit).
+- Read endpoints (`GET /memory`, `/memory/{id}`) inherit the existing "any authenticated role" visibility issue (see Known issues).
+- `demo:seed` also writes three labelled sample notes (approved decision, unreviewed outcome, proposed org lesson); skipped silently if the vault is unwritable.
+Known issues / deferred for Phase 8: embeddings / pgvector semantic search; department scope; demotion of stale unreviewed notes; token-level usage retention (usage rows are per task/meeting turn only); real-model lesson quality unverified (only scripted/log-block paths tested).
 
 ## Test results (2026-11-09)
 | Suite | Result |
@@ -128,4 +142,5 @@ Unauthenticated requests without `Accept: application/json` returned 500 (login-
 3. Start OmniRoute, create a gateway key, `set OMNIROUTE_API_KEY` (root `.env`), enable `omniroute-claude` in `config/profiles.json`, and confirm the preflight passes; then run a tiny live task through it. Direct OpenAI API (without OmniRoute) is not built; add it only if wanted.
 4. CEO review/merge of `phase-7-chat-meetings`; open the Chat and Meetings tabs (demo mode) and the Virtual Office while a meeting runs.
 5. Make one real execution profile work (Claude login or a valid OmniRoute model), then try a real chat reply and a short real meeting.
-6. Phase 8 (Second Brain and learning). Plane live check whenever an instance and token exist.
+6. CEO review/merge of `phase-8-second-brain`; point `AICO_VAULT_PATH` at a folder (default `<repo>/vault`, created by `scripts/dev.ps1`), open it in Obsidian, and run `php artisan memory:reindex` after bulk edits.
+7. Phase 9 (QA, cybersecurity, release gates). Plane live check whenever an instance and token exist.

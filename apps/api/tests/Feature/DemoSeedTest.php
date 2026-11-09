@@ -7,6 +7,7 @@ use App\Models\Employee;
 use App\Models\Project;
 use App\Models\ProjectMember;
 use App\Models\ProjectRepository;
+use App\Models\MemoryRecord;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -48,6 +49,39 @@ class DemoSeedTest extends TestCase
         $this->assertDatabaseCount('projects', 4);
         $this->assertDatabaseCount('project_repositories', 3);
         $this->assertSame('My real project', $mine->fresh()->name);
+    }
+
+    public function test_demo_seed_adds_memory_notes_once_and_survives_an_unwritable_vault(): void
+    {
+        $this->staff();
+        $root = sys_get_temp_dir().DIRECTORY_SEPARATOR.'vault-demo-'.uniqid();
+        config(['memory.vault_path' => $root]);
+        $this->artisan('demo:seed', ['path' => 'E:/x'])->assertSuccessful();
+        $this->artisan('demo:seed', ['path' => 'E:/x'])->assertSuccessful();
+        $this->assertSame(3, MemoryRecord::count());
+        $this->assertSame('proposed', MemoryRecord::where('dedupe_key', 'demo:lesson')->value('status'));
+        $this->assertSame('approved', MemoryRecord::where('dedupe_key', 'demo:decision')->value('status'));
+        $this->assertSame('unreviewed', MemoryRecord::where('dedupe_key', 'demo:outcome')->value('status'));
+
+        $file = sys_get_temp_dir().DIRECTORY_SEPARATOR.'vault-demo-file-'.uniqid();
+        file_put_contents($file, 'x');
+        config(['memory.vault_path' => $file]);
+        MemoryRecord::query()->delete();
+        $this->artisan('demo:seed', ['path' => 'E:/x'])->assertSuccessful();
+        @unlink($file);
+        $this->rmTree($root);
+    }
+
+    private function rmTree(string $d): void
+    {
+        if (is_file($d)) {
+            @unlink($d);
+        } elseif (is_dir($d)) {
+            foreach (array_diff(scandir($d), ['.', '..']) as $f) {
+                $this->rmTree("$d/$f");
+            }
+            @rmdir($d);
+        }
     }
 
     public function test_demo_seed_fails_clearly_without_the_workforce_and_refuses_production(): void

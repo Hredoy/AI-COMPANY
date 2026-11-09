@@ -22,6 +22,12 @@ foreach ($f in @($rootEnv, $apiEnv)) {
   if ((Test-Path $f) -and ((Get-Content $f -Raw) -notmatch '(?m)^INTERNAL_API_KEY=.+')) { Add-Content $f "`nINTERNAL_API_KEY=$key" }
 }
 
+# 2b. Second-brain vault folder (AICO_VAULT_PATH from .env, else <repo>ault); the API creates notes, this just makes sure the folder exists
+$vault = $null
+foreach ($f in @($rootEnv, $apiEnv)) { if ((Test-Path $f) -and ((Get-Content $f -Raw) -match '(?m)^AICO_VAULT_PATH=(.+)$')) { $vault = $Matches[1].Trim(); break } }
+if (-not $vault) { $vault = Join-Path $root 'vault' }
+if (-not (Test-Path $vault)) { New-Item -ItemType Directory -Force $vault | Out-Null }
+
 # 3. Database
 Push-Location apps\api
 php artisan migrate --force | Out-Null
