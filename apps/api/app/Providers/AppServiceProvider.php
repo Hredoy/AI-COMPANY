@@ -2,6 +2,9 @@
 
 namespace App\Providers;
 
+use App\Services\Chat\EmployeeResponder;
+use App\Services\Chat\ScriptedResponder;
+use App\Services\Chat\WorkerTurnResponder;
 use App\Services\Plane\HttpPlaneClient;
 use App\Services\Plane\NullPlaneClient;
 use App\Services\Plane\PlaneClient;
@@ -21,6 +24,11 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(PlaneClient::class, fn () => config('plane.base_url') && config('plane.api_key')
             ? new HttpPlaneClient((string) config('plane.base_url'), (string) config('plane.workspace_slug'), (string) config('plane.api_key'))
             : new NullPlaneClient());
+
+        // Employee replies: real model turns through the worker-manager, or clearly labelled scripted ones (tests, demo).
+        $this->app->bind(EmployeeResponder::class, fn ($app) => config('chat.responder') === 'scripted'
+            ? $app->make(ScriptedResponder::class)
+            : $app->make(WorkerTurnResponder::class));
     }
 
     /**

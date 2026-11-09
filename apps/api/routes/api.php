@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\BudgetController;
+use App\Http\Controllers\ChatController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\HealthController;
@@ -57,6 +58,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/projects/{project}/access/{employee}', [ProjectMemberController::class, 'access']);
         Route::get('/projects/{project}/dependencies', [ProjectDependencyController::class, 'index']);
         Route::get('/projects/{project}/budget', [BudgetController::class, 'show']);
+        Route::get('/conversations', [ChatController::class, 'index']);
+        Route::get('/conversations/{conversation}/messages', [ChatController::class, 'messages'])->whereUuid('conversation');
         Route::get('/tasks', [TaskController::class, 'index']);
         Route::get('/tasks/{task}', [TaskController::class, 'show'])->whereUuid('task');
         Route::get('/office/layout', [OfficeController::class, 'layout']);
@@ -88,6 +91,8 @@ Route::prefix('v1')->group(function () {
             Route::patch('/employees/{employee}/manager', [EmployeeController::class, 'setManager']);
         });
         Route::middleware('role:ceo,admin,manager')->group(function () {
+            Route::post('/employees/{code}/conversation', [ChatController::class, 'forEmployee'])->where('code', '[A-Z]+-[0-9]{3,}');
+            Route::post('/conversations/{conversation}/messages', [ChatController::class, 'post'])->whereUuid('conversation');
             Route::post('/projects/{project}/tasks', [TaskController::class, 'store'])->whereUuid('project');
             Route::post('/tasks/{task}/plan', [TaskController::class, 'plan'])->whereUuid('task');
             Route::post('/tasks/{task}/cancel', [TaskController::class, 'cancel'])->whereUuid('task');
