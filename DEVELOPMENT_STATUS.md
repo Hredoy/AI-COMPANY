@@ -3,7 +3,7 @@
 _Last updated: 2026-11-09_
 
 ## Current phase
-**Phase 3 — Multi-project management: implemented on branch `phase-3-projects`, awaiting CEO review/merge.** Phases 1-2 are merged into `main`. Phase 4 not started.
+**Phase 4 - Event bus + office-state service: implemented on branch `phase-4-office-state`, awaiting CEO review/merge.** Phases 1-3 are merged into `main`. Phase 5 not started.
 
 ## Completed (verified by running)
 - **Phase 1:** infra stack, auth (Argon2id, Sanctum, TOTP MFA), RBAC, append-only audit log, throttling, web shell.
@@ -23,15 +23,22 @@ _Last updated: 2026-11-09_
   - Worktree locks: DB partial unique index plus an application check that is case-insensitive, slash-normalised and rejects nested paths.
   - Web: Portfolio in the Command Center (real data, empty state, budget %, over-budget flag, dependencies, create form with server validation errors).
 
+- **Phase 4:**
+  - `packages/events`: event envelope v1, validator, pure reducer (duplicate/out-of-order safe, heartbeat cannot resurrect, completed => available + "awaiting review", never "done"), lease expiry.
+  - `services/office-state` (Node/TS, 127.0.0.1:15103): Redis-stream consumer with resume cursor and event-id dedupe, Redis-backed state, authenticated WebSocket (snapshot then deltas, monotonic seq, 4401 on bad/no auth, payload cap, ping/pong) and HTTP `/snapshot`, lease sweeper. Run with `scripts/office-state.ps1`.
+  - Laravel: `EventPublisher` (raw, unprefixed XADD with MAXLEN), flagged `POST /api/v1/office/events` (ceo/admin, `OFFICE_ALLOW_MANUAL_EVENTS`, origin forced to `manual`), contract test keeping PHP and TS event types identical.
+  - Web: `useOfficeState` (live / reconnecting with HTTP polling / stale, backoff, 4401 stops retries), truthful poses (only `working` types), blocked/meeting markers, offline fade, walk between desk and idle spot, connection badge, Directory shows real status with a "manual test" badge.
+
 ## Test results (2026-11-09)
 | Suite | Result |
 |---|---|
-| `php artisan test` (apps/api) | 109/109 pass |
-| `pnpm -r test` (apps/web) | 17/17 pass |
+| `php artisan test` (apps/api) | 118/118 pass |
+| `pnpm -r test`: events 24/24, office-state 35/35 (real Redis), web 35/35 | pass |
 | `pnpm -r build` | pass |
 | `scripts/health.ps1` | exit 0 |
 | Live smoke (Phase 2): roster = 24 all `simulated`, layout, invalid hire = 422, unauthenticated = 401 | verified |
-| Live multi-project scenario against the running API (3 projects/3 repos/3 orgs, isolation matrix, worktree locks, independent budgets, dependency cycle refusal, audited denials) | 30/30 checks passed; dev DB reseeded afterwards |
+| Live Phase 4 scenario through the Vite proxy: unauthenticated socket closed (4401, nothing sent), snapshot, deltas for started/blocked/unblocked/completed (origin manual), seq monotonic, unknown employee 422, HTTP snapshot 401/200, lease expiry with no event, service killed + event published while down + restart => state and the missed event recovered | 14/14 checks passed |
+| Live multi-project scenario (Phase 3) against the running API (3 projects/3 repos/3 orgs, isolation matrix, worktree locks, independent budgets, dependency cycle refusal, audited denials) | 30/30 checks passed; dev DB reseeded afterwards |
 
 ## Not verified
 - The 3D scene has **not been visually inspected in a browser** (only build, unit tests and API data checks).
@@ -41,6 +48,13 @@ _Last updated: 2026-11-09_
 Unauthenticated requests without `Accept: application/json` returned 500 (login-route redirect). Fixed with a regression test (`redirectGuestsTo(null)`).
 
 ## Known issues / deferred
+- **No real event producer yet:** only the flagged manual endpoint publishes events. Worker-manager (Phase 5) will be the first real producer. Until then the office honestly shows everyone as available.
+- 3D motion/poses (typing arms, walking, markers, fade) are **not visually verified** in a browser; logic is covered by unit tests and the live feed was verified at the protocol level.
+- Walking is a straight line between desk and idle spot (no pathfinding); meeting events only show a marker, no movement to the conference room (Phase 7).
+- Office state history table (`office_state_events`) not built; Redis stream retention (MAXLEN ~10000) is the only history.
+- office-state is started manually (`scripts/office-state.ps1`); Windows service wrapper is Phase 11.
+- Web dev proxy (`/ws/office`, `/office-state`) is dev-only; production reverse proxy not designed yet.
+- API roster still returns `status:"simulated"`; the web ignores it once the feed is loaded (remove in a later cleanup).
 - **Human users are not project-scoped:** any authenticated role can read every project (including `instructions`) and the roster. Needed before client projects are confidential.
 - `GET /employees/{id}` returns the active system prompt to any authenticated role.
 - Concurrent hire requests with the same idempotency key could hit the unique index and return 500.
@@ -59,5 +73,5 @@ Unauthenticated requests without `Accept: application/json` returned 500 (login-
 - V1 still open: Agent SDK capabilities, Plane instance URL + token support, real-time transport.
 
 ## Next actions
-1. CEO review/merge of `phase-3-projects`.
-2. Phase 4: event bus + office-state service (real events drive avatar poses; snapshot/reconnect; stale badge).
+1. CEO review/merge of `phase-4-office-state`; open the app and watch the office react to manual events (set `OFFICE_ALLOW_MANUAL_EVENTS=true`).
+2. Phase 5: AI gateway + first real Agent SDK session in a git worktree, emitting real events. Needs the open V1 verification (Agent SDK capabilities, credentials via env).

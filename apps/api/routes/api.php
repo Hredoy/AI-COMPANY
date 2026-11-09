@@ -8,6 +8,7 @@ use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\HireController;
 use App\Http\Controllers\OfficeController;
+use App\Http\Controllers\OfficeEventController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ProjectDependencyController;
 use App\Http\Controllers\ProjectMemberController;
@@ -45,6 +46,7 @@ Route::prefix('v1')->group(function () {
         Route::middleware('role:ceo,admin')->group(function () {
             Route::put('/projects/{project}/members/{employee}', [ProjectMemberController::class, 'put']);
             Route::delete('/projects/{project}/members/{employee}', [ProjectMemberController::class, 'destroy']);
+            Route::post('/office/events', [OfficeEventController::class, 'store']);
             Route::post('/repositories/{repository}/worktrees', [WorktreeController::class, 'acquire']);
             Route::delete('/worktrees/{lock}', [WorktreeController::class, 'release']);
             Route::put('/projects/{project}/budget', [BudgetController::class, 'set']);
