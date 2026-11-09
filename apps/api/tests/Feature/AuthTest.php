@@ -70,4 +70,16 @@ class AuthTest extends TestCase
         $this->withToken($token)->postJson('/api/v1/auth/logout')->assertNoContent();
         $this->assertDatabaseCount('personal_access_tokens', 0);
     }
+
+    public function test_rotating_emails_from_one_ip_is_still_throttled(): void
+    {
+        $status = null;
+        for ($i = 0; $i < 25; $i++) {
+            $status = $this->postJson('/api/v1/auth/login', ['email' => "user$i@example.com", 'password' => 'bad'])->status();
+            if ($status === 429) {
+                break;
+            }
+        }
+        $this->assertSame(429, $status, 'login must be throttled per IP regardless of email');
+    }
 }
