@@ -1,11 +1,13 @@
 import { useApp, type View } from './store/app';
 import { Office } from './views/Office';
 import { CommandCenter } from './views/CommandCenter';
+import { TasksView } from './views/Tasks';
 import { Comms } from './views/Comms';
 import { Login } from './views/Login';
 
 const tabs: { id: View; label: string }[] = [
   { id: 'office', label: 'Virtual Office' },
+  { id: 'tasks', label: 'Tasks' },
   { id: 'command', label: 'Command Center' },
   { id: 'comms', label: 'Communication' },
 ];
@@ -29,6 +31,7 @@ export function App() {
       </nav>
       <main className="min-h-0 flex-1">
         {view === 'office' && <Office />}
+        {view === 'tasks' && <TasksView canWrite={['ceo', 'admin', 'manager'].includes(user.role)} />}
         {view === 'command' && <CommandCenter />}
         {view === 'comms' && <Comms />}
       </main>

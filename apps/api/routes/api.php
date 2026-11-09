@@ -11,16 +11,21 @@ use App\Http\Controllers\InternalRepositoryController;
 use App\Http\Controllers\InternalSessionController;
 use App\Http\Controllers\OfficeController;
 use App\Http\Controllers\OfficeEventController;
+use App\Http\Controllers\PlaneWebhookController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ProjectDependencyController;
 use App\Http\Controllers\ProjectMemberController;
 use App\Http\Controllers\SessionController;
+use App\Http\Controllers\TaskController;
 use App\Http\Controllers\WorktreeController;
 use App\Http\Controllers\MfaController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
     Route::get('/health', HealthController::class);
+
+    // Plane webhook: public but HMAC-signed over the raw body; an empty secret refuses everything.
+    Route::post('/integrations/plane/webhook', [PlaneWebhookController::class, 'handle'])->middleware('throttle:300,1');
 
     Route::prefix('auth')->group(function () {
         Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
@@ -52,6 +57,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/projects/{project}/access/{employee}', [ProjectMemberController::class, 'access']);
         Route::get('/projects/{project}/dependencies', [ProjectDependencyController::class, 'index']);
         Route::get('/projects/{project}/budget', [BudgetController::class, 'show']);
+        Route::get('/tasks', [TaskController::class, 'index']);
+        Route::get('/tasks/{task}', [TaskController::class, 'show'])->whereUuid('task');
         Route::get('/office/layout', [OfficeController::class, 'layout']);
         Route::get('/office/roster', [OfficeController::class, 'roster']);
         Route::get('/employees', [EmployeeController::class, 'index']);
@@ -81,6 +88,11 @@ Route::prefix('v1')->group(function () {
             Route::patch('/employees/{employee}/manager', [EmployeeController::class, 'setManager']);
         });
         Route::middleware('role:ceo,admin,manager')->group(function () {
+            Route::post('/projects/{project}/tasks', [TaskController::class, 'store'])->whereUuid('project');
+            Route::post('/tasks/{task}/plan', [TaskController::class, 'plan'])->whereUuid('task');
+            Route::post('/tasks/{task}/cancel', [TaskController::class, 'cancel'])->whereUuid('task');
+            Route::post('/tasks/{task}/assign', [TaskController::class, 'assign'])->whereUuid('task');
+            Route::post('/tasks/{task}/dispatch', [TaskController::class, 'dispatch'])->whereUuid('task');
             Route::get('/sessions', [SessionController::class, 'index']);
             Route::get('/sessions/{session}/logs', [SessionController::class, 'logs']);
         });

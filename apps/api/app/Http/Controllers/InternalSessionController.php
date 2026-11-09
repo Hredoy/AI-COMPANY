@@ -34,6 +34,7 @@ class InternalSessionController extends Controller
             'worktree_path' => ['required', 'string', 'min:1', 'max:500'],
             'branch' => ['required', 'string', 'max:200'],
             'budget_cap_cents' => ['nullable', 'integer', 'min:0'],
+            'task_id' => ['nullable', 'uuid', 'exists:tasks,id'],
         ]);
         try {
             [$session, $replay] = $this->sessions->start($spec);

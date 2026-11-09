@@ -227,3 +227,17 @@ describe('model routing', () => {
     expect(runner.specs).toHaveLength(0);
   });
 });
+
+describe('task link', () => {
+  it('start_session_carries_the_task_id_and_resume_does_not_start_a_new_session', async () => {
+    const { d } = deps(happy);
+    await runSession(job({ taskId: '01a1c07f-c19d-7178-880c-3c6435e8530b' }), d);
+    const start = api.calls.find((c) => c.method === 'POST' && c.path === '/api/v1/internal/sessions')!;
+    expect(start.body.task_id).toBe('01a1c07f-c19d-7178-880c-3c6435e8530b');
+
+    const plain = deps(happy);
+    await runSession(job({ id: 'j9', idempotencyKey: 'j9' }), plain.d);
+    const starts = api.calls.filter((c) => c.method === 'POST' && c.path === '/api/v1/internal/sessions');
+    expect(starts[1]!.body.task_id).toBeUndefined();
+  });
+});

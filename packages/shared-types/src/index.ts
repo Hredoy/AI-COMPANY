@@ -70,3 +70,27 @@ export interface ProjectSummary {
   budget: ProjectBudgetInfo | null;
   depends_on: string[];
 }
+
+export type TaskStatus = 'created' | 'planned' | 'assigned' | 'running' | 'blocked' | 'in_review' | 'qa' | 'security_review' | 'awaiting_approval' | 'done' | 'cancelled';
+
+export interface TaskSummary {
+  id: string;
+  project_id: string;
+  project_key: string | null;
+  origin: 'api' | 'plane' | string;
+  plane_id: string | null;
+  title: string;
+  description: string | null;
+  task_class: 'coding' | 'qa';
+  status: TaskStatus;
+  priority: number;
+  plan: string | null;
+  /** Employee code (e.g. BE-001) or null. */
+  assignee: string | null;
+  assignment_source: 'ceo' | 'manager' | 'auto' | null;
+  /** Why the current assignment was made (auto-assign explains itself). */
+  assignment_reason: string | null;
+  last_failure: string | null;
+  created_at: string;
+  updated_at: string;
+}

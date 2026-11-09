@@ -14,7 +14,7 @@ use Illuminate\Support\Str;
 
 class SessionService
 {
-    public function __construct(private WorktreeLocks $locks, private BudgetService $budget, private EventPublisher $events)
+    public function __construct(private WorktreeLocks $locks, private BudgetService $budget, private EventPublisher $events, private TaskSessionSync $taskSync)
     {
     }
 
@@ -40,6 +40,15 @@ class SessionService
             throw new \InvalidArgumentException('Unknown repository.');
         }
         $project = Project::findOrFail($repo->project_id);
+        if (! empty($spec['task_id'])) {
+            $task = \App\Models\Task::find($spec['task_id']);
+            if (! $task || $task->project_id !== $project->id) {
+                throw new \InvalidArgumentException('Unknown task for this project.');
+            }
+            if ($task->assignee_employee_id !== $employee->id) {
+                throw new \InvalidArgumentException('That task is not assigned to this employee.');
+            }
+        }
         if (! ProjectAccess::check($employee, $project)) {
             throw new AuthorizationException();
         }
@@ -56,7 +65,7 @@ class SessionService
                     'id' => $id, 'employee_id' => $employee->id, 'project_id' => $project->id, 'repository_id' => $repo->id,
                     'worktree_lock_id' => $lock->id, 'task_ref' => $spec['task_ref'], 'idempotency_key' => $spec['idempotency_key'],
                     'worktree_path' => $spec['worktree_path'], 'branch' => $spec['branch'], 'status' => 'starting',
-                    'budget_cap_cents' => $spec['budget_cap_cents'] ?? null,
+                    'budget_cap_cents' => $spec['budget_cap_cents'] ?? null, 'task_id' => $spec['task_id'] ?? null,
                 ]);
                 Audit::record('session.start', $s, 'allowed', ['employee' => $employee->employee_id, 'task_ref' => $spec['task_ref']]);
 
@@ -179,6 +188,11 @@ class SessionService
             $data['reason'] = 'stopped';
         }
         $this->emit(SessionStateMachine::eventFor($from, $to), $employee->employee_id, $data);
+        try {
+            $this->taskSync->onTransition($session, $to, $reason);
+        } catch (\Throwable $e) {
+            report($e); // the session transition is already committed; the task view may lag but never blocks the worker
+        }
 
         return $session;
     }

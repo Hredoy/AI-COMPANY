@@ -3,9 +3,17 @@
 _Last updated: 2026-11-09_
 
 ## Current phase
-**Phase 5 - Agent runtime: implemented on branch `phase-5-agent-runtime`, awaiting CEO review/merge.** Phases 1-4 are merged into `main`. The real-model run is **pending a dedicated logged-in profile** (see "Not verified"); everything else is verified offline and live with a scripted runner. Phase 5b (AI provider gateway) is next after review.
+**Phase 5/5b - Agent runtime: merged into `main` (local merge 57c126b, not pushed).** Phases 1-5b are on `main`. Phase 6 (tasks, assignment, dispatch, Plane boundary) is implemented on branch `phase-6-orchestrator`, awaiting CEO review/merge. The real-model run is **pending a dedicated logged-in profile** (see "Not verified"); everything else is verified offline and live with a scripted runner. Phase 5b (AI provider gateway) is next after review.
 
 ## Completed (verified by running)
+- **Phase 6 (tasks, assignment, dispatch, Plane boundary):**
+  - Tasks are first-class (`tasks`, `task_events`, `task_assignments`). State machine `created > planned > assigned > running <> blocked > in_review > qa > security_review > awaiting_approval > done`, `cancelled` from any non-terminal state; invalid moves are 409. Actor rules: only the CEO marks `done`; an agent (a running session) can never move a task past `in_review` or cancel it; the system (Plane sync) can only cancel early tasks. Every change writes a task event.
+  - Assignment precedence **CEO > manager/admin > auto**: a lower source never replaces a higher one (409 `precedence`). Auto-assign is rules-based and explains itself (department for the task class, project members only, fewest open tasks, then seniority, then id; the previous assignee of a failed attempt is skipped when others exist; 409 `no_candidate` when nobody fits). Assigning never publishes an office event. Assigning from `created` records an implicit plan (the description) so nothing pretends an AI planned it.
+  - Dispatch (`POST /tasks/{id}/dispatch`) sends an assigned task to the worker-manager with a stable idempotency key (`task-{id}-a{assignment_no}`) and the repository facts inline (the worker never calls the API back); worker down = 502 and the task stays `assigned`. Task status then follows the real session only: session running > task running; blocked > blocked; completed > `in_review` (never done); failed/stopped > back to `assigned` with `last_failure`; interrupted/waiting leave it running; a cancelled task never blocks a session transition.
+  - Plane boundary: signed webhook (`POST /integrations/plane/webhook`, HMAC-SHA256 hex of the raw body, empty secret refuses all, `delivery_id` dedupe, project mapping from `PLANE_PROJECT_MAP`, unmapped = 202). Plane owns title/description/priority of its tasks and never status or assignee; `data = {}` delete/archive events are resolved by `entity_id` and only cancel unstarted tasks. Best-effort push-back of status via `PLANE_STATE_MAP` (Plane down never blocks local work). `PlaneClient` has fake, null (unconfigured) and HTTP implementations.
+  - Web: Tasks tab (list, create, assign, auto-assign with the reason shown, dispatch with repository choice, cancel); write controls only for ceo/admin/manager, API errors shown verbatim.
+  - Live scenario (real API + Postgres + Redis + office-state + worker-manager with the scripted runner): 27/27 checks. Three tasks auto-assigned in three projects, dispatched (twice = same job), reached `running` from real sessions, ended `in_review`; a task whose repository path did not exist went back to `assigned` with `last_failure=worktree` and the office showed "Last session failed [worktree]"; signed Plane webhooks created a priority-1 task with stripped HTML, replay ignored, bad signature 401, delete cancelled it. Scenario data cleaned up afterwards.
+
 - **Phase 5b (OmniRoute / API-key gateways):**
   - Profiles can point a vendor CLI at an API gateway: `authMode: api_key` + `apiKeyEnv` (a variable NAME) + `baseUrl` (https, or http on localhost only; no credentials/query in the URL), optional `model` and per-class `models` (e.g. `auto/coding`, `auto/fast`). Claude Code gets `ANTHROPIC_BASE_URL` + `ANTHROPIC_AUTH_TOKEN`; Codex gets a custom provider through `-c` overrides with the key in the child env only (never argv). Examples in `config/profiles.example.json` (disabled by default).
   - Preflight for a gateway profile calls `GET <base>/v1/models` with the key, so a dead gateway or a rejected key is caught before work is assigned (key never appears in a reason).
@@ -43,8 +51,8 @@ _Last updated: 2026-11-09_
 ## Test results (2026-11-09)
 | Suite | Result |
 |---|---|
-| `php artisan test` (apps/api) | 142/142 pass |
-| `pnpm -r test`: events 24/24, office-state 35/35 (real Redis), web 35/35, execution-engine 45/45 (+1 live test skipped), worker-manager 52/52 (real Redis) | pass |
+| `php artisan test` (apps/api) | 193/193 pass |
+| `pnpm -r test`: events 24/24, office-state 35/35 (real Redis), web 42/42, execution-engine 55/55 (+1 live test skipped), worker-manager 61/61 (real Redis) | pass |
 | `pnpm -r typecheck`, `pnpm -r build` | pass |
 | Offline SDK smoke: real `claude.exe` via `pathToClaudeCodeExecutable` with an empty config dir (logged out) -> `started`, then `finished failed/auth`, no cost event, no model call | verified |
 | Live Phase 5 scenario with scripted runner (see Completed), crash + recovery | verified |
@@ -55,6 +63,8 @@ _Last updated: 2026-11-09_
 | Live multi-project scenario (Phase 3) against the running API (3 projects/3 repos/3 orgs, isolation matrix, worktree locks, independent budgets, dependency cycle refusal, audited denials) | 30/30 checks passed; dev DB reseeded afterwards |
 
 ## Not verified
+- **Plane against a real instance.** The webhook format follows Plane's docs (signature header, `delivery_id`, `workitem.*`, `data: {}` on delete) and was exercised with synthetic signed payloads only. `HttpPlaneClient` REST paths (`.../work-items/{id}/`) are unverified until a Plane instance and token exist; `PLANE_PROJECT_MAP`, `PLANE_STATE_MAP`, `PLANE_WEBHOOK_SECRET`, `PLANE_BASE_URL`, `PLANE_WORKSPACE_SLUG`, `PLANE_API_KEY` are empty by default.
+- The Tasks tab has unit tests with a stubbed API but has **not been opened in a browser**.
 - **No real model run yet.** The live test (`AICO_LIVE_AGENT_TEST=1`) is written and skipped until a dedicated profile exists. Steps (the CEO does these in a terminal; no token is ever pasted into chat or stored by the platform): `set CLAUDE_CONFIG_DIR=E:\AI-COMPANY\.profiles\claude-aico`, `claude auth login`, copy `config/profiles.example.json` to `config/profiles.json`, then `scripts/live-agent-test.ps1`. Optionally the same for Codex with `CODEX_HOME`.
 - **Codex JSON event names** (`thread.started`, `item.completed`, `turn.completed`, ...) follow the Codex docs but were not seen from a real run (no Codex login); only the `--json`/`-C`/`-s` flags were confirmed with `codex exec --help`.
 - The default Claude Code login expires **2026-11-10**; the preflight refuses work inside 2 h of expiry.
@@ -99,4 +109,5 @@ Unauthenticated requests without `Accept: application/json` returned 500 (login-
 1. CEO review/merge of `phase-5-agent-runtime`.
 2. Create the dedicated login profile and run `scripts/live-agent-test.ps1` (first real model run).
 3. Start OmniRoute, create a gateway key, `set OMNIROUTE_API_KEY` (root `.env`), enable `omniroute-claude` in `config/profiles.json`, and confirm the preflight passes; then run a tiny live task through it. Direct OpenAI API (without OmniRoute) is not built; add it only if wanted.
-4. Phase 6 (orchestrator, Plane boundary).
+4. CEO review/merge of `phase-6-orchestrator`; open the Tasks tab in a browser.
+5. Phase 7 (chat + meeting orchestrator). Plane live check whenever an instance and token exist.

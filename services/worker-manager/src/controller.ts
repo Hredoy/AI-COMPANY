@@ -17,11 +17,15 @@ export class Controller {
   async submit(raw: unknown): Promise<{ job_id: string; duplicate: boolean }> {
     const req = parseJobRequest(raw);
     let repo: RepoInfo;
-    try {
-      repo = (await this.d.api.getRepository(req.repositoryId)) as unknown as RepoInfo;
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 404) throw new ValidationError('Unknown repository.');
-      throw e;
+    if (req.repo) {
+      repo = req.repo; // supplied by the API with the dispatch: no call back (which would deadlock a single-threaded API)
+    } else {
+      try {
+        repo = (await this.d.api.getRepository(req.repositoryId)) as unknown as RepoInfo;
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) throw new ValidationError('Unknown repository.');
+        throw e;
+      }
     }
     const { jobId, duplicate } = await this.d.queue.add(buildJob(req, repo, this.d.config));
     return { job_id: jobId, duplicate };

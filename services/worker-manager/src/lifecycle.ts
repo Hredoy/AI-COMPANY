@@ -16,6 +16,8 @@ export interface Job extends Partial<SchedJob> {
   prompt: string;
   class: TaskClass;
   taskCapCents?: number;
+  /** The platform task this session works on; Laravel keeps the task status in step with the session. */
+  taskId?: string;
   model?: string;
   /** Continue an interrupted session (recovery). */
   resume?: { sessionId: string; sdkSessionId?: string | null };
@@ -62,6 +64,7 @@ export async function runSession(job: Job, d: LifecycleDeps): Promise<SessionOut
       const s = await d.api.startSession({
         employee_id: job.employeeId, repository_id: job.repositoryId, task_ref: job.taskRef, idempotency_key: job.idempotencyKey,
         worktree_path: job.worktreePath, branch: job.branch, ...(job.taskCapCents !== undefined ? { budget_cap_cents: job.taskCapCents } : {}),
+        ...(job.taskId ? { task_id: job.taskId } : {}),
       });
       if (s.idempotent_replay && s.status !== 'starting') {
         return TERMINAL.includes(s.status)
