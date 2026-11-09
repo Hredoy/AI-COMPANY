@@ -7,6 +7,7 @@ use App\Models\Employee;
 use App\Models\Meeting;
 use App\Models\MeetingMessage;
 use App\Models\MeetingParticipant;
+use App\Models\MeetingReport;
 use App\Models\Project;
 use App\Models\User;
 use App\Services\Audit;
@@ -125,13 +126,15 @@ class MeetingService
             }
             $people = $this->people($m);
             $n = $people->count();
-            $total = (int) $m->rounds * $n;
+            $discussion = (int) $m->rounds * $n;
+            $total = $discussion + 1; // the last turn is the facilitator's report
             $idx = (int) $m->current_turn;
             if ($idx >= $total) {
                 throw new MeetingProblem('All turns have been taken.', 'invalid_state');
             }
-            $speaker = $people[$idx % $n];
-            $round = intdiv($idx, $n) + 1;
+            $isReport = $idx === $discussion;
+            $speaker = $isReport ? $people[0] : $people[$idx % $n];
+            $round = $isReport ? null : intdiv($idx, $n) + 1;
 
             // The floor passes: the previous speaker stops, this one starts (the office shows who is speaking while they think).
             if ($m->speaking_employee_id && ($prev = $people->firstWhere('id', $m->speaking_employee_id))) {
@@ -141,10 +144,10 @@ class MeetingService
             $m->speaking_employee_id = $speaker->id;
             $m->last_error = null;
 
-            $reply = $this->turn($m, $speaker, $people, $round);
+            $reply = $isReport ? $this->reportTurn($m, $speaker, $people) : $this->turn($m, $speaker, $people, (int) $round);
             $seq = (int) MeetingMessage::where('meeting_id', $m->id)->max('seq') + 1;
             $message = MeetingMessage::create([
-                'meeting_id' => $m->id, 'seq' => $seq, 'kind' => 'turn', 'round' => $round, 'employee_id' => $speaker->id, 'body' => $reply->text,
+                'meeting_id' => $m->id, 'seq' => $seq, 'kind' => $isReport ? 'report' : 'turn', 'round' => $round, 'employee_id' => $speaker->id, 'body' => $reply->text,
                 'source' => $reply->source, 'status' => $reply->ok() ? 'ok' : 'failed', 'error' => $reply->error, 'cost_cents' => $reply->cents,
             ]);
 
@@ -156,6 +159,9 @@ class MeetingService
                 $m->current_turn = $idx + 1;
                 if ($reply->cents > 0) {
                     $this->budget->record($project, $reply->cents, "meeting:{$m->id}:{$seq}");
+                }
+                if ($isReport) {
+                    $this->storeReport($m, $reply);
                 }
                 if ($m->current_turn >= $total) {
                     $this->emit('employee.meeting.turn', $speaker, $m, ['speaking' => false]);
@@ -222,6 +228,37 @@ class MeetingService
 
             return Reply::failed('The turn could not be produced.');
         }
+    }
+
+    /** The facilitator is asked for a JSON report. Whatever comes back is kept verbatim in the report row. */
+    private function reportTurn(Meeting $m, Employee $facilitator, Collection $people): Reply
+    {
+        if ($facilitator->status !== 'active') {
+            return Reply::failed('The facilitator is not active.');
+        }
+        $transcript = MeetingMessage::where('meeting_id', $m->id)->where('status', 'ok')->where('kind', 'turn')->orderBy('seq')->with('employee:id,employee_id,name')->get()
+            ->map(fn (MeetingMessage $x) => "[{$x->employee->employee_id} {$x->employee->name}] {$x->body}")->implode("\n");
+        $system = ChatService::systemFor($facilitator)."\n\nYou facilitated the meeting \"{$m->title}\" (goal: {$m->goal}). Write the decision report.\n"
+            .'Reply with ONLY a JSON object: {"summary": string, "decisions": [string], "action_items": [{"title": string, "task_class": "coding" or "qa"}]}. '
+            .'At most '.ReportParser::MAX_ITEMS.' action items. Include only decisions and actions that were actually discussed.';
+
+        try {
+            return $this->responder->reply($facilitator, $system, [['role' => 'user', 'content' => "Transcript:\n{$transcript}\n\nWrite the report now."]], 'report', ['goal' => $m->goal, 'title' => $m->title, 'meeting_id' => $m->id]);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return Reply::failed('The report could not be produced.');
+        }
+    }
+
+    /** A parsed report waits for the CEO; anything that does not parse becomes a draft a person must fix. */
+    private function storeReport(Meeting $m, Reply $reply): void
+    {
+        $parsed = ReportParser::parse($reply->text);
+        MeetingReport::updateOrCreate(['meeting_id' => $m->id], [
+            'status' => $parsed ? 'pending_approval' : 'draft', 'summary' => $parsed['summary'] ?? '', 'decisions' => $parsed['decisions'] ?? [],
+            'action_items' => $parsed['action_items'] ?? [], 'raw' => $reply->text, 'source' => $reply->source,
+        ]);
     }
 
     /** @return Collection<int, Employee> participants in speaking order */

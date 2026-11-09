@@ -156,11 +156,17 @@ class MeetingTest extends TestCase
             $this->assertSame('simulated', $r->json('data.message.source'));
         }
         $this->assertSame(['BE-001#1', 'BE-002#1', 'BE-003#1', 'BE-001#2', 'BE-002#2', 'BE-003#2'], $order);
+        $this->assertSame('running', Meeting::find($id)->status, 'the facilitator still has to write the report');
+        $this->assertSame('BE-001', $this->getJson("/api/v1/meetings/$id")->json('data.next_speaker'));
+        $report = $this->postJson("/api/v1/meetings/$id/advance")->assertOk();
+        $this->assertSame('report', $report->json('data.message.kind'));
+        $this->assertSame('BE-001', $report->json('data.message.employee_id'));
         $this->assertSame('completed', Meeting::find($id)->status);
         $this->postJson("/api/v1/meetings/$id/advance")->assertStatus(409);
         $m = $this->getJson("/api/v1/meetings/$id")->assertOk()->json('data');
-        $this->assertCount(6, $m['messages']);
-        $this->assertSame([1, 2, 3, 4, 5, 6], array_column($m['messages'], 'seq'));
+        $this->assertCount(7, $m['messages']);
+        $this->assertSame([1, 2, 3, 4, 5, 6, 7], array_column($m['messages'], 'seq'));
+        $this->assertSame(7, $m['total_turns']);
     }
 
     public function test_each_turn_publishes_meeting_turn_and_stores_one_message(): void
@@ -192,6 +198,8 @@ class MeetingTest extends TestCase
         for ($i = 0; $i < 3; $i++) {
             $this->postJson("/api/v1/meetings/$id/advance")->assertOk();
         }
+        $this->assertNotContains('employee.meeting.left', array_column($this->events(), 'type'), 'nobody leaves before the report is written');
+        $this->postJson("/api/v1/meetings/$id/advance")->assertOk(); // the facilitator's report turn
         $ev = $this->events();
         $tail = array_slice($ev, -4);
         $this->assertSame(['employee.meeting.turn', 'employee.meeting.left', 'employee.meeting.left', 'employee.meeting.left'], array_column($tail, 'type'));
@@ -227,10 +235,11 @@ class MeetingTest extends TestCase
         $this->assertSame('BE-002', $ok->json('data.message.employee_id'), 'the same speaker is asked again');
         $this->assertNull($ok->json('data.meeting.last_error'));
         $this->postJson("/api/v1/meetings/$id/advance")->assertOk();
+        $this->postJson("/api/v1/meetings/$id/advance")->assertOk(); // report turn
         $this->assertSame('completed', Meeting::find($id)->status);
         $this->postJson("/api/v1/meetings/$id/retry")->assertStatus(409);
         $statuses = array_column($this->getJson("/api/v1/meetings/$id")->json('data.messages'), 'status');
-        $this->assertSame(['ok', 'failed', 'ok', 'ok'], $statuses, 'the failure stays in the transcript');
+        $this->assertSame(['ok', 'failed', 'ok', 'ok', 'ok'], $statuses, 'the failure stays in the transcript');
     }
 
     public function test_budget_exhausted_blocks_start_and_advance_and_costs_are_recorded(): void

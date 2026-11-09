@@ -70,6 +70,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/employees', [EmployeeController::class, 'index']);
         Route::get('/employees/{employee}', [EmployeeController::class, 'show']);
         Route::post('/employees/{employee}/prompt/{version}/approve', [EmployeeController::class, 'approvePrompt'])->middleware('role:ceo');
+        Route::post('/meetings/{meeting}/report/approve', [MeetingController::class, 'approveReport'])->whereUuid('meeting')->middleware('role:ceo');
+        Route::post('/meetings/{meeting}/report/reject', [MeetingController::class, 'rejectReport'])->whereUuid('meeting')->middleware('role:ceo');
         Route::post('/approvals/{approval}/approve', [HireController::class, 'approve'])->middleware('role:ceo');
         Route::post('/approvals/{approval}/reject', [HireController::class, 'reject'])->middleware('role:ceo');
         Route::middleware('role:ceo,admin')->group(function () {
@@ -99,6 +101,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/meetings/{meeting}/advance', [MeetingController::class, 'advance'])->whereUuid('meeting');
             Route::post('/meetings/{meeting}/retry', [MeetingController::class, 'retry'])->whereUuid('meeting');
             Route::post('/meetings/{meeting}/cancel', [MeetingController::class, 'cancel'])->whereUuid('meeting');
+            Route::patch('/meetings/{meeting}/report', [MeetingController::class, 'editReport'])->whereUuid('meeting');
             Route::post('/employees/{code}/conversation', [ChatController::class, 'forEmployee'])->where('code', '[A-Z]+-[0-9]{3,}');
             Route::post('/conversations/{conversation}/messages', [ChatController::class, 'post'])->whereUuid('conversation');
             Route::post('/projects/{project}/tasks', [TaskController::class, 'store'])->whereUuid('project');
