@@ -20,8 +20,11 @@ class FindingParserTest extends TestCase
         foreach (['', 'hello', '{"findings":"x"}', '{"a":1}', '[1,2,"x"]', '[{"severity":5,"title":"t"}]', '[{"severity":"high","title":["t"]}]', "```json\nnot json\n```", '42'] as $t) {
             $this->assertSame([], FindingParser::parse($t), $t);
         }
-        $this->assertNull(FindingParser::tryParse('hello'));
-        $this->assertSame([], FindingParser::tryParse('{"findings":[]}'));
+        $this->assertFalse(FindingParser::tryParse('hello')['valid']);
+        $this->assertFalse(FindingParser::tryParse('{}')['valid']);
+        $this->assertSame(['findings' => [], 'dropped' => 0, 'valid' => true], FindingParser::tryParse('{"findings":[]}'));
+        $this->assertSame(1, FindingParser::tryParse('{"findings":[{"severity":"blocker","title":"x"}]}')['dropped']);
+        $this->assertSame(3, FindingParser::tryParse('[1,2,"x"]')['dropped']);
     }
 
     public function test_caps_and_severity_normalisation(): void
@@ -44,5 +47,25 @@ class FindingParserTest extends TestCase
         $this->assertSame('low', $r[0]['severity']);
         $this->assertStringNotContainsString("\n", $r[0]['title']);
         $this->assertCount(1, $r);
+    }
+
+    public function test_several_fences_are_tried_until_one_parses(): void
+    {
+        $t = "```\nnot json\n```\ntext\n```json\n[{\"severity\":\"low\",\"title\":\"ok\"}]\n```";
+        $this->assertSame('ok', FindingParser::parse($t)[0]['title']);
+    }
+
+    public function test_detail_strips_bidi_and_zero_width(): void
+    {
+        $r = FindingParser::parse(json_encode([['severity' => 'low', 'title' => "a\u{202E}b\u{200B}c", 'detail' => "x\u{202E}y\u{200B}z\u{2028}w"]]));
+        $this->assertSame('a b c', $r[0]['title']);
+        $this->assertSame('xyzw', $r[0]['detail']);
+    }
+
+    public function test_nesting_deeper_than_16_is_not_valid(): void
+    {
+        $deep = str_repeat('[', 40).str_repeat(']', 40);
+        $this->assertFalse(FindingParser::tryParse($deep)['valid']);
+        $this->assertFalse(FindingParser::tryParse('{"findings":[{"severity":"low","title":"t","detail":'.$deep.'}]}')['valid']);
     }
 }

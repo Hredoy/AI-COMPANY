@@ -13,6 +13,7 @@ use App\Services\FindingService;
 use App\Services\InvalidTaskTransition;
 use App\Services\TaskActor;
 use App\Services\TaskService;
+use Illuminate\Support\Facades\DB;
 
 /** Asks an independent QA employee to review a task at its current stage. All model output is untrusted. */
 class ReviewService
@@ -28,11 +29,10 @@ class ReviewService
         private readonly EmployeeResponder $responder,
         private readonly FindingService $findings,
         private readonly TaskService $tasks,
-    ) {
-    }
+    ) {}
 
     /**
-     * @return array{reviewer:string, created:int, skipped:int}
+     * @return array{reviewer:string, created:int, skipped:int, status:string, reason:?string}
      *
      * @throws InvalidTaskTransition
      * @throws NoReviewer
@@ -58,35 +58,46 @@ class ReviewService
             return $this->failed($task, $actor, $reviewer, $reply->error ?? 'The reviewer did not reply.');
         }
         if (trim($reply->text) === '') {
-            return ['reviewer' => $reviewer->employee_id, 'created' => 0, 'skipped' => 0];
+            return $this->failed($task, $actor, $reviewer, 'The reviewer sent an empty reply.');
         }
-        $specs = FindingParser::tryParse($reply->text);
-        if ($specs === null) {
+        $parsed = FindingParser::tryParse($reply->text);
+        if (! $parsed['valid']) {
             return $this->failed($task, $actor, $reviewer, 'The reviewer reply was not valid findings JSON.');
+        }
+        if ($parsed['findings'] === [] && $parsed['dropped'] > 0) {
+            return $this->failed($task, $actor, $reviewer, 'no valid findings in reply');
         }
         if (Task::whereKey($task->id)->value('status') !== $task->status) {
             return $this->failed($task, $actor, $reviewer, 'The task changed stage during the review; findings discarded.');
         }
         $source = $reply->source === 'model' ? 'model' : 'simulated';
         $created = $skipped = 0;
-        foreach ($specs as $s) {
-            $f = $this->findings->add($task, ['stage' => $stage] + $s, $source, $reviewer->employee_id);
+        foreach ($parsed['findings'] as $s) {
+            $f = $this->findings->add($task, ['stage' => $stage] + $s, $source, $reviewer->employee_id, $task->status);
             $f ? $created++ : $skipped++;
         }
+        if ($created === 0 && Task::whereKey($task->id)->value('status') !== $task->status) {
+            return $this->failed($task, $actor, $reviewer, 'The task changed stage during the review; findings discarded.');
+        }
+        $this->tasks->event($task, 'review_completed', $task->status, $task->status, $actor, [
+            'reviewer' => $reviewer->employee_id, 'stage' => $stage, 'created' => $created, 'skipped' => $skipped, 'dropped' => $parsed['dropped'],
+        ]);
 
-        return ['reviewer' => $reviewer->employee_id, 'created' => $created, 'skipped' => $skipped];
+        return ['reviewer' => $reviewer->employee_id, 'created' => $created, 'skipped' => $skipped, 'status' => 'ok', 'reason' => null];
     }
 
     private function failed(Task $task, TaskActor $actor, Employee $reviewer, string $reason): array
     {
-        $this->tasks->event($task, 'review_failed', $task->status, $task->status, $actor, ['reason' => mb_substr($reason, 0, 300), 'reviewer' => $reviewer->employee_id]);
+        $reason = mb_substr($reason, 0, 300);
+        $this->tasks->event($task, 'review_failed', $task->status, $task->status, $actor, ['reason' => $reason, 'reviewer' => $reviewer->employee_id]);
 
-        return ['reviewer' => $reviewer->employee_id, 'created' => 0, 'skipped' => 0];
+        return ['reviewer' => $reviewer->employee_id, 'created' => 0, 'skipped' => 0, 'status' => 'failed', 'reason' => $reason];
     }
 
     private function reviewer(Task $task): Employee
     {
-        $worked = AgentSession::where('task_id', $task->id)->pluck('employee_id');
+        $worked = AgentSession::where('task_id', $task->id)->pluck('employee_id')
+            ->merge(DB::table('task_assignments')->where('task_id', $task->id)->pluck('employee_id'));
         $r = Employee::query()->where('status', 'active')
             ->whereHas('department', fn ($q) => $q->where('key', 'qa'))
             ->whereIn('id', ProjectMember::where('project_id', $task->project_id)->select('employee_id'))

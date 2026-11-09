@@ -13,12 +13,16 @@ class FindingService
     public const BLOCKING = ['critical', 'high'];
 
     /** @return Finding|null null when an identical open finding already exists */
-    public function add(Task $task, array $spec, string $source, ?string $by): ?Finding
+    /** @param string|null $expectedStatus when set, nothing is stored if the task is no longer in this status (checked under the task lock) */
+    public function add(Task $task, array $spec, string $source, ?string $by, ?string $expectedStatus = null): ?Finding
     {
         $title = mb_substr(trim((string) $spec['title']), 0, 160);
 
-        return DB::transaction(function () use ($task, $spec, $source, $by, $title) {
-            Task::whereKey($task->id)->lockForUpdate()->first();
+        return DB::transaction(function () use ($task, $spec, $source, $by, $title, $expectedStatus) {
+            $locked = Task::whereKey($task->id)->lockForUpdate()->first();
+            if ($expectedStatus !== null && $locked?->status !== $expectedStatus) {
+                return null;
+            }
             $norm = self::normalise($title);
             $dupe = Finding::where('task_id', $task->id)->where('status', 'open')
                 ->where('stage', $spec['stage'])->where('severity', $spec['severity'])->pluck('title')

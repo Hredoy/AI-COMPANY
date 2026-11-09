@@ -14,10 +14,10 @@ class ScriptedResponder implements EmployeeResponder
         $snippet = mb_strlen($last) > 80 ? mb_substr($last, 0, 80).'…' : $last;
 
         $text = match ($kind) {
-            'meeting' => "[Simulated] {$who} on \"".($ctx['goal'] ?? 'the topic')."\" (round ".($ctx['round'] ?? 1)."): I would break this into small steps, start with the riskiest one, and report blockers early.",
+            'meeting' => "[Simulated] {$who} on \"".($ctx['goal'] ?? 'the topic').'" (round '.($ctx['round'] ?? 1).'): I would break this into small steps, start with the riskiest one, and report blockers early.',
             'report' => json_encode($this->report($ctx), JSON_THROW_ON_ERROR),
             'review' => json_encode($this->review($ctx), JSON_THROW_ON_ERROR),
-            default =>"[Simulated reply from {$who}] I received: \"{$snippet}\". This is a scripted demo answer, not model output.",
+            default => "[Simulated reply from {$who}] I received: \"{$snippet}\". This is a scripted demo answer, not model output.",
         };
 
         return new Reply($text, 'simulated', 0);
