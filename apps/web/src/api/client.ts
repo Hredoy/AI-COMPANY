@@ -1,0 +1,39 @@
+import type { ApiErrorBody } from '@aico/shared-types';
+
+export class ApiError extends Error {
+  override name = 'ApiError';
+  constructor(public code: string, message: string, public status: number, public details?: Record<string, string[]>) {
+    super(message);
+  }
+}
+
+let token: string | null = null;
+export const setToken = (t: string | null) => { token = t; };
+export const getToken = () => token;
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/v1${path}`, {
+      method,
+      headers: {
+        Accept: 'application/json',
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiError('network_error', 'Cannot reach the API.', 0);
+  }
+  if (res.status === 204) return undefined as T;
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const e = (data as ApiErrorBody | null)?.error;
+    throw new ApiError(e?.code ?? 'unknown_error', e?.message ?? res.statusText, res.status, e?.details);
+  }
+  return data as T;
+}
+
+export const apiGet = <T>(path: string) => request<T>('GET', path);
+export const apiPost = <T>(path: string, body?: unknown) => request<T>('POST', path, body ?? {});
