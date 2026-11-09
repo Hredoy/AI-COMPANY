@@ -2,7 +2,11 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\AuditLogController;
+use App\Http\Controllers\DepartmentController;
+use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\HealthController;
+use App\Http\Controllers\HireController;
+use App\Http\Controllers\OfficeController;
 use App\Http\Controllers\MfaController;
 use Illuminate\Support\Facades\Route;
 
@@ -20,6 +24,22 @@ Route::prefix('v1')->group(function () {
     });
 
     Route::middleware('auth:sanctum')->group(function () {
+        Route::get('/departments', [DepartmentController::class, 'index']);
+        Route::get('/office/layout', [OfficeController::class, 'layout']);
+        Route::get('/office/roster', [OfficeController::class, 'roster']);
+        Route::get('/employees', [EmployeeController::class, 'index']);
+        Route::get('/employees/{employee}', [EmployeeController::class, 'show']);
+        Route::post('/employees/{employee}/prompt/{version}/approve', [EmployeeController::class, 'approvePrompt'])->middleware('role:ceo');
+        Route::post('/approvals/{approval}/approve', [HireController::class, 'approve'])->middleware('role:ceo');
+        Route::post('/approvals/{approval}/reject', [HireController::class, 'reject'])->middleware('role:ceo');
+        Route::middleware('role:ceo,admin')->group(function () {
+            Route::get('/approvals', [HireController::class, 'index']);
+            Route::post('/employees/hire', [HireController::class, 'hire']);
+            Route::patch('/employees/{employee}/prompt', [EmployeeController::class, 'proposePrompt']);
+            Route::post('/departments', [DepartmentController::class, 'store']);
+            Route::patch('/departments/{department}', [DepartmentController::class, 'update']);
+            Route::patch('/employees/{employee}/manager', [EmployeeController::class, 'setManager']);
+        });
         Route::get('/audit-logs', [AuditLogController::class, 'index'])->middleware('role:ceo,admin');
         Route::post('/_probe/write', fn () => response()->json(['ok' => true]))->middleware('role:ceo,admin,manager');
     });

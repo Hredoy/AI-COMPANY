@@ -29,3 +29,6 @@ PostgreSQL 16 + pgvector. Laravel migrations are the single source of schema. UU
 - Office state: `employee_locations` is current state; history lives in `office_state_events` (append-only).
 
 Full column-level DDL is produced with the Phase 1–2 migrations, not here, so the docs never drift from the real schema.
+
+## Implemented so far (Phases 1-2, see migrations for exact columns)
+users (role, MFA fields) - personal_access_tokens - audit_logs (append-only trigger) - departments - employees (employee_id, status pending|active|inactive, manager_id self-FK replaces a separate `reporting_lines` table) - employee_templates - employee_prompts (versioned: proposed|approved|superseded|rejected) - employee_skills (score nullable until evidence exists) - approval_requests (type, payload jsonb, idempotency_key) - office_rooms - office_workstations (employee_id unique) - employee_avatars (appearance params only).
