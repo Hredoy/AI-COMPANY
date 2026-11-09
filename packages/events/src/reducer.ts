@@ -71,11 +71,18 @@ export function reduce(prev: EmployeeState | undefined, ev: OfficeEvent): Employ
       });
     case 'employee.meeting.joined':
       return withStatus(prev, ev, 'in_meeting', {
-        ...live, activity: 'In a meeting', prev_status: prev && prev.status !== 'in_meeting' ? prev.status : (prev?.prev_status ?? 'available'),
+        ...live, activity: 'In a meeting', speaking: false, prev_status: prev && prev.status !== 'in_meeting' ? prev.status : (prev?.prev_status ?? 'available'),
       });
+    case 'employee.meeting.turn': {
+      // Only someone who is in the meeting can speak in it; anything else is ignored rather than invented.
+      if (!prev || prev.status !== 'in_meeting') return null;
+      const speaking = ev.data.speaking === true;
+      const title = str(ev.data.title);
+      return withStatus(prev, ev, 'in_meeting', { ...live, speaking, activity: speaking ? (title ? `Speaking in ${title}` : 'Speaking in a meeting') : 'In a meeting' });
+    }
     case 'employee.meeting.left': {
       const back = prev?.prev_status ?? 'available';
-      return withStatus(prev, ev, back, { ...live, prev_status: null, activity: back === 'working' && prev?.task_ref ? `Working on ${prev.task_ref}` : back === 'available' ? 'No active session' : (prev?.activity ?? 'Working') });
+      return withStatus(prev, ev, back, { ...live, prev_status: null, speaking: false, activity: back === 'working' && prev?.task_ref ? `Working on ${prev.task_ref}` : back === 'available' ? 'No active session' : (prev?.activity ?? 'Working') });
     }
     default:
       return null;

@@ -19,6 +19,7 @@ use App\Http\Controllers\ProjectMemberController;
 use App\Http\Controllers\SessionController;
 use App\Http\Controllers\TaskController;
 use App\Http\Controllers\WorktreeController;
+use App\Http\Controllers\MeetingController;
 use App\Http\Controllers\MfaController;
 use Illuminate\Support\Facades\Route;
 
@@ -58,6 +59,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/projects/{project}/access/{employee}', [ProjectMemberController::class, 'access']);
         Route::get('/projects/{project}/dependencies', [ProjectDependencyController::class, 'index']);
         Route::get('/projects/{project}/budget', [BudgetController::class, 'show']);
+        Route::get('/meetings', [MeetingController::class, 'index']);
+        Route::get('/meetings/{meeting}', [MeetingController::class, 'show'])->whereUuid('meeting');
         Route::get('/conversations', [ChatController::class, 'index']);
         Route::get('/conversations/{conversation}/messages', [ChatController::class, 'messages'])->whereUuid('conversation');
         Route::get('/tasks', [TaskController::class, 'index']);
@@ -91,6 +94,11 @@ Route::prefix('v1')->group(function () {
             Route::patch('/employees/{employee}/manager', [EmployeeController::class, 'setManager']);
         });
         Route::middleware('role:ceo,admin,manager')->group(function () {
+            Route::post('/projects/{project}/meetings', [MeetingController::class, 'store'])->whereUuid('project');
+            Route::post('/meetings/{meeting}/start', [MeetingController::class, 'start'])->whereUuid('meeting');
+            Route::post('/meetings/{meeting}/advance', [MeetingController::class, 'advance'])->whereUuid('meeting');
+            Route::post('/meetings/{meeting}/retry', [MeetingController::class, 'retry'])->whereUuid('meeting');
+            Route::post('/meetings/{meeting}/cancel', [MeetingController::class, 'cancel'])->whereUuid('meeting');
             Route::post('/employees/{code}/conversation', [ChatController::class, 'forEmployee'])->where('code', '[A-Z]+-[0-9]{3,}');
             Route::post('/conversations/{conversation}/messages', [ChatController::class, 'post'])->whereUuid('conversation');
             Route::post('/projects/{project}/tasks', [TaskController::class, 'store'])->whereUuid('project');

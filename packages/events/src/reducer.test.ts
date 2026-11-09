@@ -72,6 +72,25 @@ describe('reduce', () => {
     expect(reduce(m, ev('employee.meeting.left', T(9)))!.status).toBe('working');
   });
 
+  it('a meeting turn names the speaker while staying in the meeting, and clears when the turn ends', () => {
+    const w = reduce(undefined, ev('employee.session.started', T(0)))!;
+    const m = reduce(w, ev('employee.meeting.joined', T(5), { meeting_id: 'm1', title: 'Sprint plan' }))!;
+    const talking = reduce(m, ev('employee.meeting.turn', T(6), { meeting_id: 'm1', title: 'Sprint plan', speaking: true }))!;
+    expect(talking).toMatchObject({ status: 'in_meeting', speaking: true, prev_status: 'working' });
+    expect(talking.activity).toBe('Speaking in Sprint plan');
+    const quiet = reduce(talking, ev('employee.meeting.turn', T(7), { meeting_id: 'm1', speaking: false }))!;
+    expect(quiet).toMatchObject({ status: 'in_meeting', speaking: false, activity: 'In a meeting', prev_status: 'working' });
+    const left = reduce(talking, ev('employee.meeting.left', T(9)))!;
+    expect(left).toMatchObject({ status: 'working', speaking: false });
+  });
+
+  it('a turn event from someone who is not in the meeting changes nothing', () => {
+    const idle = reduce(undefined, ev('employee.session.started', T(0)))!;
+    expect(reduce(idle, ev('employee.meeting.turn', T(1), { speaking: true }))).toBeNull();
+    expect(reduce(undefined, ev('employee.meeting.turn', T(1), { speaking: true }))).toBeNull();
+    expect(parseEvent({ v: 1, id: 'x', type: 'employee.meeting.turn', occurred_at: T(0), origin: 'api', employee_id: 'BE-001', data: {} })).not.toBeNull();
+  });
+
   it('unknown type returns null', () => {
     expect(reduce(undefined, ev('employee.weird', T(0)))).toBeNull();
   });

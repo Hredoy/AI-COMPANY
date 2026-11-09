@@ -10,6 +10,7 @@ export const EVENT_TYPES = [
   'employee.task.unblocked',
   'employee.meeting.joined',
   'employee.meeting.left',
+  'employee.meeting.turn',
 ] as const;
 
 export type EventType = (typeof EVENT_TYPES)[number];
@@ -47,4 +48,6 @@ export interface EmployeeState {
   updated_at: string;
   /** Status to restore after a meeting. */
   prev_status: Status | null;
+  /** True only while this employee holds the floor in a meeting (set by `employee.meeting.turn`). */
+  speaking?: boolean;
 }

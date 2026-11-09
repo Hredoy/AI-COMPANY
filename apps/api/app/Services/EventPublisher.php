@@ -24,6 +24,7 @@ class EventPublisher
         'employee.task.unblocked',
         'employee.meeting.joined',
         'employee.meeting.left',
+        'employee.meeting.turn',
     ];
 
     /** @return string the event id */
