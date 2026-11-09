@@ -57,7 +57,9 @@ class InternalSessionController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $q = AgentSession::query()->with('employee:id,employee_id')->orderBy('created_at');
+        $q = AgentSession::query()->with('employee:id,employee_id')
+            ->withCount(['recoveryEvents as recovery_count' => fn ($r) => $r->where('action', '<>', 'lease_expired')])
+            ->orderBy('created_at');
         if ($status = $request->query('status')) {
             $q->whereIn('status', explode(',', (string) $status));
         }

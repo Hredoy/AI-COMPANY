@@ -14,6 +14,11 @@ class AgentSession extends Model
 
     protected $casts = ['lease_expires_at' => 'datetime', 'last_heartbeat_at' => 'datetime', 'started_at' => 'datetime', 'ended_at' => 'datetime'];
 
+    public function recoveryEvents(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(ExecutionRecoveryEvent::class, 'session_id');
+    }
+
     public function employee(): BelongsTo
     {
         return $this->belongsTo(Employee::class);

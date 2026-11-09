@@ -7,6 +7,7 @@ use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\HireController;
+use App\Http\Controllers\InternalRepositoryController;
 use App\Http\Controllers\InternalSessionController;
 use App\Http\Controllers\OfficeController;
 use App\Http\Controllers\OfficeEventController;
@@ -33,6 +34,7 @@ Route::prefix('v1')->group(function () {
 
     // Service-to-service only (worker-manager). Never proxied to the browser.
     Route::prefix('internal')->middleware('internal')->group(function () {
+        Route::get('/repositories/{repository}', [InternalRepositoryController::class, 'show']);
         Route::get('/sessions', [InternalSessionController::class, 'index']);
         Route::post('/sessions', [InternalSessionController::class, 'store']);
         Route::post('/sessions/expire-leases', [InternalSessionController::class, 'expireLeases']);
