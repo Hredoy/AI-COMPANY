@@ -82,4 +82,10 @@ class AuthTest extends TestCase
         }
         $this->assertSame(429, $status, 'login must be throttled per IP regardless of email');
     }
+
+    public function test_unauthenticated_request_without_json_accept_header_returns_401_not_500(): void
+    {
+        $this->get('/api/v1/auth/me', ['Accept' => 'text/html'])
+            ->assertStatus(401)->assertJsonPath('error.code', 'unauthenticated');
+    }
 }
