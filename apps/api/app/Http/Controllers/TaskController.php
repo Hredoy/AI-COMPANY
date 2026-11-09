@@ -14,6 +14,7 @@ use App\Services\InvalidTaskTransition;
 use App\Services\NoCandidate;
 use App\Services\PrecedenceConflict;
 use Illuminate\Auth\Access\AuthorizationException;
+use App\Services\TaskActor;
 use App\Services\TaskService;
 use App\Services\TaskStateMachine;
 use Illuminate\Http\JsonResponse;
@@ -60,7 +61,11 @@ class TaskController extends Controller
 
     public function show(Task $task): JsonResponse
     {
-        return response()->json(['data' => $task->load(['project:id,key', 'assignee:id,employee_id'])->toApi()]);
+        $data = $task->load(['project:id,key', 'assignee:id,employee_id'])->toApi();
+        $open = \App\Models\Finding::where('task_id', $task->id)->where('status', 'open')->selectRaw('severity, count(*) c')->groupBy('severity')->pluck('c', 'severity');
+        $data['findings_open'] = ['critical' => (int) ($open['critical'] ?? 0), 'high' => (int) ($open['high'] ?? 0), 'total' => (int) $open->sum()];
+
+        return response()->json(['data' => $data]);
     }
 
     public function store(Request $request, Project $project): JsonResponse
@@ -132,6 +137,36 @@ class TaskController extends Controller
         }
 
         return response()->json(['data' => $out], 202);
+    }
+
+    private const NEXT_STAGE = ['in_review' => 'qa', 'qa' => 'security_review', 'security_review' => 'awaiting_approval'];
+
+    public function advance(Request $request, Task $task): JsonResponse
+    {
+        $to = self::NEXT_STAGE[$task->status] ?? null;
+        if (! $to) {
+            return response()->json(['error' => ['code' => 'invalid_transition', 'message' => "Cannot advance a task in {$task->status}."]], 409);
+        }
+        $by = $request->user();
+        try {
+            $t = $this->tasks->move($task, $to, TaskActor::user($by->role, $by->id), [], 'advanced', 'task.advance', $by->id);
+        } catch (InvalidTaskTransition $e) {
+            return self::conflict($e);
+        }
+
+        return response()->json(['data' => $t->load(['project:id,key', 'assignee:id,employee_id'])->toApi()]);
+    }
+
+    public function approve(Request $request, Task $task): JsonResponse
+    {
+        $by = $request->user();
+        try {
+            $t = $this->tasks->move($task, 'done', TaskActor::user($by->role, $by->id), [], 'approved', 'task.approve', $by->id);
+        } catch (InvalidTaskTransition $e) {
+            return self::conflict($e);
+        }
+
+        return response()->json(['data' => $t->load(['project:id,key', 'assignee:id,employee_id'])->toApi()]);
     }
 
     public function cancel(Request $request, Task $task): JsonResponse

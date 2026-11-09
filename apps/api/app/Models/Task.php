@@ -22,6 +22,11 @@ class Task extends Model
         return $this->belongsTo(Employee::class, 'assignee_employee_id');
     }
 
+    public function findings(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(Finding::class);
+    }
+
     /** Why the current assignment was made (auto-assign explains itself; explicit picks have none). */
     public function currentAssignmentReason(): ?string
     {
