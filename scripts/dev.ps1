@@ -42,7 +42,8 @@ Pop-Location
 function Start-Svc($title, $dir, $cmd) {
   Start-Process powershell -WorkingDirectory (Join-Path $root $dir) -ArgumentList '-NoExit', '-Command', "`$Host.UI.RawUI.WindowTitle='$title'; $cmd"
 }
-Start-Svc 'AICO api :15080' 'apps\api' 'php artisan serve --host=127.0.0.1 --port=15080 --no-reload'
+$chat = if ($Demo) { "`$env:CHAT_RESPONDER='scripted'; " } else { '' }
+Start-Svc 'AICO api :15080' 'apps\api' "$chat`php artisan serve --host=127.0.0.1 --port=15080 --no-reload"
 Start-Svc 'AICO office-state :15103' 'services\office-state' 'pnpm exec tsx src/main.ts'
 $fake = if ($Demo) { "`$env:AICO_FAKE_RUNNER='1'; `$env:AICO_FAKE_RUNNER_MS='12000'; " } else { '' }
 Start-Svc 'AICO worker-manager :15104' 'services\worker-manager' "$fake`pnpm exec tsx src/main.ts"
