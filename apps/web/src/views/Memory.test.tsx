@@ -122,4 +122,91 @@ describe('MemoryView', () => {
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/memory')).toBe(true));
     expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ kind: 'lesson', title: 'New', body: 'Text', scope: 'org' });
   });
+
+  it('an_older_slower_list_response_does_not_overwrite_a_newer_one', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const path = String(url).replace('/api/v1', '');
+      if (path === '/memory') { await gate; return new Response(JSON.stringify({ data: [note({ id: 'old', title: 'Old result' })] }), { status: 200 }); }
+      if (path === '/memory?status=proposed') return new Response(JSON.stringify({ data: [] }), { status: 200 });
+      return new Response(JSON.stringify({ data: [note({ id: 'new', title: 'New result' })] }), { status: 200 });
+    }));
+    render(<MemoryView isCeo />);
+    fireEvent.change(screen.getAllByLabelText(/^kind/i)[0]!, { target: { value: 'decision' } });
+    expect(await screen.findByText('New result')).toBeInTheDocument();
+    release();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText('Old result')).toBeNull();
+    expect(screen.getByText('New result')).toBeInTheDocument();
+  });
+
+  it('an_older_slower_detail_response_does_not_overwrite_the_selected_note', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const path = String(url).replace('/api/v1', '');
+      if (path === '/memory' || path === '/memory?status=proposed') return new Response(JSON.stringify({ data: [note({ id: 'a', title: 'Note A' }), note({ id: 'b', title: 'Note B' })] }), { status: 200 });
+      if (path === '/memory/a') { await gate; return new Response(JSON.stringify({ data: detail({ id: 'a', title: 'Detail A' }) }), { status: 200 }); }
+      return new Response(JSON.stringify({ data: detail({ id: 'b', title: 'Detail B' }) }), { status: 200 });
+    }));
+    render(<MemoryView isCeo />);
+    fireEvent.click(await screen.findByRole('button', { name: /Note A/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Note B/ }));
+    expect(await screen.findByText('Detail B')).toBeInTheDocument();
+    release();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText('Detail A')).toBeNull();
+    expect(screen.getByText('Detail B')).toBeInTheDocument();
+  });
+
+  it('double_clicking_approve_posts_once_and_disables_the_buttons', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const posts: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const path = String(url).replace('/api/v1', '');
+      if (init?.method === 'POST') { posts.push(path); await gate; return new Response(JSON.stringify({ data: note() }), { status: 200 }); }
+      if (path === '/memory/n1') return new Response(JSON.stringify({ data: detail({ status: 'proposed' }) }), { status: 200 });
+      return new Response(JSON.stringify({ data: [note({ status: 'proposed' })] }), { status: 200 });
+    }));
+    render(<MemoryView isCeo />);
+    fireEvent.click(await screen.findByRole('button', { name: /Use sessions/ }));
+    const approve = await screen.findByRole('button', { name: /^approve/i });
+    fireEvent.click(approve);
+    fireEvent.click(approve);
+    expect(approve).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^reject/i })).toBeDisabled();
+    release();
+    await waitFor(() => expect(approve).not.toBeDisabled());
+    expect(posts).toEqual(['/memory/n1/approve']);
+  });
+
+  it('a_failed_list_load_shows_an_error_that_clears_on_the_next_success', async () => {
+    let fail = true;
+    stubApi({
+      'GET /memory': () => (fail ? { status: 500, body: { error: { code: 'boom', message: 'Database is down.' } } } : { body: { data: [] } }),
+      'GET /memory?kind=lesson': () => ({ body: { data: [note({ title: 'Back' })] } }),
+      'GET /memory?status=proposed': () => ({ body: { data: [] } }),
+    });
+    render(<MemoryView isCeo={false} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not load memory: database is down/i);
+    fail = false;
+    fireEvent.change(screen.getByLabelText(/^kind/i), { target: { value: 'lesson' } });
+    expect(await screen.findByText('Back')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('a_422_with_details_shows_the_first_field_message_in_the_add_form', async () => {
+    stubApi({
+      'GET /memory': () => ({ body: { data: [] } }),
+      'POST /memory': () => ({ status: 422, body: { error: { code: 'validation_failed', message: 'Invalid.', details: { title: ['The title is too long.'] } } } }),
+    });
+    render(<MemoryView isCeo />);
+    await screen.findByText(/no notes/i);
+    fireEvent.change(screen.getByLabelText(/^title/i), { target: { value: 'x' } });
+    fireEvent.change(screen.getByLabelText(/^body/i), { target: { value: 'y' } });
+    fireEvent.click(screen.getByRole('button', { name: /add note/i }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('The title is too long.'));
+  });
 });

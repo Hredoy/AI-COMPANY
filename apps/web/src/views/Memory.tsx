@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { MemoryKind, MemoryNote, MemoryNoteDetail, MemoryScope, MemoryStatus } from '@aico/shared-types';
 import { ApiError, createMemory, decideMemory, getMemory, listMemory } from '../api/client';
 
@@ -37,34 +37,61 @@ export function MemoryView({ isCeo }: { isCeo: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(0);
 
+  const [projectText, setProjectText] = useState('');
+  const [deciding, setDeciding] = useState(false);
+  const listSeq = useRef(0);
+  const selectedRef = useRef<string | null>(null);
+  const decidingRef = useRef(false);
+
+  // Only the latest list request may update the screen (an older, slower one is ignored).
   const load = useCallback(async () => {
+    const seq = ++listSeq.current;
     try {
       const r = await listMemory({ kind, status, project: project.trim(), q: q.trim() });
+      if (seq !== listSeq.current) return;
       setNotes(r.data);
       setLoaded(true);
+      setError((cur) => (cur?.startsWith('Could not load memory') ? null : cur));
     } catch (e) {
-      setError(`Could not load memory: ${message(e)}`);
+      if (seq === listSeq.current) setError(`Could not load memory: ${message(e)}`);
     }
     // The "waiting for you" count must not depend on the current filters; if it cannot load, keep the last value.
-    try { setWaiting((await listMemory({ status: 'proposed' })).data.length); } catch { /* keep last count */ }
+    try {
+      const w = await listMemory({ status: 'proposed' });
+      if (seq === listSeq.current) setWaiting(w.data.length);
+    } catch { /* keep last count */ }
   }, [kind, status, project, q]);
   useEffect(() => { void load(); }, [load]);
 
   async function open(id: string) {
+    selectedRef.current = id;
     setSelected(id);
+    setDetail(null);
     setError(null);
-    try { setDetail((await getMemory(id)).data); } catch (e) { setError(message(e)); }
+    try {
+      const r = await getMemory(id);
+      if (selectedRef.current === id) setDetail(r.data);
+    } catch (e) {
+      if (selectedRef.current === id) setError(message(e));
+    }
   }
 
   async function decide(id: string, d: 'approve' | 'reject') {
+    if (decidingRef.current || selectedRef.current !== id) return;
+    decidingRef.current = true;
+    setDeciding(true);
     setError(null);
     try {
       await decideMemory(id, d);
       await load();
-      setDetail((await getMemory(id)).data);
+      const r = await getMemory(id);
+      if (selectedRef.current === id) setDetail(r.data);
     } catch (e) {
       setError(message(e));
       await load();
+    } finally {
+      decidingRef.current = false;
+      setDeciding(false);
     }
   }
 
@@ -88,7 +115,7 @@ export function MemoryView({ isCeo }: { isCeo: boolean }) {
         <div className="mt-2 flex flex-wrap gap-2 text-sm">
           <label>Kind <select className="rounded bg-slate-800 p-1" value={kind} onChange={(e) => setKind(e.target.value)}><option value="">All</option>{KINDS.map((k) => <option key={k} value={k}>{k}</option>)}</select></label>
           <label>Status <select className="rounded bg-slate-800 p-1" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">All</option>{STATUSES.map((s) => <option key={s} value={s}>{LABEL[s]}</option>)}</select></label>
-          <label>Project <input className="w-20 rounded bg-slate-800 p-1" value={project} onChange={(e) => setProject(e.target.value)} /></label>
+          <form onSubmit={(e) => { e.preventDefault(); setProject(projectText); }}><label>Project <input className="w-40 rounded bg-slate-800 p-1" placeholder="project key, e.g. ERP" value={projectText} onChange={(e) => setProjectText(e.target.value)} onBlur={() => setProject(projectText)} /></label></form>
         </div>
         {isCeo && <AddForm onAdd={(b) => void add(b)} />}
         <ul className="mt-2 space-y-1">
@@ -125,10 +152,10 @@ export function MemoryView({ isCeo }: { isCeo: boolean }) {
             {detail.usages.length === 0 && <li className="list-none text-slate-400">Not used yet.</li>}
             {detail.usages.map((u) => <li key={`${u.subject_type}:${u.subject_id}:${u.employee_id}:${u.created_at}`}>{u.subject_type} {u.subject_id} · {u.employee_id} · {u.created_at}</li>)}
           </ul>
-          {isCeo && detail.status === 'proposed' && (
+          {isCeo && detail.status === 'proposed' && detail.id === selected && (
             <div className="mt-3 flex gap-2">
-              <button onClick={() => void decide(detail.id, 'approve')} className="rounded bg-emerald-700 px-3 py-1">Approve</button>
-              <button onClick={() => void decide(detail.id, 'reject')} className="rounded bg-slate-800 px-3 py-1 text-red-300">Reject</button>
+              <button disabled={deciding} onClick={() => void decide(detail.id, 'approve')} className="rounded bg-emerald-700 px-3 py-1 disabled:opacity-40">Approve</button>
+              <button disabled={deciding} onClick={() => void decide(detail.id, 'reject')} className="rounded bg-slate-800 px-3 py-1 text-red-300 disabled:opacity-40">Reject</button>
             </div>
           )}
         </div>

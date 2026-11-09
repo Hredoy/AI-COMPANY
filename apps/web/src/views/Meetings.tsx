@@ -251,7 +251,7 @@ function ReportPanel({ report, canWrite, isCeo, created, onSave, onApprove, onRe
           {(report.lessons ?? []).length > 0 && (
             <div>
               <h5 className="mt-1 text-xs font-semibold text-slate-400">Lessons proposed</h5>
-              <ul className="list-disc pl-5 text-slate-300">{report.lessons.map((l) => <li key={l.title}>{l.title} <span className="text-xs text-slate-400">({l.scope})</span>: {l.body}</li>)}</ul>
+              <ul className="list-disc pl-5 text-slate-300">{report.lessons.map((l, i) => <li key={`${i}:${l.title}`}>{l.title} <span className="text-xs text-slate-400">({l.scope})</span>: {l.body}</li>)}</ul>
             </div>
           )}
           {report.action_items.length > 0 && <ul className="list-disc pl-5 text-slate-300">{report.action_items.map((i) => <li key={i.title}>{i.task_class}: {i.title}</li>)}</ul>}
