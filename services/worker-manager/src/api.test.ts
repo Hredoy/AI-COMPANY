@@ -43,3 +43,12 @@ describe('ApiClient', () => {
     expect(dead).toMatchObject({ status: 0, code: 'network' });
   });
 });
+
+describe('ApiClient housekeeping', () => {
+  it('expire_stale_meetings_posts_to_the_internal_endpoint_and_returns_the_ids', async () => {
+    api = await startFakeApi();
+    api.respond.set('POST /internal/meetings/expire-stale', () => ({ status: 200, body: { data: { expired: ['m1', 'm2'] } } }));
+    expect(await client().expireStaleMeetings()).toEqual({ expired: ['m1', 'm2'] });
+    expect(api.calls.at(-1)).toMatchObject({ method: 'POST', path: '/api/v1/internal/meetings/expire-stale', key: 'test-key' });
+  });
+});

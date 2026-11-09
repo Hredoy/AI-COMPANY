@@ -104,6 +104,8 @@ const sweep = async () => {
   try {
     const r = await recoverInterrupted({ api, queue, git, worktreeExists: existsSync, maxAttempts: cfg.maxRecoveryAttempts, activeSessionIds: activeSessions });
     if (Object.values(r).some((n) => n > 0)) log('recovery sweep', { ...r });
+    const stale = await api.expireStaleMeetings();
+    if (stale.expired.length) log('stale meetings cancelled', { meetings: stale.expired });
   } catch (e) {
     log('recovery sweep failed', { error: (e as Error).message });
   }

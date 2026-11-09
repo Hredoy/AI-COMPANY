@@ -281,6 +281,33 @@ class MeetingTest extends TestCase
         $this->postJson("/api/v1/meetings/$id2/cancel")->assertStatus(409);
     }
 
+    public function test_an_abandoned_meeting_is_cancelled_so_nobody_stays_in_a_meeting_forever(): void
+    {
+        config(['agents.internal_key' => 'test-key', 'chat.meeting_stale_minutes' => 90]);
+        $h = ['X-Internal-Key' => 'test-key'];
+        $p = $this->project();
+        $this->team($p);
+        $this->as('ceo');
+        $stale = $this->create($p, ['title' => 'Forgotten'])->json('data.id');
+        $fresh = $this->create($p, ['title' => 'Active', 'participants' => ['BE-001', 'BE-002']])->json('data.id');
+        $planned = $this->create($p, ['title' => 'Never started'])->json('data.id');
+        $this->postJson("/api/v1/meetings/$stale/start")->assertOk();
+        \DB::table('meetings')->where('id', $stale)->update(['updated_at' => now()->subHours(3)]);
+        \DB::table('meetings')->where('id', $planned)->update(['updated_at' => now()->subHours(9)]);
+        $this->postJson('/api/v1/internal/meetings/expire-stale')->assertStatus(401);
+        $this->assertSame('running', Meeting::find($stale)->status);
+        $r = $this->postJson('/api/v1/internal/meetings/expire-stale', [], $h)->assertOk();
+        $this->assertSame([$stale], $r->json('data.expired'));
+        $this->assertSame('cancelled', Meeting::find($stale)->status);
+        $this->assertSame('planned', Meeting::find($planned)->status, 'a meeting that never started put nobody in a room');
+        $left = array_values(array_filter($this->events(), fn ($e) => $e['type'] === 'employee.meeting.left'));
+        $this->assertSame(['BE-001', 'BE-002', 'BE-003'], array_column($left, 'employee_id'));
+        $this->assertSame([], $this->postJson('/api/v1/internal/meetings/expire-stale', [], $h)->json('data.expired'), 'idempotent');
+        $this->assertDatabaseHas('audit_logs', ['action' => 'meeting.cancel', 'subject_id' => $stale]);
+        $this->postJson("/api/v1/meetings/$fresh/start")->assertOk();
+        $this->assertSame([], $this->postJson('/api/v1/internal/meetings/expire-stale', [], $h)->json('data.expired'), 'a recently active meeting is left alone');
+    }
+
     public function test_a_speaker_deactivated_mid_meeting_fails_the_turn_instead_of_speaking(): void
     {
         $p = $this->project();

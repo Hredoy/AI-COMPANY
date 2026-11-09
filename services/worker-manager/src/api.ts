@@ -108,6 +108,11 @@ export class ApiClient {
     return this.call<{ expired: string[] }>('POST', '/internal/sessions/expire-leases', {});
   }
 
+  /** Cancels meetings nobody has touched for a long time so employees do not stay "in a meeting" forever. */
+  expireStaleMeetings() {
+    return this.call<{ expired: string[] }>('POST', '/internal/meetings/expire-stale', {});
+  }
+
   listSessions(statuses: string[]) {
     return this.call<SessionRow[]>('GET', `/internal/sessions?status=${encodeURIComponent(statuses.join(','))}`);
   }

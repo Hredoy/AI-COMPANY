@@ -175,9 +175,9 @@ class MeetingService
     }
 
     /** @throws MeetingProblem */
-    public function cancel(Meeting $meeting, User $by): Meeting
+    public function cancel(Meeting $meeting, ?User $by, string $reason = 'cancelled'): Meeting
     {
-        return DB::transaction(function () use ($meeting, $by) {
+        return DB::transaction(function () use ($meeting, $by, $reason) {
             $m = Meeting::whereKey($meeting->id)->lockForUpdate()->firstOrFail();
             if (! in_array($m->status, ['planned', 'running'], true)) {
                 throw new MeetingProblem("Cannot cancel a {$m->status} meeting.", 'invalid_state');
@@ -192,10 +192,33 @@ class MeetingService
                 $m->update(['status' => 'cancelled', 'ended_at' => now()]);
             }
             $m->save();
-            Audit::record('meeting.cancel', $m, 'allowed', [], $by->id);
+            Audit::record('meeting.cancel', $m, 'allowed', ['reason' => $reason], $by?->id);
 
             return $m;
         });
+    }
+
+    /**
+     * A running meeting nobody has touched for a long time (e.g. paused after a failed turn and forgotten) must not keep
+     * people "in a meeting" in the office forever: it is cancelled, which sends everyone back. Meetings that never started
+     * put nobody in a room and are left alone.
+     *
+     * @return list<string> ids of the meetings cancelled
+     */
+    public function expireStale(int $minutes): array
+    {
+        $ids = Meeting::where('status', 'running')->where('updated_at', '<', now()->subMinutes($minutes))->pluck('id')->all();
+        $done = [];
+        foreach ($ids as $id) {
+            try {
+                $this->cancel(Meeting::findOrFail($id), null, 'stale');
+                $done[] = $id;
+            } catch (MeetingProblem) {
+                continue; // finished or cancelled by someone meanwhile
+            }
+        }
+
+        return $done;
     }
 
     /** Ends the meeting and sends everyone back to what they were doing. */
