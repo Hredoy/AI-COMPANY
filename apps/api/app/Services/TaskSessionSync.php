@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\AgentSession;
 use App\Models\Employee;
 use App\Models\Task;
+use App\Services\Memory\OutcomeWriter;
 
 /**
  * Keeps a task's status in step with the real session that works on it. The session is the truth about work;
@@ -58,6 +59,29 @@ class TaskSessionSync
             }
         } catch (InvalidTaskTransition) {
             // The task was changed by a person meanwhile (e.g. cancelled). The session transition stands; the task is left as it is.
+        }
+
+        $this->remember($s, $to, $reason);
+    }
+
+    /** Best-effort memory capture; never changes the transition outcome. */
+    private function remember(AgentSession $s, string $to, ?string $reason): void
+    {
+        try {
+            $task = Task::find($s->task_id);
+            if (! $task) {
+                return;
+            }
+            if ($to === 'completed' && $task->status === 'in_review') {
+                app(OutcomeWriter::class)->finished($task, $s);
+            } elseif ($to === 'failed' || $to === 'stopped') {
+                app(OutcomeWriter::class)->failed($task, $s, $reason ?? $to);
+            }
+        } catch (\Throwable $e) {
+            try {
+                report($e);
+            } catch (\Throwable) {
+            }
         }
     }
 }

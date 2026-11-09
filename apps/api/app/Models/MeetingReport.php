@@ -11,7 +11,7 @@ class MeetingReport extends Model
 
     protected $guarded = [];
 
-    protected $casts = ['decisions' => 'array', 'action_items' => 'array', 'created_task_ids' => 'array', 'decided_at' => 'datetime'];
+    protected $casts = ['decisions' => 'array', 'action_items' => 'array', 'lessons' => 'array', 'created_task_ids' => 'array', 'decided_at' => 'datetime'];
 
     public function toApi(): array
     {

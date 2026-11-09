@@ -9,6 +9,8 @@ final class ReportParser
 
     public const MAX_DECISIONS = 20;
 
+    public const MAX_LESSONS = 5;
+
     /** @return array{summary: string, decisions: list<string>, action_items: list<array{title: string, task_class: string}>}|null */
     public static function parse(string $text): ?array
     {
@@ -49,7 +51,30 @@ final class ReportParser
             $outItems[] = ['title' => trim($title), 'task_class' => $class];
         }
 
-        return ['summary' => trim($summary), 'decisions' => $outDecisions, 'action_items' => $outItems];
+        return ['summary' => trim($summary), 'decisions' => $outDecisions, 'action_items' => $outItems, 'lessons' => self::lessons($data['lessons'] ?? [])];
+    }
+
+    /** Optional and lenient: invalid entries are dropped, never fail the report. @return list<array{title: string, body: string, scope: string}> */
+    private static function lessons(mixed $raw): array
+    {
+        $out = [];
+        if (! is_array($raw)) {
+            return [];
+        }
+        foreach ($raw as $l) {
+            if (count($out) >= self::MAX_LESSONS) {
+                break;
+            }
+            $title = is_array($l) ? ($l['title'] ?? null) : null;
+            $body = is_array($l) ? ($l['body'] ?? null) : null;
+            if (! is_string($title) || ! is_string($body) || trim($title) === '' || trim($body) === '') {
+                continue;
+            }
+            $scope = ($l['scope'] ?? 'project') === 'org' ? 'org' : 'project';
+            $out[] = ['title' => mb_substr(trim($title), 0, 120), 'body' => mb_substr(trim($body), 0, 1500), 'scope' => $scope];
+        }
+
+        return $out;
     }
 
     private static function json(string $text): mixed

@@ -7,6 +7,7 @@ use App\Models\MeetingReport;
 use App\Models\Project;
 use App\Models\User;
 use App\Services\Audit;
+use App\Services\Memory\MemoryService;
 use App\Services\TaskActor;
 use App\Services\TaskService;
 use Illuminate\Support\Facades\DB;
@@ -43,7 +44,7 @@ class ReportService
     /** @throws MeetingProblem */
     public function approve(Meeting $meeting, User $ceo): MeetingReport
     {
-        return DB::transaction(function () use ($meeting, $ceo) {
+        $report = DB::transaction(function () use ($meeting, $ceo) {
             $r = $this->locked($meeting);
             if ($r->status === 'approved') {
                 return $r; // idempotent: the same tasks, nothing new
@@ -66,6 +67,38 @@ class ReportService
 
             return $r->refresh();
         });
+
+        // After commit, best-effort and idempotent (dedupe keys), so a repeat approve or a vault failure changes nothing.
+        $this->remember($meeting, $report, $ceo);
+
+        return $report;
+    }
+
+    private function remember(Meeting $meeting, MeetingReport $r, User $ceo): void
+    {
+        try {
+            $memory = app(MemoryService::class);
+            foreach (array_values($r->decisions ?? []) as $i => $decision) {
+                $memory->capture([
+                    'kind' => 'decision', 'title' => mb_substr((string) $decision, 0, 120), 'body' => (string) $decision,
+                    'scope' => 'project', 'project_id' => $meeting->project_id, 'created_by' => 'ceo:'.$ceo->id, 'confidence' => 0.8,
+                    'source_refs' => ["meeting:{$meeting->id}"], 'dedupe_key' => "decision:{$meeting->id}:{$i}",
+                ]);
+            }
+            $lessons = ReportParser::normalise(['summary' => 'x'] + ['lessons' => $r->lessons ?? []])['lessons'] ?? [];
+            foreach ($lessons as $i => $l) {
+                $memory->capture([
+                    'kind' => 'lesson', 'title' => $l['title'], 'body' => $l['body'], 'scope' => $l['scope'],
+                    'project_id' => $meeting->project_id, 'created_by' => "meeting:{$meeting->id}", 'confidence' => 0.5,
+                    'source_refs' => ["meeting:{$meeting->id}"], 'dedupe_key' => "lesson:{$meeting->id}:{$i}",
+                ]);
+            }
+        } catch (\Throwable $e) {
+            try {
+                report($e);
+            } catch (\Throwable) {
+            }
+        }
     }
 
     /** @throws MeetingProblem */

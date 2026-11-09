@@ -262,7 +262,7 @@ class MeetingService
         $transcript = MeetingMessage::where('meeting_id', $m->id)->where('status', 'ok')->where('kind', 'turn')->orderBy('seq')->with('employee:id,employee_id,name')->get()
             ->map(fn (MeetingMessage $x) => "[{$x->employee->employee_id} {$x->employee->name}] {$x->body}")->implode("\n");
         $system = ChatService::systemFor($facilitator)."\n\nYou facilitated the meeting \"{$m->title}\" (goal: {$m->goal}). Write the decision report.\n"
-            .'Reply with ONLY a JSON object: {"summary": string, "decisions": [string], "action_items": [{"title": string, "task_class": "coding" or "qa"}]}. '
+            .'Reply with ONLY a JSON object: {"summary": string, "decisions": [string], "action_items": [{"title": string, "task_class": "coding" or "qa"}], "lessons": [{"title": string, "body": string, "scope": "project" or "org"}]} ("lessons" is optional: durable takeaways worth remembering). '
             .'At most '.ReportParser::MAX_ITEMS.' action items. Include only decisions and actions that were actually discussed.';
 
         try {
@@ -280,7 +280,7 @@ class MeetingService
         $parsed = ReportParser::parse($reply->text);
         MeetingReport::updateOrCreate(['meeting_id' => $m->id], [
             'status' => $parsed ? 'pending_approval' : 'draft', 'summary' => $parsed['summary'] ?? '', 'decisions' => $parsed['decisions'] ?? [],
-            'action_items' => $parsed['action_items'] ?? [], 'raw' => $reply->text, 'source' => $reply->source,
+            'action_items' => $parsed['action_items'] ?? [], 'lessons' => $parsed['lessons'] ?? [], 'raw' => $reply->text, 'source' => $reply->source,
         ]);
     }
 
