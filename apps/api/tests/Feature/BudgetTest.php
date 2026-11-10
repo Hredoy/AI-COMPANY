@@ -129,6 +129,25 @@ class BudgetTest extends TestCase
         $this->assertSame(1500, (int) ProjectBudget::where('project_id', $p->id)->value('limit_cents'));
     }
 
+    public function test_budget_decisions_write_one_generic_approval_audit(): void
+    {
+        $p = $this->project(1000);
+        $this->as('admin');
+        $a = $this->putJson("/api/v1/projects/{$p->id}/budget", ['limit_cents' => 1500])->json('approval.id');
+        $this->as('ceo');
+        $this->postJson("/api/v1/approvals/$a/approve")->assertOk();
+        $this->postJson("/api/v1/approvals/$a/approve")->assertOk();
+        $this->as('admin');
+        $b = $this->putJson("/api/v1/projects/{$p->id}/budget", ['limit_cents' => 3000])->json('approval.id');
+        $this->as('ceo');
+        $this->postJson("/api/v1/approvals/$b/reject")->assertOk();
+        $this->postJson("/api/v1/approvals/$b/reject")->assertOk();
+        $rows = fn (string $action, string $id) => \Illuminate\Support\Facades\DB::table('audit_logs')->where('action', $action)->where('subject_id', $id)->get();
+        $this->assertCount(1, $rows('approval.approve', $a));
+        $this->assertCount(1, $rows('approval.reject', $b));
+        $this->assertSame('budget_increase', json_decode($rows('approval.approve', $a)[0]->meta, true)['type']);
+    }
+
     public function test_rejected_budget_increase_changes_nothing(): void
     {
         $p = $this->project(1000);

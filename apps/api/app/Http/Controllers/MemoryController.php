@@ -134,6 +134,8 @@ class MemoryController extends Controller
         if (! $ok) {
             return $this->notPending();
         }
+        // MemoryService returns true only for the call that moved the request out of pending: one row per decision.
+        \App\Services\Audit::approval($req, $approve ? 'approve' : 'reject', $request->user()->id);
 
         return response()->json(['data' => $this->present($this->find($id))]);
     }

@@ -169,6 +169,25 @@ class MemoryApiTest extends TestCase
         $this->postJson("/api/v1/memory/{$n->id}/reject")->assertStatus(409)->assertJsonPath('error.code', 'not_pending');
     }
 
+    public function test_memory_decisions_write_one_generic_approval_audit_on_both_endpoints(): void
+    {
+        $count = fn (string $action, string $id) => \Illuminate\Support\Facades\DB::table('audit_logs')->where('action', $action)->where('subject_id', $id)->count();
+        $a = $this->note(['scope' => 'org', 'title' => 'Org one', 'body' => 'First rule.']);
+        $b = $this->note(['scope' => 'org', 'title' => 'Org two different', 'body' => 'Second rule.']);
+        $c = $this->note(['scope' => 'org', 'title' => 'Third separate topic', 'body' => 'Third rule.']);
+        $this->as('ceo');
+        $this->postJson("/api/v1/memory/{$a->id}/approve")->assertOk();
+        $this->postJson("/api/v1/memory/{$a->id}/approve")->assertStatus(409);
+        $this->postJson("/api/v1/memory/{$b->id}/reject")->assertOk();
+        $this->postJson("/api/v1/approvals/{$c->approval_request_id}/approve")->assertOk();
+        $this->postJson("/api/v1/approvals/{$c->approval_request_id}/approve")->assertStatus(409);
+        $this->assertSame(1, $count('approval.approve', $a->approval_request_id));
+        $this->assertSame(1, $count('approval.reject', $b->approval_request_id));
+        $this->assertSame(1, $count('approval.approve', $c->approval_request_id));
+        $meta = json_decode((string) \Illuminate\Support\Facades\DB::table('audit_logs')->where('action', 'approval.approve')->where('subject_id', $a->approval_request_id)->value('meta'), true);
+        $this->assertSame('memory_note', $meta['type']);
+    }
+
     public function test_reject_and_non_proposed_note(): void
     {
         $this->as('ceo');

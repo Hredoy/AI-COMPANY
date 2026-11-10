@@ -108,11 +108,16 @@ Limits:
 - Phase 9 "mark fixed" can clear findings before an unprotected merge.
 - An ambiguous merge result (GitHub unreachable, no answer, 5xx) is recorded as `pr.merge.unknown`; use Refresh to confirm the real state.
 - No separate approvals screen: the CEO approves or rejects in the PR panel.
+- `merge_pending` exists only inside the execution transaction and is never visible; `FakeGitHubClient` is used by tests only (`source = simulated` arises only there).
+- The PR panel shows only while the task is awaiting approval or done; a pending merge approval on a task moved back cannot be decided in the UI (still listed by `GET /approvals`; execution would refuse it).
+- Merges/closes done outside the platform are recorded by Refresh without `merged_by` or approval link and are not labelled.
+- After an unknown-outcome merge that actually succeeded, the approval shows voided although the code merged.
+- Orphaned or closed PR: close it on GitHub, then Open PR again; Refresh does not pick up a reopened PR.
 
 ## Test results (2026-11-10, Phase 10 run)
 | Suite | Result |
 |---|---|
-| `php artisan test` (apps/api) | 477/477 pass |
+| `php artisan test` (apps/api) | 484/484 pass |
 | `pnpm -r test`: events 26/26, office-state 35/35 (real Redis), web 98/98, execution-engine 59/59 (+1 live test skipped), worker-manager 76/76 (real Redis) | pass |
 | `pnpm -r typecheck`, `pnpm -r build` | pass |
 | Offline SDK smoke: real `claude.exe` via `pathToClaudeCodeExecutable` with an empty config dir (logged out) -> `started`, then `finished failed/auth`, no cost event, no model call | verified |

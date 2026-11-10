@@ -138,7 +138,7 @@ export interface PullRequestInfo {
   updated_at: string;
 }
 
-/** Where a message came from.`simulated` is a scripted stand-in and is always labelled as such in the UI. */
+/** Where a message came from. `simulated` is a scripted stand-in and is always labelled as such in the UI. */
 export type MessageSource = 'human' | 'model' | 'simulated';
 
 export interface ChatMessage {

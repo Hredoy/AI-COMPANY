@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Http;
  */
 class HttpGitHubClient implements GitHubClient
 {
-    public function __construct(private string $apiUrl, private string $token)
+    public function __construct(private string $apiUrl, #[\SensitiveParameter] private string $token)
     {
     }
 
@@ -62,6 +62,12 @@ class HttpGitHubClient implements GitHubClient
         } catch (RequestException $e) {
             throw new GitHubError($this->redact($e->response->body() ?: $e->getMessage()), $e->response->status());
         } catch (ConnectionException $e) {
+            throw new GitHubError($this->redact($e->getMessage()), 0);
+        } catch (GitHubError $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            // Anything else (transport, decoding, handler bugs): no outcome is known. No previous exception is kept,
+            // so the original (unscrubbed) message and trace never reach a log or renderer.
             throw new GitHubError($this->redact($e->getMessage()), 0);
         }
     }

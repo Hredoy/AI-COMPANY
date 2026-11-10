@@ -71,30 +71,36 @@ class PullRequestService
         return PullRequest::where('task_id', $task->id)->where('repository_id', $repo->id)->whereIn('status', ['open', 'merge_pending'])->first();
     }
 
+    /** Syncs state and head sha from GitHub under the PR row lock (same lock-then-call order as open and merge). */
     public function refresh(PullRequest $pr): PullRequest
     {
         if ($pr->number === null || in_array($pr->status, ['merged', 'closed'], true)) {
             return $pr;
         }
-        $g = $this->github->getPullRequest($pr->repository->full_name, $pr->number);
-        $status = $g['merged'] ? 'merged' : ($g['state'] === 'closed' ? 'closed' : $pr->status);
-        $newSha = $g['head_sha'] !== '' ? $g['head_sha'] : $pr->head_sha;
-        $changed = $status !== $pr->status || $newSha !== $pr->head_sha;
-        $shaChanged = $newSha !== $pr->head_sha;
-        $pr->head_sha = $newSha;
-        $pr->status = $status;
-        $pr->save();
-        if ($changed) {
-            Audit::record('pr.refresh', $pr, 'allowed', ['status' => $status]);
-        }
-        if ($shaChanged) {
-            DB::transaction(fn () => $this->voidStale($pr, $newSha, 'head_changed'));
-        }
-        if (in_array($status, ['merged', 'closed'], true)) {
-            $this->autoRejectPending($pr, "pull request {$status}");
-        }
 
-        return $pr;
+        return DB::transaction(function () use ($pr) {
+            $row = PullRequest::whereKey($pr->id)->lockForUpdate()->firstOrFail();
+            if ($row->number === null || in_array($row->status, ['merged', 'closed'], true)) {
+                return $row;
+            }
+            $g = $this->github->getPullRequest($row->repository->full_name, $row->number);
+            $status = $g['merged'] ? 'merged' : ($g['state'] === 'closed' ? 'closed' : $row->status);
+            $newSha = $g['head_sha'] !== '' ? $g['head_sha'] : $row->head_sha;
+            $shaChanged = $newSha !== $row->head_sha;
+            $changed = $status !== $row->status || $shaChanged;
+            $row->update(['head_sha' => $newSha, 'status' => $status]);
+            if ($changed) {
+                Audit::record('pr.refresh', $row, 'allowed', ['status' => $status]);
+            }
+            if ($shaChanged) {
+                $this->voidStale($row, (string) $newSha, 'head_changed');
+            }
+            if (in_array($status, ['merged', 'closed'], true)) {
+                $this->autoRejectPending($row, "pull request {$status}");
+            }
+
+            return $row;
+        });
     }
 
     /** Git ref names compare case-sensitively; only surrounding space and a refs/heads/ prefix are ignored. */
@@ -125,7 +131,13 @@ class PullRequestService
     public function requestMerge(PullRequest $pr, User $by): array
     {
         if (! $this->isProtected($pr)) {
-            return ['merged', $this->executeMerge($pr, $by, null)];
+            // Unprotected: take GitHub's current head and base first, so a push since Open/Refresh does not fail the
+            // first merge with head_changed. A retarget onto a protected branch falls through to the approval path.
+            $this->syncForDirectMerge($pr, $by);
+            $pr = $pr->fresh();
+            if (! $this->isProtected($pr)) {
+                return ['merged', $this->executeMerge($pr, $by, null)];
+            }
         }
         $failure = null;
         $approval = DB::transaction(function () use ($pr, $by, &$failure) {
@@ -155,10 +167,11 @@ class PullRequestService
             if ($pending) {
                 return $pending;
             }
-            $n = $forSha()->count();
+            // Fits varchar(100) for any sha; one key per approval ever created for this PR.
+            $n = ApprovalRequest::where('type', 'pr_merge')->where('payload->pr_id', $row->id)->count();
             $a = ApprovalRequest::create([
                 'type' => 'pr_merge', 'status' => 'pending', 'subject_id' => $row->task_id,
-                'requested_by' => $by->id, 'requested_by_type' => 'user', 'idempotency_key' => "pr-merge:{$row->id}:{$sha}:{$n}",
+                'requested_by' => $by->id, 'requested_by_type' => 'user', 'idempotency_key' => "pr-merge:{$row->id}:{$n}",
                 'payload' => [
                     'pr_id' => $row->id, 'number' => $row->number, 'url' => $row->url, 'base' => $row->base_branch, 'head_sha' => $sha,
                     'task_id' => $task->id, 'task_title' => $task->title, 'project_key' => $task->project?->key, 'repository' => $row->repository->full_name,
@@ -173,6 +186,40 @@ class PullRequestService
         }
 
         return ['approval_required', $approval];
+    }
+
+    /** Unprotected path only: record GitHub's current base and head sha (voiding approvals they invalidate). */
+    private function syncForDirectMerge(PullRequest $pr, User $by): void
+    {
+        $failure = null;
+        DB::transaction(function () use ($pr, $by, &$failure) {
+            $row = PullRequest::whereKey($pr->id)->lockForUpdate()->firstOrFail();
+            $task = Task::whereKey($row->task_id)->lockForUpdate()->firstOrFail();
+            $this->assertMergeable($row, $task);
+            $g = $this->github->getPullRequest($row->repository->full_name, $row->number);
+            $this->assertOpenOnGitHub($g);
+            $base = self::normaliseBranch($g['base'] ?? '');
+            if ($base === '') {
+                Audit::record('pr.merge', $row, 'denied', ['reason' => 'base_unknown'], $by->id);
+                $failure = new PullRequestRefused('base_unknown', 'GitHub did not report the base branch; the merge cannot be checked against branch protection.');
+
+                return;
+            }
+            if ($base !== self::normaliseBranch($row->base_branch)) {
+                Audit::record('pr.base_sync', $row, 'allowed', ['from' => $row->base_branch, 'to' => $base], $by->id);
+                $row->update(['base_branch' => $base]);
+                $this->voidUsable($row, 'base_changed');
+            }
+            $sha = $g['head_sha'];
+            if ($sha !== '' && $sha !== $row->head_sha) {
+                Audit::record('pr.head_sync', $row, 'allowed', ['from' => $row->head_sha, 'to' => $sha], $by->id);
+                $row->update(['head_sha' => $sha]);
+                $this->voidStale($row, $sha, 'head_changed');
+            }
+        });
+        if ($failure) {
+            throw $failure;
+        }
     }
 
     /**

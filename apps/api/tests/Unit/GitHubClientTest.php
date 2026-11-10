@@ -66,6 +66,27 @@ class GitHubClientTest extends TestCase
             && $q->url() === 'https://api.github.com/repos/o/r/pulls/7/merge' && $q['sha'] === 'abc');
     }
 
+    public function test_unexpected_throwable_becomes_scrubbed_ambiguous_error_without_previous(): void
+    {
+        Http::fake(fn () => throw new \RuntimeException('handler blew up with secrettoken inside'));
+        try {
+            (new HttpGitHubClient('https://api.github.com', 'secrettoken'))->mergePullRequest('o/r', 7, 'abc');
+            $this->fail('expected GitHubError');
+        } catch (GitHubError $e) {
+            $this->assertSame(0, $e->statusCode);
+            $this->assertTrue($e->isAmbiguous());
+            $this->assertNull($e->getPrevious());
+            $this->assertStringNotContainsString('secrettoken', $e->getMessage());
+        }
+    }
+
+    public function test_token_constructor_parameter_is_sensitive(): void
+    {
+        $param = (new \ReflectionMethod(HttpGitHubClient::class, '__construct'))->getParameters()[1];
+        $this->assertSame('token', $param->getName());
+        $this->assertNotEmpty($param->getAttributes(\SensitiveParameter::class));
+    }
+
     public function test_error_is_redacted(): void
     {
         Http::fake(['*' => Http::response(['message' => 'bad creds secrettoken and ghp_abcdefghijklmnopqrstuvwxyz123456'], 422)]);

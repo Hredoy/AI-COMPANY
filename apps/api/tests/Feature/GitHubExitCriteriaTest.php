@@ -194,7 +194,7 @@ class GitHubExitCriteriaTest extends TestCase
     {
         $protected = $this->pr();
         // Seeded directly: the router caches controller instances per route, so the merge route must not be hit before the swap.
-        $id = ApprovalRequest::create(['type' => 'pr_merge', 'status' => 'pending', 'subject_id' => $protected->task_id, 'idempotency_key' => "pr-merge:{$protected->id}:fakesha1:0",
+        $id = ApprovalRequest::create(['type' => 'pr_merge', 'status' => 'pending', 'subject_id' => $protected->task_id, 'idempotency_key' => "pr-merge:{$protected->id}:0",
             'payload' => ['pr_id' => $protected->id, 'head_sha' => 'fakesha1', 'base' => 'main', 'number' => 1]])->id;
         $this->app->instance(GitHubClient::class, new NullGitHubClient);
 
@@ -235,6 +235,8 @@ class GitHubExitCriteriaTest extends TestCase
 
     public function test_6_token_never_appears_in_responses_audit_pr_or_approval_rows(): void
     {
+        $log = storage_path('logs/laravel.log');
+        @file_put_contents($log, '');
         $this->bootHttp();
         $leaks = ['LEAKTOKEN', rawurlencode(self::SECRET), urlencode(self::SECRET)];
         $bodies = [];
@@ -292,6 +294,7 @@ class GitHubExitCriteriaTest extends TestCase
             'audit_logs' => DB::table('audit_logs')->get()->toJson(),
             'pull_requests' => DB::table('pull_requests')->get()->toJson(),
             'approval_requests' => DB::table('approval_requests')->get()->toJson(),
+            'laravel.log' => (string) @file_get_contents($log),
         ];
         // Control: the sweep is looking at real data.
         $this->assertGreaterThanOrEqual(2, ApprovalRequest::count());

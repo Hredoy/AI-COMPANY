@@ -101,7 +101,7 @@ class PullRequestMergeTest extends TestCase
             ->assertJsonPath('data.approval.payload.base', 'main')
             ->assertJsonPath('data.approval.payload.number', 1);
         $a = ApprovalRequest::findOrFail($r->json('data.approval.id'));
-        $this->assertSame("pr-merge:{$pr->id}:fakesha1:0", $a->idempotency_key);
+        $this->assertSame("pr-merge:{$pr->id}:0", $a->idempotency_key);
         $this->assertSame([], $this->merges());
         $this->assertSame('open', $pr->fresh()->status);
         $this->assertDatabaseHas('audit_logs', ['action' => 'pr.merge.request']);
@@ -303,7 +303,7 @@ class PullRequestMergeTest extends TestCase
         $r = $this->postJson("/api/v1/pull-requests/{$pr->id}/merge")->assertStatus(202);
         $new = ApprovalRequest::find($r->json('data.approval.id'));
         $this->assertNotSame($id, $new->id);
-        $this->assertSame("pr-merge:{$pr->id}:fakesha1:1", $new->idempotency_key);
+        $this->assertSame("pr-merge:{$pr->id}:1", $new->idempotency_key);
         $this->assertSame([], $this->merges());
         $this->as('ceo');
         $this->postJson("/api/v1/approvals/{$new->id}/approve")->assertOk()->assertJsonPath('pull_request.status', 'merged');
@@ -333,13 +333,58 @@ class PullRequestMergeTest extends TestCase
         $this->assertSame('develop', $pr->fresh()->base_branch);
         $this->assertSame('rejected', ApprovalRequest::find($id)->status);
         $this->assertSame([], $this->merges());
-        // Unprotected PR retargeted onto the protected default branch: refused, then the next request needs approval.
+        // Unprotected PR retargeted onto the protected default branch: the base is synced first, so it needs approval.
         $pr2 = $this->pr(false);
         $this->gh->base = 'release';
-        $this->postJson("/api/v1/pull-requests/{$pr2->id}/merge")->assertStatus(409)->assertJsonPath('error.code', 'base_changed');
+        $this->postJson("/api/v1/pull-requests/{$pr2->id}/merge")->assertStatus(202)->assertJsonPath('error.code', 'approval_required')
+            ->assertJsonPath('data.approval.payload.base', 'release');
         $this->assertSame('release', $pr2->fresh()->base_branch);
-        $this->postJson("/api/v1/pull-requests/{$pr2->id}/merge")->assertStatus(202)->assertJsonPath('error.code', 'approval_required');
         $this->assertSame([], $this->merges());
+    }
+
+    public function test_unprotected_merge_syncs_new_head_and_base_from_github_first(): void
+    {
+        $pr = $this->pr(false);
+        $this->gh->headSha = 'pushedsha2';
+        $this->gh->base = 'feature-base';
+        $this->postJson("/api/v1/pull-requests/{$pr->id}/merge")->assertOk()->assertJsonPath('data.status', 'merged')
+            ->assertJsonPath('data.head_sha', 'pushedsha2')->assertJsonPath('data.base_branch', 'feature-base');
+        $this->assertSame([['mergePullRequest', 'acme/erp', 1, 'pushedsha2']], $this->merges());
+        $this->assertDatabaseHas('audit_logs', ['action' => 'pr.head_sync', 'subject_id' => $pr->id]);
+    }
+
+    public function test_unprotected_missing_base_is_refused_before_merge(): void
+    {
+        $pr = $this->pr(false);
+        $this->gh->base = '';
+        $this->postJson("/api/v1/pull-requests/{$pr->id}/merge")->assertStatus(409)->assertJsonPath('error.code', 'base_unknown');
+        $this->assertSame([], $this->merges());
+    }
+
+    public function test_refresh_holds_the_pr_row_lock(): void
+    {
+        $pr = $this->pr();
+        $seen = null;
+        $gh = new class extends FakeGitHubClient
+        {
+            public ?\Closure $onGet = null;
+
+            public function getPullRequest(string $fullName, int $number): array
+            {
+                if ($this->onGet) {
+                    ($this->onGet)();
+                }
+
+                return parent::getPullRequest($fullName, $number);
+            }
+        };
+        $gh->onGet = function () use (&$seen) {
+            $seen = DB::transactionLevel();
+        };
+        $this->app->instance(GitHubClient::class, $gh);
+        $this->postJson("/api/v1/pull-requests/{$pr->id}/refresh")->assertOk();
+        // RefreshDatabase wraps each test in one transaction; refresh adds its own.
+        $this->assertGreaterThanOrEqual(2, $seen);
     }
 
     public function test_protection_normalises_names_and_always_covers_default_branch(): void
