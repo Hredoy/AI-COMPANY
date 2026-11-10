@@ -7,6 +7,8 @@ import { useOfficeState, type Connection } from '../office/useOfficeState';
 import { loadQuality, saveQuality, shouldFallBack, type Quality } from '../office/quality';
 import { EmployeePanel } from '../office/EmployeePanel';
 import { departmentsOf, isFiltering, matchingIds, NO_FILTER, type OfficeFilter } from '../office/filter';
+import { AttentionList } from '../office/AttentionList';
+import { attentionItems } from '../office/attention';
 import { OfficeFilters } from '../office/OfficeFilters';
 import { useApp } from '../store/app';
 import { Directory } from './Directory';
@@ -49,6 +51,7 @@ export function Office() {
   }, [selected]);
   const matching = useMemo(() => (roster ? matchingIds(roster, feed.states, feed.loaded, filter) : new Set<string>()), [roster, feed.states, feed.loaded, filter]);
   const dimmedIds = useMemo(() => (roster && isFiltering(filter) ? new Set(roster.filter((r) => !matching.has(r.employee_id)).map((r) => r.employee_id)) : NONE), [roster, filter, matching]);
+  const attention = useMemo(() => (roster ? attentionItems(roster, feed.states, feed.loaded) : []), [roster, feed.states, feed.loaded]);
   const selectFirstMatch = () => { const first = roster?.find((r) => matching.has(r.employee_id)); if (first) setSelectedId(first.employee_id); };
   const scene = useMemo(() => (layout && roster ? layoutToScene(layout, roster) : null), [layout, roster]);
 
@@ -81,8 +84,9 @@ export function Office() {
         </button>
         {fellBack && <span className="rounded bg-amber-700 px-2 py-1 text-xs text-amber-50">Switched to Low quality: the 3D view was running slowly.</span>}
       </div>
-      <div className="absolute left-2 top-12 z-20">
+      <div className="absolute left-2 top-12 z-20 flex flex-col items-start gap-2">
         <OfficeFilters filter={filter} departments={departmentsOf(roster)} total={roster.length} matching={matching.size} onChange={setFilter} onEnter={selectFirstMatch} />
+        <AttentionList items={attention} selectedId={selected ? selected.employee_id : null} onSelect={setSelectedId} />
       </div>
       {selected && (
         <div className="absolute bottom-2 right-2 top-2 z-30 flex items-start">
