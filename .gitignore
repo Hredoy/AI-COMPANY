@@ -25,3 +25,6 @@ config/profiles.json
 
 # Database/vault backups (local only)
 /backups/
+
+# Service logs (supervisor)
+/logs/
