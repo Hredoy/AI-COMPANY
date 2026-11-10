@@ -14,7 +14,13 @@
           var t = dark ? 'dark' : 'light';
           document.documentElement.setAttribute('data-theme', t);
           document.documentElement.style.colorScheme = t;
-        } catch (e) { document.documentElement.setAttribute('data-theme', 'dark'); }
+        } catch (e) {
+          // Storage blocked: answer exactly as theme.ts will (follow the system), so nothing flips after load.
+          var d = true;
+          try { d = !window.matchMedia || matchMedia('(prefers-color-scheme: dark)').matches; } catch (e2) { d = true; }
+          document.documentElement.setAttribute('data-theme', d ? 'dark' : 'light');
+          document.documentElement.style.colorScheme = d ? 'dark' : 'light';
+        }
       })();
     </script>
   </head>

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { cn } from './cn';
 
@@ -13,6 +13,7 @@ interface ToastState {
   items: ToastItem[];
   push: (t: { tone?: ToastTone; title: string; body?: string }) => number;
   dismiss: (id: number) => void;
+  clear: () => void;
 }
 
 /** Small notifications any view can raise: `useToast.getState().push({ tone: 'success', title: 'Saved' })`. */
@@ -24,6 +25,7 @@ export const useToast = create<ToastState>((set) => ({
     return id;
   },
   dismiss: (id) => set((s) => ({ items: s.items.filter((t) => t.id !== id) })),
+  clear: () => set({ items: [] }),
 }));
 
 const LOOK: Record<ToastTone, string> = {
@@ -34,12 +36,20 @@ const LOOK: Record<ToastTone, string> = {
 
 function Toast({ t }: { t: ToastItem }) {
   const dismiss = useToast((s) => s.dismiss);
+  // People need time to read: the clock stops while the pointer is over the toast or something in it has focus.
+  const [hover, setHover] = useState(false);
+  const [focus, setFocus] = useState(false);
+  const paused = hover || focus;
   useEffect(() => {
+    if (paused) return;
     const timer = setTimeout(() => dismiss(t.id), LIFETIME[t.tone]);
     return () => clearTimeout(timer);
-  }, [t.id, t.tone, dismiss]);
+  }, [t.id, t.tone, dismiss, paused]);
   return (
-    <div role={t.tone === 'error' ? 'alert' : undefined} className={cn('pointer-events-auto flex w-80 max-w-[calc(100vw-2rem)] items-start gap-3 rounded-lg border p-3 text-sm shadow-lg', LOOK[t.tone])}>
+    <div
+      data-toast onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)}
+      className={cn('pointer-events-auto flex w-80 max-w-[calc(100vw-2rem)] items-start gap-3 rounded-lg border p-3 text-sm shadow-lg', LOOK[t.tone])}
+    >
       <div className="min-w-0 flex-1">
         <p className="font-medium">{t.title}</p>
         {t.body && <p className="mt-0.5 text-slate-400">{t.body}</p>}
@@ -49,12 +59,20 @@ function Toast({ t }: { t: ToastItem }) {
   );
 }
 
-/** Mount once near the root. Messages are announced politely; errors are announced assertively. */
+/**
+ * Mount ONE of these at the root, outside anything that comes and goes, so the live regions exist before the first
+ * message. Errors go to an assertive region and everything else to a polite one, so nothing is announced twice.
+ */
 export function Toaster() {
   const items = useToast((s) => s.items);
   return (
-    <div data-testid="toasts" aria-live="polite" className="pointer-events-none fixed bottom-4 right-4 z-50 flex flex-col gap-2">
-      {items.map((t) => <Toast key={t.id} t={t} />)}
+    <div className="pointer-events-none fixed bottom-4 right-4 z-50 flex flex-col gap-2">
+      <div data-testid="toasts" aria-live="polite" className="flex flex-col gap-2">
+        {items.filter((t) => t.tone !== 'error').map((t) => <Toast key={t.id} t={t} />)}
+      </div>
+      <div data-testid="toasts-errors" aria-live="assertive" className="flex flex-col gap-2">
+        {items.filter((t) => t.tone === 'error').map((t) => <Toast key={t.id} t={t} />)}
+      </div>
     </div>
   );
 }

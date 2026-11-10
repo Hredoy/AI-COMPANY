@@ -36,7 +36,7 @@ html, body, #root { height: 100%; }
 }
 
 /* Fills that rely on the inherited text colour would get dark text in the light theme: keep their text white. */
-:root[data-theme='light'] :is(.bg-indigo-600, .bg-indigo-500) { color: #fff; }
+:root[data-theme='light'] :is(.bg-indigo-500, .bg-indigo-600, .bg-indigo-700, .bg-emerald-600, .bg-emerald-700, .bg-amber-600, .bg-amber-700, .bg-red-600, .bg-red-700, .bg-red-800, .bg-sky-600, .bg-sky-700) { color: #fff; }
 
 /* Base rules live in the base layer so a utility class (outline-none, transition-none...) can still override them. */
 @layer base {

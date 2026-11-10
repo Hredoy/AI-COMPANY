@@ -13,14 +13,16 @@ import { Toaster } from './ui/toast';
 
 export function App() {
   const { view, user } = useApp();
-  if (!user) {
-    return (
-      <>
-        <Login />
-        <Toaster />
-      </>
-    );
-  }
+  // One toast container for the whole app, outside anything that comes and goes, so it survives signing in and out.
+  return (
+    <>
+      {user ? <Signed user={user} view={view} /> : <Login />}
+      <Toaster />
+    </>
+  );
+}
+
+function Signed({ user, view }: { user: NonNullable<ReturnType<typeof useApp.getState>['user']>; view: ReturnType<typeof useApp.getState>['view'] }) {
   const canWrite = ['ceo', 'admin', 'manager'].includes(user.role);
   return (
     <AppShell user={user}>

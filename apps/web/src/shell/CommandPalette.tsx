@@ -30,7 +30,11 @@ function PaletteDialog() {
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
     input.current?.focus();
-    return () => { before?.focus?.(); };
+    return () => {
+      // Give focus back; if that element is gone (the command navigated away from it), land on the page itself.
+      if (before && before.isConnected && before !== document.body) before.focus();
+      else document.getElementById('main')?.focus();
+    };
   }, []);
 
   const commands = useMemo<Command[]>(() => {
@@ -60,13 +64,13 @@ function PaletteDialog() {
   };
 
   return (
-    <div data-testid="palette-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }} className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-[15vh]">
+    <div data-testid="palette-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); close(); } }} className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-[15vh]">
       <div role="dialog" aria-modal="true" aria-label="Command palette" className="w-full max-w-lg overflow-hidden rounded-xl border border-slate-700 bg-slate-900 shadow-2xl">
         <div className="flex items-center gap-2 border-b border-slate-800 px-3">
           <Icon name="search" className="text-slate-400" />
           <input
             ref={input} role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" aria-label="Search commands"
-            {...(results.length ? { 'aria-activedescendant': `cmd-${current}` } : {})}
+            {...(results[current] ? { 'aria-activedescendant': `cmd-${results[current]!.id}` } : {})}
             value={query} onChange={(e) => { setQuery(e.target.value); setActive(0); }} onKeyDown={onKeyDown}
             placeholder="Type a command or the name of a page…" className="h-12 flex-1 bg-transparent text-sm outline-none placeholder:text-slate-500"
           />
@@ -75,14 +79,14 @@ function PaletteDialog() {
         <ul ref={list} id="palette-list" role="listbox" aria-label="Commands" className="max-h-80 overflow-y-auto p-1">
           {results.map((c, i) => (
             <li
-              key={c.id} id={`cmd-${i}`} role="option" aria-selected={i === current} onMouseMove={() => setActive(i)} onClick={() => run(c)}
+              key={c.id} id={`cmd-${c.id}`} role="option" aria-selected={i === current} onMouseMove={() => setActive(i)} onClick={() => run(c)}
               className={cn('flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-sm', i === current ? 'bg-indigo-600 text-white' : 'text-slate-200')}
             >
               <Icon name={c.icon} />{c.label}
             </li>
           ))}
         </ul>
-        {results.length === 0 && <p role="status" className="p-4 text-center text-sm text-slate-400">No results</p>}
+        <p role="status" className={results.length === 0 ? 'p-4 text-center text-sm text-slate-400' : 'sr-only'}>{results.length === 0 ? 'No results' : ''}</p>
       </div>
     </div>
   );

@@ -138,3 +138,47 @@ describe('CommandPalette', () => {
     expect(screen.getAllByRole('option').length).toBeGreaterThan(1);
   });
 });
+
+describe('CommandPalette: accessibility and focus (review fixes)', () => {
+  it('option ids follow the command, not its position, so the active descendant changes when the list is filtered', () => {
+    render(<CommandPalette />);
+    expect(screen.getAllByRole('option')[0]!.id).toBe('cmd-go-office');
+    fireEvent.change(input(), { target: { value: 'tasks' } });
+    expect(screen.getAllByRole('option')[0]!.id).toBe('cmd-go-tasks');
+    expect(input()).toHaveAttribute('aria-activedescendant', 'cmd-go-tasks');
+  });
+
+  it('keeps one status region mounted so "No results" is announced when it appears', () => {
+    render(<CommandPalette />);
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('');
+    fireEvent.change(input(), { target: { value: 'zzzz' } });
+    expect(screen.getByRole('status')).toBe(status); // the same element, now with text
+    expect(status).toHaveTextContent('No results');
+  });
+
+  it('gives focus to the main area when the element that opened it is gone (for example after navigating)', () => {
+    const main = document.createElement('main');
+    main.id = 'main';
+    main.tabIndex = -1;
+    document.body.appendChild(main);
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    useUi.setState({ paletteOpen: false });
+    const { rerender } = render(<CommandPalette />);
+    useUi.setState({ paletteOpen: true });
+    rerender(<CommandPalette />);
+    opener.remove();
+    fireEvent.keyDown(input(), { key: 'Escape' });
+    rerender(<CommandPalette />);
+    expect(main).toHaveFocus();
+    main.remove();
+  });
+
+  it('a click on the backdrop does not let the browser steal the restored focus', () => {
+    render(<CommandPalette />);
+    const notPrevented = fireEvent.mouseDown(screen.getByTestId('palette-backdrop'));
+    expect(notPrevented).toBe(false); // default prevented
+  });
+});

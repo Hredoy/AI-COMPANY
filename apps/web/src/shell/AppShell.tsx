@@ -1,6 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
 import type { AuthUser } from '@aico/shared-types';
-import { Toaster } from '../ui/toast';
 import { CommandPalette } from './CommandPalette';
 import { Header } from './Header';
 import { Sidebar } from './Sidebar';
@@ -12,7 +11,10 @@ export function AppShell({ user, children }: { user: AuthUser; children: ReactNo
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      // The physical K key (works on any keyboard layout); never Shift or Alt combinations, and on a Mac only Cmd (Ctrl+K edits text there).
+      const mac = /mac/i.test(navigator.platform ?? '');
+      const chord = mac ? e.metaKey : e.ctrlKey || e.metaKey;
+      if (chord && !e.shiftKey && !e.altKey && e.code === 'KeyK') {
         e.preventDefault();
         setPalette(true);
       }
@@ -30,7 +32,6 @@ export function AppShell({ user, children }: { user: AuthUser; children: ReactNo
         <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-auto outline-none">{children}</main>
       </div>
       <CommandPalette />
-      <Toaster />
     </div>
   );
 }

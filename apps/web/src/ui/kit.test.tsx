@@ -86,7 +86,9 @@ describe('toasts', () => {
   it('errors stay longer and are announced assertively', () => {
     render(<Toaster />);
     act(() => { useToast.getState().push({ tone: 'error', title: 'Could not save', body: 'The API said no.' }); });
-    expect(screen.getByRole('alert')).toHaveTextContent('The API said no.');
+    expect(screen.getByTestId('toasts-errors')).toHaveAttribute('aria-live', 'assertive');
+    expect(screen.getByTestId('toasts-errors')).toHaveTextContent('The API said no.');
+    expect(screen.getByTestId('toasts')).not.toHaveTextContent('The API said no.'); // announced once, in one region
     act(() => { vi.advanceTimersByTime(5100); });
     expect(screen.getByText('Could not save')).toBeInTheDocument();
     act(() => { vi.advanceTimersByTime(4000); });
@@ -101,5 +103,37 @@ describe('toasts', () => {
     expect(screen.getByText('Note 6')).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole('button', { name: 'Dismiss' })[0]!);
     expect(screen.queryByText('Note 3')).toBeNull();
+  });
+});
+
+describe('toast pausing (people need time to read)', () => {
+  beforeEach(() => { vi.useFakeTimers(); useToast.setState({ items: [] }); });
+  afterEach(() => vi.useRealTimers());
+
+  it('does not dismiss while the pointer is over it, then gives it a fresh lifetime', () => {
+    render(<Toaster />);
+    act(() => { useToast.getState().push({ tone: 'info', title: 'Reading this' }); });
+    const toast = screen.getByText('Reading this').closest('[data-toast]') as HTMLElement;
+    fireEvent.mouseEnter(toast);
+    act(() => { vi.advanceTimersByTime(20000); });
+    expect(screen.getByText('Reading this')).toBeInTheDocument();
+    fireEvent.mouseLeave(toast);
+    act(() => { vi.advanceTimersByTime(4000); });
+    expect(screen.getByText('Reading this')).toBeInTheDocument();
+    act(() => { vi.advanceTimersByTime(1200); });
+    expect(screen.queryByText('Reading this')).toBeNull();
+  });
+
+  it('also pauses while something inside it has keyboard focus', () => {
+    render(<Toaster />);
+    act(() => { useToast.getState().push({ tone: 'info', title: 'Focus me' }); });
+    const toast = screen.getByText('Focus me').closest('[data-toast]') as HTMLElement;
+    fireEvent.focus(screen.getByRole('button', { name: 'Dismiss' }));
+    act(() => { vi.advanceTimersByTime(20000); });
+    expect(screen.getByText('Focus me')).toBeInTheDocument();
+    fireEvent.blur(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(toast).toBeInTheDocument();
+    act(() => { vi.advanceTimersByTime(5200); });
+    expect(screen.queryByText('Focus me')).toBeNull();
   });
 });

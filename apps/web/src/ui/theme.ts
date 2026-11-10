@@ -62,5 +62,14 @@ export function initTheme(): () => void {
     mq = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
     mq?.addEventListener('change', onChange);
   } catch { mq = null; }
-  return () => mq?.removeEventListener('change', onChange);
+  // Another tab changed the setting: follow it.
+  const onStorage = (e: StorageEvent) => {
+    if (e.key !== KEY) return;
+    const p = loadThemePref();
+    const t = resolveTheme(p, systemPrefersDark());
+    applyTheme(t);
+    useTheme.setState({ pref: p, theme: t });
+  };
+  window.addEventListener('storage', onStorage);
+  return () => { mq?.removeEventListener('change', onChange); window.removeEventListener('storage', onStorage); };
 }

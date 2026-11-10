@@ -15,7 +15,7 @@ export function Sidebar({ user }: { user: AuthUser }) {
   const open = sidebar === 'open';
 
   return (
-    <aside className={cn('flex shrink-0 flex-col border-r border-slate-800 bg-slate-900 max-md:w-14', open ? 'w-60' : 'w-14')}>
+    <aside aria-label="Sidebar" className={cn('flex shrink-0 flex-col border-r border-slate-800 bg-slate-900 max-md:w-14', open ? 'w-60' : 'w-14')}>
       <div className={cn('flex h-14 items-center gap-2 border-b border-slate-800 px-3', !open && 'justify-center px-0')}>
         <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-sm font-bold text-white">AI</span>
         {open && <span className="truncate text-sm font-semibold max-md:hidden">Virtual Company</span>}
@@ -31,7 +31,7 @@ export function Sidebar({ user }: { user: AuthUser }) {
                 return (
                   <li key={n.id}>
                     <button
-                      type="button" aria-label={n.label} {...(active ? { 'aria-current': 'page' as const } : {})} onClick={() => setView(n.id)}
+                      type="button" aria-label={n.label} title={open ? undefined : n.label} {...(active ? { 'aria-current': 'page' as const } : {})} onClick={() => setView(n.id)}
                       className={cn('flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-sm', open ? '' : 'justify-center px-0', active ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:bg-slate-800 hover:text-slate-100')}
                     >
                       <Icon name={n.icon} />
@@ -53,11 +53,11 @@ export function Sidebar({ user }: { user: AuthUser }) {
           </div>
         )}
         <div className={cn('flex gap-1', open ? 'items-center' : 'flex-col items-center')}>
-          <button type="button" aria-label="Sign out" onClick={() => void signOut()} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-slate-300 hover:bg-slate-800 hover:text-slate-100">
+          <button type="button" aria-label="Sign out" title={open ? undefined : 'Sign out'} onClick={() => void signOut()} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-slate-300 hover:bg-slate-800 hover:text-slate-100">
             <Icon name="logout" />{open && <span className="max-md:hidden">Sign out</span>}
           </button>
           <button
-            type="button" aria-label={open ? 'Collapse sidebar' : 'Expand sidebar'} aria-expanded={open} onClick={toggle}
+            type="button" aria-label={open ? 'Collapse sidebar' : 'Expand sidebar'} title={open ? undefined : 'Expand sidebar'} aria-expanded={open} onClick={toggle}
             className={cn('rounded-md p-1.5 text-slate-300 hover:bg-slate-800 hover:text-slate-100 max-md:hidden', open && 'ml-auto')}
           >
             <Icon name="panel" />

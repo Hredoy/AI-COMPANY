@@ -85,3 +85,18 @@ describe('theme store', () => {
     stop();
   });
 });
+
+describe('cross-tab sync', () => {
+  it('another tab changing the theme updates this one', () => {
+    mockMedia(true);
+    const stop = initTheme();
+    localStorage.setItem('aico.theme', 'light');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'aico.theme', newValue: 'light' }));
+    expect(useTheme.getState().pref).toBe('light');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+    stop();
+    localStorage.setItem('aico.theme', 'dark');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'aico.theme', newValue: 'dark' }));
+    expect(useTheme.getState().pref).toBe('light'); // no longer listening after cleanup
+  });
+});

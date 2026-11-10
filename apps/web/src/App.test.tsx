@@ -157,7 +157,80 @@ describe('command palette entry point', () => {
     fireEvent.click(screen.getByRole('button', { name: /Search or jump to/ }));
     expect(useUi.getState().paletteOpen).toBe(true);
     act(() => useUi.setState({ paletteOpen: false }));
-    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    fireEvent.keyDown(window, { key: 'k', code: 'KeyK', ctrlKey: true });
     await waitFor(() => expect(useUi.getState().paletteOpen).toBe(true));
+  });
+});
+
+describe('keyboard shortcut rules', () => {
+  const open = () => useUi.getState().paletteOpen;
+  beforeEach(() => useApp.setState({ user: user('ceo') }));
+
+  it('works on layouts where the key is not a Latin k (it uses the physical key)', () => {
+    render(<App />);
+    fireEvent.keyDown(window, { key: 'Ð»', code: 'KeyK', ctrlKey: true });
+    expect(open()).toBe(true);
+  });
+  it('leaves Ctrl+Shift+K and Ctrl+Alt+K to the browser and the system', () => {
+    render(<App />);
+    fireEvent.keyDown(window, { key: 'K', code: 'KeyK', ctrlKey: true, shiftKey: true });
+    fireEvent.keyDown(window, { key: 'k', code: 'KeyK', ctrlKey: true, altKey: true });
+    expect(open()).toBe(false);
+  });
+});
+
+describe('sign out (review fixes)', () => {
+  it('drops the session at once, sends the logout with the token it captured, and ignores a second click', async () => {
+    setToken('tok-9');
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    const fetchMock = vi.fn(async () => { await gate; return new Response('{}', { status: 200 }); });
+    vi.stubGlobal('fetch', fetchMock);
+    useApp.setState({ user: user('ceo') });
+    render(<App />);
+    const btn = screen.getByRole('button', { name: 'Sign out' });
+    fireEvent.click(btn);
+    await screen.findByText('login-view'); // already signed out locally while the request is still pending
+    expect(getToken()).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1];
+    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer tok-9');
+    release();
+  });
+
+  it('does not leave the previous user toasts on the sign-in screen', async () => {
+    setToken('tok');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })));
+    useApp.setState({ user: user('ceo') });
+    render(<App />);
+    act(() => { useToast.getState().push({ tone: 'success', title: 'Task created: secret project' }); });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    await screen.findByText('login-view');
+    expect(screen.queryByText(/secret project/)).toBeNull();
+  });
+});
+
+describe('shell details (review fixes)', () => {
+  it('there is exactly one toast container and it survives signing in and out', () => {
+    const { rerender } = render(<App />);
+    const first = screen.getByTestId('toasts');
+    act(() => useApp.setState({ user: user('ceo') }));
+    rerender(<App />);
+    expect(screen.getAllByTestId('toasts')).toHaveLength(1);
+    expect(screen.getByTestId('toasts')).toBe(first);
+  });
+
+  it('the collapsed rail gives mouse users a tooltip for each icon', () => {
+    useApp.setState({ user: user('ceo') });
+    useUi.setState({ sidebar: 'rail' });
+    render(<App />);
+    expect(screen.getByRole('button', { name: 'Tasks' })).toHaveAttribute('title', 'Tasks');
+    expect(screen.getByRole('button', { name: 'Sign out' })).toHaveAttribute('title', 'Sign out');
+  });
+
+  it('the sidebar is a labelled landmark', () => {
+    useApp.setState({ user: user('ceo') });
+    render(<App />);
+    expect(screen.getByRole('complementary', { name: 'Sidebar' })).toBeInTheDocument();
   });
 });
