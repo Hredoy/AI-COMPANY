@@ -46,10 +46,28 @@ class PullRequestController extends Controller
         return $this->guard(fn () => response()->json(['data' => $this->prs->refresh($pr)->toApi()]));
     }
 
-    private function guard(\Closure $fn): JsonResponse
+    public function merge(Request $request, PullRequest $pr): JsonResponse
+    {
+        return $this->guard(function () use ($pr, $request) {
+            [$outcome, $result] = $this->prs->requestMerge($pr, $request->user());
+            if ($outcome === 'merged') {
+                return response()->json(['data' => $result->toApi()]);
+            }
+
+            return response()->json([
+                'error' => ['code' => 'approval_required', 'message' => 'Merging into a protected branch needs CEO approval; a merge request is waiting.'],
+                'data' => ['approval' => $result],
+            ], 202);
+        });
+    }
+
+    /** Maps pull request / merge failures to the API error shape. Messages are our own or already redacted by the GitHub client. */
+    public static function guard(\Closure $fn): JsonResponse
     {
         try {
             return $fn();
+        } catch (\App\Services\ReleaseBlocked $e) {
+            return TaskController::conflict($e);
         } catch (PullRequestRefused $e) {
             return response()->json(['error' => ['code' => $e->errorCode, 'message' => $e->getMessage()]], $e->httpStatus);
         } catch (GitHubUnavailable) {

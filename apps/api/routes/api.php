@@ -127,6 +127,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/tasks/{task}/advance', [TaskController::class, 'advance'])->whereUuid('task');
             Route::post('/tasks/{task}/pull-requests', [PullRequestController::class, 'store'])->whereUuid('task');
             Route::post('/pull-requests/{pr}/refresh', [PullRequestController::class, 'refresh'])->whereUuid('pr');
+            Route::post('/pull-requests/{pr}/merge', [PullRequestController::class, 'merge'])->whereUuid('pr');
             Route::get('/sessions', [SessionController::class, 'index']);
             Route::get('/sessions/{session}/logs', [SessionController::class, 'logs']);
         });
