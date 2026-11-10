@@ -102,8 +102,11 @@ export async function downloadAttachment(a: Pick<Attachment, 'id' | 'name'>): Pr
   const link = document.createElement('a');
   link.href = url;
   link.download = a.name;
+  link.hidden = true;
+  document.body.appendChild(link); // Firefox needs the link in the page
   link.click();
-  URL.revokeObjectURL(url);
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000); // revoking in the same tick makes some browsers drop the download
 }
 
 // LLMs screen (ceo/admin): connection status of execution profiles, a live test and the vendor sign-in. No secret passes through these calls.

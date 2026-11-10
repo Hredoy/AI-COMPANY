@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { TaskClass } from '@aico/execution-engine';
 import type { Job } from './lifecycle.js';
 import type { TurnRequest } from './turns.js';
-import { SAFE_NAME, type AttachmentFile } from './attachments.js';
+import { isSafeName, type AttachmentFile } from './attachments.js';
 
 export class ValidationError extends Error {}
 
@@ -74,7 +74,7 @@ export function parseJobRequest(raw: unknown): JobRequest {
     if (!Array.isArray(list) || list.length > 10) throw new ValidationError('attachments must be a list of at most 10 files.');
     out.attachments = list.map((x: unknown) => {
       const f = x as { name?: unknown; path?: unknown; bytes?: unknown } | null;
-      const ok = f && typeof f === 'object' && typeof f.name === 'string' && SAFE_NAME.test(f.name) && typeof f.path === 'string' && f.path.length > 0 && f.path.length <= 500
+      const ok = f && typeof f === 'object' && typeof f.name === 'string' && isSafeName(f.name) && typeof f.path === 'string' && f.path.length > 0 && f.path.length <= 500
         && Number.isInteger(f.bytes) && (f.bytes as number) >= 0 && (f.bytes as number) <= 25 * 1024 * 1024;
       if (!ok) throw new ValidationError('Invalid attachment entry.');
       return { name: f.name as string, path: f.path as string, bytes: f.bytes as number };

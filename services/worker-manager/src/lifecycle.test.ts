@@ -268,3 +268,25 @@ describe('runSession attachments', () => {
     expect(called).toBe(false);
   });
 });
+
+describe('runSession attachment failures', () => {
+  const files = [{ name: 'Spec.txt', path: 'E:/attachments/task/t1/a.txt', bytes: 12 }];
+
+  it('the failure reason says which file and why, not just "attachments"', async () => {
+    const { d } = deps(happy, { copyAttachments: async () => { throw new Error('Attachment "Spec.txt" is missing from storage.'); } });
+    const out = await runSession(job({ attachments: files }), d);
+    expect(out).toMatchObject({ status: 'failed', reason: 'attachments' });
+    const t = api.calls.find((c) => c.path.endsWith('/transition'))!;
+    expect(t.body.reason).toContain('Spec.txt');
+    expect(String(t.body.reason).startsWith('attachments')).toBe(true);
+    expect(String(t.body.reason).length).toBeLessThanOrEqual(200);
+  });
+
+  it('keeps a reused worktree (it may hold committed work) when the copy fails', async () => {
+    const g = git();
+    const { d } = deps(happy, { git: g, worktreeExists: () => true, copyAttachments: async () => { throw new Error('x'); } });
+    const out = await runSession(job({ attachments: files, reuseWorktree: true }), d);
+    expect(out).toMatchObject({ status: 'failed', reason: 'attachments' });
+    expect(g.remove).not.toHaveBeenCalled();
+  });
+});

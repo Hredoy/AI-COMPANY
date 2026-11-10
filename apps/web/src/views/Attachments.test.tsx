@@ -183,3 +183,71 @@ describe('creating a task with files', () => {
     expect(within(alert).getByText(/huge\.txt: That file is larger than 10 MB\./)).toBeInTheDocument();
   });
 });
+
+describe('review fixes', () => {
+  const taskRow = (): TaskSummary => ({
+    id: 'tNew', project_id: 'p1', project_key: 'ERP', origin: 'api', plane_id: null, title: 'New one', description: null, task_class: 'coding', status: 'created', priority: 3,
+    plan: null, assignee: null, assignment_source: null, assignment_reason: null, last_failure: null, created_at: '', updated_at: '',
+  });
+  const project = { id: 'p1', key: 'ERP', name: 'SaaS ERP', status: 'active', priority: 2, deadline: null, budget: null, depends_on: [] };
+
+  it('the task list is reloaded even when a file could not be attached, so the new task shows up', async () => {
+    let created = false;
+    const calls = stubApi({
+      'GET /projects': () => ({ body: { data: [project] } }),
+      'GET /tasks': () => ({ body: { data: created ? [taskRow()] : [] } }),
+      'GET /office/roster': () => ({ body: { data: [] } }),
+      'POST /projects/p1/tasks': () => { created = true; return { status: 201, body: { data: taskRow() } }; },
+      'POST /tasks/tNew/attachments': () => ({ status: 422, body: { error: { code: 'too_large', message: 'That file is larger than 10 MB.' } } }),
+    });
+    render(<TasksView canWrite />);
+    fireEvent.change(await screen.findByLabelText(/Title/), { target: { value: 'New one' } });
+    fireEvent.change(screen.getByLabelText('Attach files'), { target: { files: [file('huge.txt')] } });
+    fireEvent.click(screen.getByRole('button', { name: /create task/i }));
+    await screen.findByText(/Task created, but/);
+    await screen.findByRole('row', { name: /New one/ });
+    expect(calls.filter((c) => c.method === 'GET' && c.path === '/tasks').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('switching to another target never shows the previous target files', async () => {
+    stubApi({
+      'GET /meetings/m1/attachments': () => ({ body: { data: [att({ id: 'a9', name: 'old-meeting-notes.txt', kind: 'text' })] } }),
+      'GET /meetings/m2/attachments': () => ({ status: 500, body: { error: { code: 'x', message: 'Storage is unavailable.' } } }),
+    });
+    const { rerender } = render(<AttachmentsPanel kind="meetings" targetId="m1" canAdd canRemove />);
+    await screen.findByText('old-meeting-notes.txt');
+    rerender(<AttachmentsPanel kind="meetings" targetId="m2" canAdd canRemove />);
+    await screen.findByText('Storage is unavailable.');
+    expect(screen.queryByText('old-meeting-notes.txt')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Remove old-meeting-notes/ })).toBeNull();
+  });
+
+  it('does not revoke the download address in the same tick as the click (some browsers then drop the download)', async () => {
+    const revoke = vi.fn();
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:x'), revokeObjectURL: revoke }));
+    stubApi({ 'GET /attachments/a1/download': () => ({ body: null, raw: 'bytes' }) });
+    const { downloadAttachment } = await import('../api/client');
+    await downloadAttachment({ id: 'a1', name: 'Spec.pdf' });
+    expect(revoke).not.toHaveBeenCalled();
+    await new Promise((r) => setTimeout(r, 1200));
+    expect(revoke).toHaveBeenCalledWith('blob:x');
+  });
+
+  it('a Remove click cannot be repeated while the first request is still running', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    const calls = stubApi({
+      'GET /tasks/t1/attachments': () => ({ body: { data: [att()] } }),
+      'DELETE /attachments/a1': () => ({ status: 204, body: null }),
+    });
+    const orig = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (u: string, i?: RequestInit) => { if (i?.method === 'DELETE') await gate; return (orig as typeof fetch)(u, i); }));
+    render(<AttachmentsPanel kind="tasks" targetId="t1" canAdd canRemove />);
+    const btn = await screen.findByRole('button', { name: 'Remove Spec.pdf' });
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+    release();
+    await screen.findByText(/No files attached|Spec\.pdf/);
+    expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1);
+  });
+});

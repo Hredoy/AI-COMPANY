@@ -69,7 +69,7 @@ describe('parseJobRequest attachments', () => {
   it('rejects a list that is not an array, is too long, or holds a bad entry', () => {
     expect(() => parseJobRequest({ ...base, attachments: 'x' })).toThrow(ValidationError);
     expect(() => parseJobRequest({ ...base, attachments: Array.from({ length: 11 }, () => file()) })).toThrow(ValidationError);
-    for (const bad of [file({ name: '../x' }), file({ name: 'a/b' }), file({ name: '' }), file({ path: '' }), file({ path: 5 }), file({ bytes: -1 }), file({ bytes: 1.5 }), file({ bytes: 26 * 1024 * 1024 }), null, 'str']) {
+    for (const bad of [file({ name: 'NUL.txt' }), file({ name: 'com1.md' }), file({ name: '../x' }), file({ name: 'a/b' }), file({ name: '' }), file({ path: '' }), file({ path: 5 }), file({ bytes: -1 }), file({ bytes: 1.5 }), file({ bytes: 26 * 1024 * 1024 }), null, 'str']) {
       expect(() => parseJobRequest({ ...base, attachments: [bad] }), JSON.stringify(bad)).toThrow(ValidationError);
     }
   });

@@ -131,6 +131,16 @@ class AttachmentAgentTest extends TestCase
         $this->assertSame('_gitignore.txt', $names[0]);
     }
 
+    public function test_windows_device_names_are_prefixed_so_a_copy_can_never_go_to_nul(): void
+    {
+        [, $r, $id] = $this->assignedTask();
+        foreach (['NUL.txt', 'con.md', 'Com1.log', 'LPT9.txt', 'aux.json'] as $n) {
+            $this->attach('tasks', $id, $n, 'x');
+        }
+        $names = array_column($this->dispatchBody($id, $r->id)['attachments'], 'name');
+        $this->assertSame(['_NUL.txt', '_con.md', '_Com1.log', '_LPT9.txt', '_aux.json'], $names);
+    }
+
     public function test_a_missing_file_stops_the_dispatch_with_a_clear_422_instead_of_running_without_it(): void
     {
         [, $r, $id] = $this->assignedTask();
@@ -162,9 +172,13 @@ class AttachmentAgentTest extends TestCase
             /** @var list<string> */
             public array $systems = [];
 
+            /** @var list<string> */
+            public array $prompts = [];
+
             public function reply(Employee $e, string $system, array $messages, string $kind, array $ctx = []): Reply
             {
                 $this->systems[] = $system;
+                $this->prompts[] = (string) ($messages[0]['content'] ?? '');
 
                 return new Reply('Noted.', 'model', 1);
             }
@@ -186,7 +200,8 @@ class AttachmentAgentTest extends TestCase
         $this->postJson("/api/v1/meetings/$id/start")->assertOk();
         $this->postJson("/api/v1/meetings/$id/advance")->assertOk();
 
-        $system = $rec->systems[0];
+        $system = $rec->prompts[0];
+        $this->assertStringNotContainsString('Attached files', $rec->systems[0]); // file text stays out of the system prompt
         $this->assertStringContainsString('Attached files', $system);
         $this->assertStringContainsString('agenda.md', $system);
         $this->assertStringContainsString('# Agenda: ship the login fix', $system);
@@ -201,7 +216,7 @@ class AttachmentAgentTest extends TestCase
         [$id, $rec] = $this->meetingWith([]);
         $this->postJson("/api/v1/meetings/$id/start")->assertOk();
         $this->postJson("/api/v1/meetings/$id/advance")->assertOk();
-        $this->assertStringNotContainsString('Attached files', $rec->systems[0]);
+        $this->assertStringNotContainsString('Attached files', $rec->prompts[0]);
     }
 
     public function test_meeting_text_is_capped_per_file_and_in_total_with_a_note(): void
@@ -211,7 +226,7 @@ class AttachmentAgentTest extends TestCase
         $this->postJson("/api/v1/meetings/$id/start")->assertOk();
         $this->postJson("/api/v1/meetings/$id/advance")->assertOk();
 
-        $system = $rec->systems[0];
+        $system = $rec->prompts[0];
         $this->assertStringContainsString(str_repeat('A', 50), $system);
         $this->assertStringNotContainsString(str_repeat('A', 51), $system);
         $this->assertStringContainsString('truncated', $system);

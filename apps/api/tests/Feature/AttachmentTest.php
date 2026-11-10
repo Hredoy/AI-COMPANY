@@ -168,6 +168,23 @@ class AttachmentTest extends TestCase
         }
     }
 
+    public function test_a_very_long_name_is_shortened_but_keeps_its_extension_so_a_valid_pdf_is_not_refused(): void
+    {
+        $t = $this->task();
+        $res = $this->upload('tasks', $t->id, UploadedFile::fake()->createWithContent(str_repeat('a', 150).'.pdf', "%PDF-1.4\n%x\n"))->assertCreated();
+        $name = $res->json('data.name');
+        $this->assertSame(120, mb_strlen($name));
+        $this->assertStringEndsWith('.pdf', $name);
+        $this->assertSame('pdf', $res->json('data.kind'));
+    }
+
+    public function test_invisible_and_direction_changing_characters_are_removed_from_display_names(): void
+    {
+        $t = $this->task();
+        $this->upload('tasks', $t->id, $this->text("x\u{202E}gnp\u{200B}.txt"))->assertCreated()->assertJsonPath('data.name', 'xgnp.txt');
+        $this->upload('tasks', $t->id, $this->text("c1\u{0085}ctl\u{FEFF}.txt"))->assertCreated()->assertJsonPath('data.name', 'c1ctl.txt');
+    }
+
     public function test_nothing_can_be_added_to_a_finished_task_or_a_closed_meeting(): void
     {
         $done = $this->task('done');
@@ -212,3 +229,4 @@ class AttachmentTest extends TestCase
         $this->get("/api/v1/attachments/$id/download")->assertStatus(404)->assertJsonPath('error.code', 'file_missing');
     }
 }
+

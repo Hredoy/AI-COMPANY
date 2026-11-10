@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -85,5 +85,49 @@ describe('copyAttachments', () => {
   it('fails clearly when the attachments root itself does not exist', async () => {
     const a = await stored('a.txt', 'x');
     await expect(copyAttachments([{ name: 'a.txt', path: a, bytes: 1 }], worktree, path.join(base, 'nope'))).rejects.toBeInstanceOf(AttachmentError);
+  });
+});
+
+describe('links planted inside the worktree (the agent controls that folder)', () => {
+  it('does not write through a junction or symlink at .aico-attachments, as on a resumed or restarted worktree', async () => {
+    const victim = path.join(base, 'victim');
+    await mkdir(victim);
+    const link = path.join(worktree, ATTACH_DIR);
+    try { await symlink(victim, link, 'junction'); } catch { return; } // cannot create links here: nothing to test
+    const a = await stored('a.txt', 'payload');
+    await copyAttachments([{ name: 'A.txt', path: a, bytes: 7 }], worktree, root);
+    expect(await readdir(victim)).toEqual([]); // the folder the link pointed at is untouched
+    expect(await readFile(path.join(worktree, ATTACH_DIR, 'A.txt'), 'utf8')).toBe('payload');
+    expect((await lstat(link)).isSymbolicLink()).toBe(false);
+  });
+
+  it('does not follow a link planted where an attachment will be written', async () => {
+    const outside = path.join(base, 'outside.txt');
+    await writeFile(outside, 'original');
+    await mkdir(path.join(worktree, ATTACH_DIR));
+    try { await symlink(outside, path.join(worktree, ATTACH_DIR, 'A.txt'), 'file'); } catch { return; }
+    const a = await stored('a.txt', 'payload');
+    await copyAttachments([{ name: 'A.txt', path: a, bytes: 7 }], worktree, root);
+    expect(await readFile(outside, 'utf8')).toBe('original');
+    expect(await readFile(path.join(worktree, ATTACH_DIR, 'A.txt'), 'utf8')).toBe('payload');
+  });
+
+  it('does not follow a link planted at .gitignore either', async () => {
+    const outside = path.join(base, 'outside-ignore');
+    await writeFile(outside, 'keep me');
+    await mkdir(path.join(worktree, ATTACH_DIR));
+    try { await symlink(outside, path.join(worktree, ATTACH_DIR, '.gitignore'), 'file'); } catch { return; }
+    const a = await stored('a.txt', 'x');
+    await copyAttachments([{ name: 'A.txt', path: a, bytes: 1 }], worktree, root);
+    expect(await readFile(outside, 'utf8')).toBe('keep me');
+  });
+});
+
+describe('Windows device names', () => {
+  it('are refused as attachment names (a copy to NUL would silently lose the file)', async () => {
+    const good = await stored('g.txt', 'x');
+    for (const name of ['NUL.txt', 'nul', 'CON', 'con.md', 'COM1.log', 'lpt9.txt', 'AUX.json', 'prn.csv']) {
+      await expect(copyAttachments([{ name, path: good, bytes: 1 }], worktree, root), name).rejects.toBeInstanceOf(AttachmentError);
+    }
   });
 });

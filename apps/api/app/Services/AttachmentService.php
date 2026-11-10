@@ -31,10 +31,20 @@ class AttachmentService
     public static function sanitizeName(string $name): string
     {
         $name = basename(str_replace('\\', '/', $name));
-        $name = preg_replace('/[\x00-\x1f\x7f]+/', '', $name) ?? '';
-        $name = trim($name);
+        // Control characters, C1 controls, zero-width and bidirectional-override characters (they can make a name look like another one).
+        $clean = preg_replace('/[\x00-\x1f\x7f\x{0080}-\x{009F}\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{FEFF}]+/u', '', $name);
+        $name = trim($clean ?? preg_replace('/[^\x20-\x7e]/', '', $name) ?? '');
+        if ($name === '' || $name === '.' || $name === '..') {
+            return 'file';
+        }
+        if (mb_strlen($name) <= 120) {
+            return $name;
+        }
+        // Shorten the stem, never the extension: the extension decides whether the file is allowed at all.
+        $ext = pathinfo($name, PATHINFO_EXTENSION);
+        $ext = $ext !== '' && strlen($ext) <= 10 ? '.'.$ext : '';
 
-        return $name === '' || $name === '.' || $name === '..' ? 'file' : mb_substr($name, 0, 120);
+        return mb_substr($name, 0, 120 - strlen($ext)).$ext;
     }
 
     public function add(Model $target, UploadedFile $file, User $by): Attachment
@@ -68,11 +78,16 @@ class AttachmentService
         $stored = Str::uuid().'.'.$ext;
         Storage::disk('local')->put("attachments/{$type}/{$target->id}/{$stored}", $content);
 
-        $a = Attachment::create([
-            'attachable_type' => $type, 'attachable_id' => $target->id, 'project_id' => $target->project_id,
-            'original_name' => $name, 'stored_name' => $stored, 'kind' => $kind, 'mime' => $mime,
-            'bytes' => strlen($content), 'sha256' => hash('sha256', $content), 'uploaded_by' => $by->id,
-        ]);
+        try {
+            $a = Attachment::create([
+                'attachable_type' => $type, 'attachable_id' => $target->id, 'project_id' => $target->project_id,
+                'original_name' => $name, 'stored_name' => $stored, 'kind' => $kind, 'mime' => $mime,
+                'bytes' => strlen($content), 'sha256' => hash('sha256', $content), 'uploaded_by' => $by->id,
+            ]);
+        } catch (\Throwable $e) {
+            Storage::disk('local')->delete("attachments/{$type}/{$target->id}/{$stored}"); // never leave an orphan file behind
+            throw $e;
+        }
         Audit::record('attachment.add', $a, 'allowed', ['name' => $name, 'bytes' => strlen($content), 'target' => "{$type}:{$target->id}"], $by->id);
 
         return $a;

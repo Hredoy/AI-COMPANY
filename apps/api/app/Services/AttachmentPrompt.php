@@ -20,6 +20,9 @@ class AttachmentPrompt
     {
         $safe = preg_replace('/[^A-Za-z0-9._-]/', '_', $name) ?? 'file';
         $safe = preg_replace('/^\.+/', '_', $safe) ?? $safe; // never hidden: nothing may replace the .gitignore next to it
+        if (preg_match('/^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i', $safe)) {
+            $safe = '_'.$safe; // a Windows device name: a copy to it would silently go nowhere
+        }
 
         return trim($safe, '._') === '' ? 'file' : mb_substr($safe, 0, 120);
     }

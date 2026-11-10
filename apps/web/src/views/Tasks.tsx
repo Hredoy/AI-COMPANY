@@ -75,6 +75,7 @@ export function TasksView({ canWrite, role = canWrite ? 'manager' : 'viewer' }: 
       {canWrite && <CreateTaskForm projects={projects} onCreate={(pid, body, files) => act(async () => {
         const r = await apiPost<{ data: { id: string } }>(`/projects/${pid}/tasks`, body);
         const problems = await attachAll('tasks', r.data.id, files);
+        if (problems.length > 0) await load(); // the task exists, so show it even though a file failed
         if (problems.length > 0) throw new Error(`Task created, but some files could not be attached: ${problems.join('; ')}`);
       })} />}
       {tasks === null && !error && <p className="p-2 text-slate-400">Loading…</p>}

@@ -117,6 +117,7 @@ export function MeetingsView({ canWrite, isCeo, turnDelayMs = 600 }: { canWrite:
           const r = await apiPost<{ data: MeetingSummary }>(`/projects/${pid}/meetings`, body);
           setSelected(r.data.id);
           const problems = await attachAll('meetings', r.data.id, files);
+          if (problems.length > 0) { await loadList(); await loadDetail(r.data.id); } // the meeting exists, so show it even though a file failed
           if (problems.length > 0) throw new Error(`Meeting created, but some files could not be attached: ${problems.join('; ')}`);
         })} />}
         <ul className="mt-2 space-y-1">

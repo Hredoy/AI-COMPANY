@@ -80,6 +80,7 @@ export function AttachmentsPanel({ kind, targetId, canAdd, canRemove }: PanelPro
   const [error, setError] = useState<string | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [removing, setRemoving] = useState<string | null>(null);
   const alive = useRef(true);
   const seq = useRef(0);
 
@@ -95,6 +96,8 @@ export function AttachmentsPanel({ kind, targetId, canAdd, canRemove }: PanelPro
 
   useEffect(() => {
     alive.current = true;
+    // A different task or meeting: never keep showing (or offering to remove) the previous one's files.
+    setItems(null); setError(null); setProblems([]); setBusy(false); setRemoving(null);
     void load();
     return () => { alive.current = false; };
   }, [load]);
@@ -109,7 +112,9 @@ export function AttachmentsPanel({ kind, targetId, canAdd, canRemove }: PanelPro
     await load();
   };
   const remove = async (a: Attachment) => {
-    try { await deleteAttachment(a.id); await load(); } catch (e) { if (alive.current) setError(messageOf(e)); }
+    if (removing) return;
+    setRemoving(a.id);
+    try { await deleteAttachment(a.id); await load(); } catch (e) { if (alive.current) setError(messageOf(e)); } finally { if (alive.current) setRemoving(null); }
   };
   const download = async (a: Attachment) => {
     try { await downloadAttachment(a); } catch (e) { if (alive.current) setError(messageOf(e)); }
@@ -126,7 +131,7 @@ export function AttachmentsPanel({ kind, targetId, canAdd, canRemove }: PanelPro
             <li key={a.id} className="flex flex-wrap items-center gap-2">
               <button type="button" aria-label={`Download ${a.name}`} onClick={() => void download(a)} className="text-indigo-300 underline">{a.name}</button>
               <span className="text-xs text-slate-400">{`${formatSize(a.bytes)} · ${a.kind}`}</span>
-              {canRemove && <button type="button" aria-label={`Remove ${a.name}`} onClick={() => void remove(a)} className="text-xs text-slate-400 hover:text-red-300">Remove</button>}
+              {canRemove && <button type="button" aria-label={`Remove ${a.name}`} onClick={() => void remove(a)} disabled={removing !== null} className="text-xs text-slate-400 hover:text-red-300">Remove</button>}
             </li>
           ))}
         </ul>

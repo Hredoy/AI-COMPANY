@@ -134,10 +134,12 @@ export async function runSession(job: Job, d: LifecycleDeps): Promise<SessionOut
     try {
       if (!d.copyAttachments) throw new Error('no attachment copier configured');
       await d.copyAttachments(job.attachments, job.worktreePath);
-    } catch {
-      await go('failed', { reason: 'attachments' });
+    } catch (e) {
+      // The reason names the file and the cause so the person who sees the failed task can fix it.
+      await go('failed', { reason: `attachments: ${(e as Error).message}`.slice(0, 200) });
       d.signal?.removeEventListener('abort', onShutdown);
-      await d.git.remove(job.worktreePath, { force: false }).catch(() => {}); // a clean worktree is not worth keeping
+      // A freshly created worktree is empty and not worth keeping; a reused or resumed one may hold committed work.
+      if (!reuse && !job.resume) await d.git.remove(job.worktreePath, { force: false }).catch(() => {});
       return finish('failed', 'attachments');
     }
   }
