@@ -242,6 +242,7 @@ class MeetingService
         $system = ChatService::systemFor($speaker)."\n\nYou are in a meeting titled \"{$m->title}\".\nGoal: {$m->goal}\nParticipants: {$who}\n"
             ."This is round {$round} of {$m->rounds}. Speak in at most about 120 words, build on what others said, and be concrete.";
         $system .= $this->notes($m, $speaker);
+        $system .= $this->attachments($m);
         $transcript = MeetingMessage::where('meeting_id', $m->id)->where('status', 'ok')->where('kind', 'turn')->orderBy('seq')->with('employee:id,employee_id,name')->get()
             ->map(fn (MeetingMessage $x) => "[{$x->employee->employee_id} {$x->employee->name}] {$x->body}")->implode("\n");
         $prompt = ($transcript !== '' ? "Meeting so far:\n{$transcript}\n\n" : "Nobody has spoken yet.\n\n")."It is your turn, {$speaker->name}.";
@@ -252,6 +253,18 @@ class MeetingService
             report($e);
 
             return Reply::failed('The turn could not be produced.');
+        }
+    }
+
+    /** Text files attached to the meeting (capped, marked untrusted) and a list of the rest; empty on any failure. */
+    private function attachments(Meeting $m): string
+    {
+        try {
+            return app(\App\Services\AttachmentPrompt::class)->forMeeting($m);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return '';
         }
     }
 
