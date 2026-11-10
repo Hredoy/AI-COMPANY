@@ -23,12 +23,12 @@ export function Nameplate({ info, dimmed = false }: { info: PlateInfo; dimmed?: 
   return (
     <group ref={anchor} position={[0, 2.5, 0]}>
       <Html center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
-        <div className={`flex flex-col items-center gap-0.5 whitespace-nowrap ${dimmed ? 'opacity-25' : ''}`} title={info.full || `${info.name}, ${info.role}`}>
+        <div className={`flex flex-col items-center gap-0.5 whitespace-nowrap ${dimmed ? 'opacity-25' : ''}`}>
           {(detail === 'full' || detail === 'bubble') && info.bubble && (
-            <div className="pointer-events-auto max-w-[200px] truncate rounded-md bg-white px-1.5 py-0.5 text-[10px] font-medium text-[#0f172a]">{info.bubble}</div>
+            <div className="pointer-events-none max-w-[200px] truncate rounded-md bg-white px-1.5 py-0.5 text-[10px] font-medium text-[#0f172a]">{info.bubble}</div>
           )}
           {detail !== 'dot' ? (
-            <div className="pointer-events-auto flex max-w-[220px] items-center gap-1 rounded-full bg-[#0f172a] px-2 py-0.5 text-[10px] text-white">
+            <div className="pointer-events-none flex max-w-[220px] items-center gap-1 rounded-full bg-[#0f172a] px-2 py-0.5 text-[10px] text-white">
               <span className={`inline-block h-1.5 w-1.5 rounded-full ${DOT[info.dot]}`} />
               <span className="truncate font-semibold">{info.name}</span>
               {detail === 'full' && <span className="truncate text-[#cbd5e1]">· {info.role}</span>}

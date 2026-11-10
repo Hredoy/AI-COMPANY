@@ -66,3 +66,13 @@ describe('buildMinimap', () => {
     expect(m.viewBox.h).toBeGreaterThan(0);
   });
 });
+
+describe('buildMinimap: standing spots match the 3D scene', () => {
+  it('never draws a standing person inside a wall, even for a desk at the edge of its room', () => {
+    const edge: SceneModel = { rooms: [room('engineering', 'work', -2.6, 5, -3, 4.15)], seats: [seat('BE-001', 'engineering', 4.83, 0)] };
+    const d = buildMinimap(edge, {}, true).dots[0]!;
+    const b = edge.rooms[0]!.bounds;
+    expect(d.x).toBeGreaterThan(b.x0 + 0.4);
+    expect(d.x).toBeLessThan(b.x1 - 0.4);
+  });
+});

@@ -111,3 +111,11 @@ describe('routes between neighbouring rooms', () => {
     expect(doorsOf(ROOMS).filter((d) => d.key === 'lobby')).toHaveLength(1); // its west wall is the building's outer wall
   });
 });
+
+describe('buildNavGrid with no rooms', () => {
+  it('gives a tiny empty grid instead of crashing, so an office with no layout still renders', () => {
+    const g = buildNavGrid([]);
+    expect(g.w * g.h).toBeLessThan(10);
+    expect(findPath(g, { x: 0, z: 0 }, { x: 3, z: 3 })).toEqual([{ x: 0, z: 0 }, { x: 3, z: 3 }]);
+  });
+});

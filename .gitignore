@@ -28,3 +28,7 @@ config/profiles.json
 
 # Service logs (supervisor)
 /logs/
+
+# Scratch screenshots in the web root
+/apps/web/*.png
+/apps/web/x

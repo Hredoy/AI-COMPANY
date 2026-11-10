@@ -96,7 +96,7 @@ function Person({ seat, state, loaded, scene, grid, registry, meet, shadows, onS
 
   const info = plateFor(seat.name, seat.role, state, loaded);
   return (
-    <group ref={group} position={[dest.x, 0, dest.z]} rotation={[0, yaw.current, 0]} onClick={(e) => { e.stopPropagation(); onSelect?.(seat.employeeId); }} onPointerOver={(e) => { e.stopPropagation(); hoverCursor(true); }} onPointerOut={() => hoverCursor(false)}>
+    <group ref={group} position={[dest.x, 0, dest.z]} rotation={[0, yaw.current, 0]} onClick={(e) => { if (e.delta > 3) return; e.stopPropagation(); onSelect?.(seat.employeeId); }} onPointerMove={(e) => { e.stopPropagation(); hoverCursor(true); }}>
       {selected && <SelectionRing />}
       <Character params={seat.avatar} pose={pose} anim={anim} speaking={loaded && isSpeaking(state)} shadows={shadows} dimmed={dimmed} />
       <Nameplate info={info} dimmed={dimmed} />
@@ -220,8 +220,14 @@ export function OfficeCanvas({ scene, states, loaded, quality, onFrameSamples, o
       camera={{ position: [0, 21, 22], fov: 40 }}
       dpr={shadows ? [1, 1.75] : [1, 1]}
       gl={{ antialias: shadows, toneMapping: ACESFilmicToneMapping }}
-      onPointerMissed={() => onSelect?.(null)}
+      onPointerMissed={(e) => { if (e.button === 0) onSelect?.(null); }}
+      onPointerLeave={resetCursor}
     >
+      {/* Catches the pointer anywhere that is not a person, so the pointer cursor always clears (an object removed while hovered sends no pointer-out). */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.05, 0]} onPointerMove={() => hoverCursor(false)}>
+        <planeGeometry args={[120, 90]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
       <color attach="background" args={['#dfe6ef']} />
       <hemisphereLight args={['#ffffff', '#cdbfa6', 1.1]} />
       <directionalLight

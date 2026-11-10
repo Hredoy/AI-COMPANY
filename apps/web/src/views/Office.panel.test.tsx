@@ -76,7 +76,7 @@ describe('Office: select and inspect', () => {
   it('Open chat and View tasks switch the page', () => {
     render(<Office />);
     fireEvent.click(screen.getByText('pick Ada'));
-    fireEvent.click(screen.getByRole('button', { name: 'Open chat with Ada Lovelace' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open chat' }));
     expect(useApp.getState().view).toBe('chat');
     useApp.setState({ view: 'office' });
     fireEvent.click(screen.getByRole('button', { name: 'View tasks' }));

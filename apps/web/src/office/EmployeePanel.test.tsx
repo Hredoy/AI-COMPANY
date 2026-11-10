@@ -10,8 +10,8 @@ const base: EmployeeState = {
   origin: 'worker-manager', since: '2026-11-10T10:05:00Z', last_heartbeat: '', updated_at: '', prev_status: null,
 };
 const st = (o: Partial<EmployeeState>): EmployeeState => ({ ...base, ...o });
-const show = (state: EmployeeState | undefined, loaded = true, h: Partial<{ onClose: () => void; onOpenChat: () => void; onOpenTasks: () => void }> = {}) =>
-  render(<EmployeePanel person={person} state={state} loaded={loaded} onClose={h.onClose ?? (() => {})} onOpenChat={h.onOpenChat ?? (() => {})} onOpenTasks={h.onOpenTasks ?? (() => {})} />);
+const show = (state: EmployeeState | undefined, loaded = true, h: Partial<{ onClose: () => void; onOpenChat: () => void; onOpenTasks: () => void; connection: 'live' | 'reconnecting' | 'stale'; placed: boolean }> = {}) =>
+  render(<EmployeePanel person={person} state={state} loaded={loaded} connection={h.connection ?? 'live'} placed={h.placed ?? true} onClose={h.onClose ?? (() => {})} onOpenChat={h.onOpenChat ?? (() => {})} onOpenTasks={h.onOpenTasks ?? (() => {})} />);
 
 describe('EmployeePanel', () => {
   it('shows who the person is', () => {
@@ -74,10 +74,41 @@ describe('EmployeePanel', () => {
     const onClose = vi.fn(), onOpenChat = vi.fn(), onOpenTasks = vi.fn();
     show(undefined, true, { onClose, onOpenChat, onOpenTasks });
     fireEvent.click(screen.getByRole('button', { name: 'Close panel' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Open chat with Ada Lovelace' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open chat' }));
     fireEvent.click(screen.getByRole('button', { name: 'View tasks' }));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onOpenChat).toHaveBeenCalledTimes(1);
     expect(onOpenTasks).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('EmployeePanel (review fixes)', () => {
+  it('says plainly that what it shows is the last known state when the feed is not live', () => {
+    show(st({ status: 'working', activity: 'x' }), true, { connection: 'stale' });
+    expect(screen.getByText(/Last known state/i)).toHaveTextContent(/feed is stale/i);
+    document.body.innerHTML = '';
+    show(st({ status: 'working', activity: 'x' }), true, { connection: 'reconnecting' });
+    expect(screen.getByText(/Last known state/i)).toHaveTextContent(/reconnecting/i);
+  });
+
+  it('says nothing extra when the feed is live', () => {
+    show(st({ status: 'working', activity: 'x' }), true, { connection: 'live' });
+    expect(screen.queryByText(/Last known state/i)).toBeNull();
+  });
+
+  it('notes when the person has no desk in the office', () => {
+    show(undefined, true, { placed: false });
+    expect(screen.getByText(/not placed in the office/i)).toBeInTheDocument();
+  });
+
+  it('takes keyboard focus when it opens and gives it back to where it was when it closes', () => {
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    const { unmount } = show(undefined);
+    expect(screen.getByRole('region', { name: 'Employee details' })).toHaveFocus();
+    unmount();
+    expect(opener).toHaveFocus();
+    opener.remove();
   });
 });
