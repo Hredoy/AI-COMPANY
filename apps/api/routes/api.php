@@ -27,6 +27,7 @@ use App\Http\Controllers\LlmController;
 use App\Http\Controllers\MeetingController;
 use App\Http\Controllers\MemoryController;
 use App\Http\Controllers\PlaybookController;
+use App\Http\Controllers\UsageController;
 use App\Http\Controllers\MfaController;
 use Illuminate\Support\Facades\Route;
 
@@ -133,6 +134,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/employees/{code}/conversation', [ChatController::class, 'forEmployee'])->where('code', '[A-Z]+-[0-9]{3,}');
             Route::post('/conversations/{conversation}/messages', [ChatController::class, 'post'])->whereUuid('conversation');
             Route::post('/projects/{project}/tasks', [TaskController::class, 'store'])->whereUuid('project');
+            Route::get('/usage', [UsageController::class, 'index']);
             Route::post('/playbooks', [PlaybookController::class, 'store']);
             Route::post('/playbooks/{playbook}/instantiate', [PlaybookController::class, 'instantiate'])->whereUuid('playbook');
             Route::delete('/playbooks/{playbook}', [PlaybookController::class, 'destroy'])->whereUuid('playbook');

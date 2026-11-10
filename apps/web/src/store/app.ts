@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { AuthUser } from '@aico/shared-types';
 
-export type View = 'office' | 'tasks' | 'playbooks' | 'chat' | 'meetings' | 'memory' | 'command' | 'comms' | 'llms';
+export type View = 'office' | 'tasks' | 'playbooks' | 'chat' | 'meetings' | 'memory' | 'command' | 'comms' | 'usage' | 'llms';
 
 interface AppState {
   view: View;

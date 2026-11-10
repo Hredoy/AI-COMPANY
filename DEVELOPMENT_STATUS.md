@@ -114,6 +114,12 @@ Limits:
 - After an unknown-outcome merge that actually succeeded, the approval shows voided although the code merged.
 - Orphaned or closed PR: close it on GitHub, then Open PR again; Refresh does not pick up a reopened PR.
 
+## Phase 12e-3 - Cost and usage (status)
+- `GET /api/v1/usage?from=YYYY-MM-DD&to=YYYY-MM-DD` (CEO, admin, manager; default last 30 days; at most 366 days; both ends inclusive, UTC days) adds up the three places cost is recorded: task sessions (`agent_sessions.cost_cents`), direct chat and meeting turns. Returns total, split by source, by employee (biggest first), by project (chat has no project) and by day. No migration.
+- Web: "Cost & usage" under Company (hidden from viewers): date range, total, source split, tables by employee/project/day, with a note that these are the model's own estimates, not a bill.
+- Limits: **no per-model breakdown** because the model name is never recorded (needs the worker to report it per session first). A session's whole cost counts on the day it was created, not per cost event. Meeting/chat cost is only what the responders reported. Not opened in a browser or checked against real data yet.
+- Tests: API `UsageTest` (4); web `Usage.test.tsx` (5) + nav test. Suites: API 533, web 370.
+
 ## Phase 12e-2 - Playbooks (status)
 - A playbook is a saved, ordered list of 1-20 task blueprints (title, description, coding/qa, priority). `GET /api/v1/playbooks[/id]` for everyone signed in; create, delete and `POST /playbooks/{id}/instantiate {project_id}` for CEO, admin and manager. Names are unique ignoring case. Instantiating makes ordinary tasks in `created` state, in step order, each noting "step i of n" in its description; it is all-or-nothing and audited (`playbook.create/instantiate/delete`). Nothing is planned, assigned or dispatched, so the existing approval gates are untouched. Deleting a playbook keeps the tasks made from it.
 - Web: new "Playbooks" entry under Workspace; list with ordered steps, project picker + Start, and a create form (one step per line, `qa:` prefix for QA tasks).

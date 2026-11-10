@@ -7,13 +7,19 @@ describe('navigation model', () => {
     expect(g.map((x) => x.group)).toEqual(['Workspace', 'Knowledge', 'Company', 'Admin']);
     expect(g[0]!.items.map((i) => i.label)).toEqual(['Virtual Office', 'Tasks', 'Playbooks', 'Meetings', 'Chat']);
     expect(g[1]!.items.map((i) => i.label)).toEqual(['Memory']);
-    expect(g[2]!.items.map((i) => i.label)).toEqual(['Command Center', 'Communication']);
+    expect(g[2]!.items.map((i) => i.label)).toEqual(['Command Center', 'Communication', 'Cost & usage']);
     expect(g[3]!.items.map((i) => i.label)).toEqual(['LLMs']);
   });
 
   it('shows LLMs (the Admin group) to ceo and admin only, and drops an empty group', () => {
     for (const role of ['ceo', 'admin']) expect(groupedNav(role).some((x) => x.group === 'Admin')).toBe(true);
     for (const role of ['manager', 'viewer', 'nobody']) expect(groupedNav(role).some((x) => x.group === 'Admin')).toBe(false);
+  });
+
+  it('shows Cost & usage to ceo, admin and manager but not viewers', () => {
+    const sees = (role: string) => groupedNav(role).flatMap((g) => g.items).some((i) => i.id === 'usage');
+    for (const role of ['ceo', 'admin', 'manager']) expect(sees(role)).toBe(true);
+    for (const role of ['viewer', 'nobody']) expect(sees(role)).toBe(false);
   });
 
   it('every view id appears exactly once and has a title', () => {

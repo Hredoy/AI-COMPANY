@@ -1,6 +1,6 @@
 import type { View } from '../store/app';
 
-export type IconName = 'office' | 'tasks' | 'playbooks' | 'meetings' | 'chat' | 'memory' | 'command' | 'comms' | 'llms';
+export type IconName = 'office' | 'tasks' | 'playbooks' | 'meetings' | 'chat' | 'memory' | 'command' | 'comms' | 'usage' | 'llms';
 export type NavGroup = 'Workspace' | 'Knowledge' | 'Company' | 'Admin';
 
 export interface NavItem {
@@ -21,6 +21,7 @@ export const NAV: NavItem[] = [
   { id: 'memory', label: 'Memory', group: 'Knowledge', icon: 'memory' },
   { id: 'command', label: 'Command Center', group: 'Company', icon: 'command' },
   { id: 'comms', label: 'Communication', group: 'Company', icon: 'comms' },
+  { id: 'usage', label: 'Cost & usage', group: 'Company', icon: 'usage', roles: ['ceo', 'admin', 'manager'] },
   { id: 'llms', label: 'LLMs', group: 'Admin', icon: 'llms', roles: ['ceo', 'admin'] },
 ];
 
