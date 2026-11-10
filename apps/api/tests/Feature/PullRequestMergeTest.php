@@ -15,11 +15,13 @@ use App\Models\User;
 use App\Services\GitHub\FakeGitHubClient;
 use App\Services\GitHub\GitHubClient;
 use App\Services\GitHub\GitHubError;
+use App\Services\GitHub\HttpGitHubClient;
 use App\Services\GitHub\NullGitHubClient;
 use App\Services\GitHub\PullRequestRefused;
 use App\Services\GitHub\PullRequestService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class PullRequestMergeTest extends TestCase
@@ -46,13 +48,17 @@ class PullRequestMergeTest extends TestCase
     private function pr(bool $protected = true): PullRequest
     {
         $p = Project::firstOrCreate(['key' => 'ERP'], ['name' => 'ERP']);
-        $r = ProjectRepository::firstOrCreate(['project_id' => $p->id, 'full_name' => 'acme/erp'], ['provider' => 'github', 'protected_branches' => $protected ? ['main'] : ['release'], 'default_branch' => 'main']);
+        $r = ProjectRepository::firstOrCreate(['project_id' => $p->id, 'full_name' => 'acme/erp'], ['provider' => 'github', 'protected_branches' => ['main'], 'default_branch' => 'main']);
         $t = Task::create(['project_id' => $p->id, 'origin' => 'api', 'title' => 'Fix login', 'description' => 'd', 'task_class' => 'coding', 'priority' => 3, 'status' => 'awaiting_approval', 'fingerprint' => sha1(uniqid())]);
         $d = Department::firstOrCreate(['key' => 'engineering'], ['name' => 'Engineering']);
         $e = Employee::firstOrCreate(['employee_id' => 'BE-001'], ['name' => 'x', 'role' => 'Dev', 'department_id' => $d->id, 'status' => 'active']);
         AgentSession::create(['employee_id' => $e->id, 'project_id' => $p->id, 'repository_id' => $r->id, 'task_id' => $t->id, 'task_ref' => 'T', 'idempotency_key' => uniqid(), 'worktree_path' => 'w', 'branch' => 'feature/fix-login', 'status' => 'completed']);
         $this->as('manager');
         $id = $this->postJson("/api/v1/tasks/{$t->id}/pull-requests")->assertCreated()->json('data.id');
+        if (! $protected) {
+            // PRs open against the default branch, which is always protected; move the default so 'main' is not.
+            $r->update(['default_branch' => 'release', 'protected_branches' => ['release']]);
+        }
 
         return PullRequest::findOrFail($id);
     }
@@ -95,7 +101,7 @@ class PullRequestMergeTest extends TestCase
             ->assertJsonPath('data.approval.payload.base', 'main')
             ->assertJsonPath('data.approval.payload.number', 1);
         $a = ApprovalRequest::findOrFail($r->json('data.approval.id'));
-        $this->assertSame("pr-merge:{$pr->id}:fakesha1", $a->idempotency_key);
+        $this->assertSame("pr-merge:{$pr->id}:fakesha1:0", $a->idempotency_key);
         $this->assertSame([], $this->merges());
         $this->assertSame('open', $pr->fresh()->status);
         $this->assertDatabaseHas('audit_logs', ['action' => 'pr.merge.request']);
@@ -195,24 +201,22 @@ class PullRequestMergeTest extends TestCase
     public function test_github_error_returns_pr_to_open_with_redacted_error(): void
     {
         $pr = $this->pr(false);
-        $this->gh->headSha = 'fakesha1';
-        $fail = new class extends FakeGitHubClient
-        {
-            public function mergePullRequest(string $fullName, int $number, string $sha): array
-            {
-                $this->calls[] = ['mergePullRequest', $fullName, $number, $sha];
-                throw new GitHubError('Merge conflict [redacted]', 409);
-            }
-        };
-        $fail->calls = $this->gh->calls;
-        $this->gh = $fail;
-        $this->app->instance(GitHubClient::class, $fail);
+        $token = 'ghp_abcdefghijklmnopqrstuvwxyz0123456789';
+        Http::fake([
+            'api.github.com/repos/acme/erp/pulls/1/merge' => Http::response(['message' => "Merge conflict for $token and configured-secret"], 409),
+            'api.github.com/repos/acme/erp/pulls/1' => Http::response(['state' => 'open', 'merged' => false, 'html_url' => 'u', 'head' => ['sha' => 'fakesha1'], 'base' => ['ref' => 'main']]),
+        ]);
+        $this->app->instance(GitHubClient::class, new HttpGitHubClient('https://api.github.com', 'configured-secret'));
         $r = $this->postJson("/api/v1/pull-requests/{$pr->id}/merge")->assertStatus(502)->assertJsonPath('error.code', 'github_error');
         $this->assertStringNotContainsString('ghp_', $r->getContent());
+        $this->assertStringNotContainsString('configured-secret', $r->getContent());
         $pr->refresh();
         $this->assertSame('open', $pr->status);
-        $this->assertSame('Merge conflict [redacted]', $pr->merge_error);
-        $this->assertCount(1, $this->merges());
+        $this->assertStringContainsString('Merge conflict', $pr->merge_error);
+        $this->assertStringNotContainsString('ghp_', $pr->merge_error);
+        $this->assertStringNotContainsString('configured-secret', $pr->merge_error);
+        $this->assertStringNotContainsString('ghp_', (string) DB::table('audit_logs')->pluck('meta')->implode(' '));
+        Http::assertSent(fn ($req) => str_ends_with($req->url(), '/pulls/1/merge') && $req['sha'] === 'fakesha1');
     }
 
     public function test_null_client_is_503_and_nothing_merged(): void
@@ -239,19 +243,140 @@ class PullRequestMergeTest extends TestCase
         // A pending (undecided) approval or one for a different sha is not enough either.
         $id = $this->postJson("/api/v1/pull-requests/{$pr->id}/merge")->json('data.approval.id');
         $a = ApprovalRequest::find($id);
-        $forged = ApprovalRequest::create(['type' => 'pr_merge', 'status' => 'approved', 'payload' => ['pr_id' => $pr->id, 'head_sha' => 'othersha'], 'idempotency_key' => 'x']);
-        $otherPr = ApprovalRequest::create(['type' => 'pr_merge', 'status' => 'approved', 'payload' => ['pr_id' => 'not-this-pr', 'head_sha' => 'fakesha1'], 'idempotency_key' => 'y']);
-        foreach ([$a, $forged, $otherPr] as $bad) {
+        $ceo = User::factory()->create(['role' => 'ceo']);
+        $mk = fn (array $payload, ?string $decidedBy) => ApprovalRequest::create(['type' => 'pr_merge', 'status' => 'approved', 'decided_by' => $decidedBy, 'payload' => $payload, 'idempotency_key' => uniqid()]);
+        $undecided = $mk(['pr_id' => $pr->id, 'head_sha' => 'fakesha1'], null);
+        $byManager = $mk(['pr_id' => $pr->id, 'head_sha' => 'fakesha1'], $manager->id);
+        $otherPr = $mk(['pr_id' => 'not-this-pr', 'head_sha' => 'fakesha1'], $ceo->id);
+        foreach ([$a, $undecided, $byManager, $otherPr] as $bad) {
             try {
                 $svc->executeMerge($pr, $manager, $bad);
                 $this->fail('bad approval accepted');
             } catch (PullRequestRefused $e) {
                 $this->assertSame('approval_required', $e->errorCode);
+                $this->assertSame(403, $e->httpStatus);
             }
         }
+        $stale = $mk(['pr_id' => $pr->id, 'head_sha' => 'othersha'], $ceo->id);
+        try {
+            $svc->executeMerge($pr, $manager, $stale);
+            $this->fail('stale approval accepted');
+        } catch (PullRequestRefused $e) {
+            $this->assertSame('head_changed', $e->errorCode);
+            $this->assertSame(409, $e->httpStatus);
+        }
+        $this->assertSame('rejected', $stale->fresh()->status);
+        $this->assertSame('head_changed', $stale->fresh()->payload['void_reason']);
         $this->assertSame([], $this->merges());
         $this->assertSame('open', $pr->fresh()->status);
         $this->assertDatabaseHas('audit_logs', ['action' => 'pr.merge', 'outcome' => 'denied']);
+    }
+
+    public function test_failed_github_merge_voids_approval_and_needs_new_decision(): void
+    {
+        $pr = $this->pr();
+        $id = $this->postJson("/api/v1/pull-requests/{$pr->id}/merge")->json('data.approval.id');
+        $this->gh->failWith = new GitHubError('Server error', 500);
+        $this->as('ceo');
+        $this->postJson("/api/v1/approvals/$id/approve")->assertStatus(502)->assertJsonPath('error.code', 'github_error')
+            ->assertJsonPath('data.id', $id);
+        $a = ApprovalRequest::find($id);
+        $this->assertSame('rejected', $a->status);
+        $this->assertSame('github_error', $a->payload['void_reason']);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'approval.approve', 'subject_id' => $id]);
+        $this->gh->failWith = null;
+        $this->postJson("/api/v1/approvals/$id/approve")->assertStatus(409);
+        $this->assertSame([], $this->merges());
+        // Retry = a new request, a new pending approval for the same sha, a new CEO decision.
+        $this->as('manager');
+        $r = $this->postJson("/api/v1/pull-requests/{$pr->id}/merge")->assertStatus(202);
+        $new = ApprovalRequest::find($r->json('data.approval.id'));
+        $this->assertNotSame($id, $new->id);
+        $this->assertSame("pr-merge:{$pr->id}:fakesha1:1", $new->idempotency_key);
+        $this->assertSame([], $this->merges());
+        $this->as('ceo');
+        $this->postJson("/api/v1/approvals/{$new->id}/approve")->assertOk()->assertJsonPath('pull_request.status', 'merged');
+        $this->assertCount(1, $this->merges());
+    }
+
+    public function test_approve_after_refresh_sha_change_is_refused(): void
+    {
+        $pr = $this->pr();
+        $id = $this->postJson("/api/v1/pull-requests/{$pr->id}/merge")->json('data.approval.id');
+        $this->gh->headSha = 'pushedsha2';
+        $this->postJson("/api/v1/pull-requests/{$pr->id}/refresh")->assertOk()->assertJsonPath('data.head_sha', 'pushedsha2');
+        $this->assertSame('head_changed', ApprovalRequest::find($id)->payload['void_reason']);
+        $this->as('ceo');
+        $this->postJson("/api/v1/approvals/$id/approve")->assertStatus(409)->assertJsonPath('error.code', 'head_changed');
+        $this->assertSame('rejected', ApprovalRequest::find($id)->status);
+        $this->assertSame([], $this->merges());
+    }
+
+    public function test_base_retarget_is_refused_and_voids_approval(): void
+    {
+        $pr = $this->pr();
+        $id = $this->postJson("/api/v1/pull-requests/{$pr->id}/merge")->json('data.approval.id');
+        $this->gh->base = 'develop';
+        $this->as('ceo');
+        $this->postJson("/api/v1/approvals/$id/approve")->assertStatus(409)->assertJsonPath('error.code', 'base_changed');
+        $this->assertSame('develop', $pr->fresh()->base_branch);
+        $this->assertSame('rejected', ApprovalRequest::find($id)->status);
+        $this->assertSame([], $this->merges());
+        // Unprotected PR retargeted onto the protected default branch: refused, then the next request needs approval.
+        $pr2 = $this->pr(false);
+        $this->gh->base = 'release';
+        $this->postJson("/api/v1/pull-requests/{$pr2->id}/merge")->assertStatus(409)->assertJsonPath('error.code', 'base_changed');
+        $this->assertSame('release', $pr2->fresh()->base_branch);
+        $this->postJson("/api/v1/pull-requests/{$pr2->id}/merge")->assertStatus(202)->assertJsonPath('error.code', 'approval_required');
+        $this->assertSame([], $this->merges());
+    }
+
+    public function test_protection_normalises_names_and_always_covers_default_branch(): void
+    {
+        $pr = $this->pr();
+        $repo = $pr->repository;
+        $svc = app(PullRequestService::class);
+        foreach ([[['refs/heads/main'], 'trunk'], [[' main'], 'trunk'], [[], 'main'], [['release'], 'refs/heads/main']] as [$branches, $default]) {
+            $repo->update(['protected_branches' => $branches, 'default_branch' => $default]);
+            $this->assertTrue($svc->isProtected($pr->fresh()), json_encode([$branches, $default]));
+        }
+        $repo->update(['protected_branches' => ['Main'], 'default_branch' => 'trunk']);
+        $this->assertFalse($svc->isProtected($pr->fresh()));
+        $repo->update(['protected_branches' => ['refs/heads/main'], 'default_branch' => 'trunk']);
+        $this->postJson("/api/v1/pull-requests/{$pr->id}/merge")->assertStatus(202);
+        $this->assertSame([], $this->merges());
+    }
+
+    public function test_protected_branch_globs_are_rejected(): void
+    {
+        $p = Project::firstOrCreate(['key' => 'ERP'], ['name' => 'ERP']);
+        $this->as('admin');
+        foreach (['release/*', 'ma?n'] as $glob) {
+            $this->postJson("/api/v1/projects/{$p->id}/repositories", ['provider' => 'github', 'full_name' => 'acme/x', 'protected_branches' => ['main', $glob]])->assertStatus(422);
+        }
+        $this->postJson("/api/v1/projects/{$p->id}/repositories", ['provider' => 'github', 'full_name' => 'acme/x', 'protected_branches' => ['main', 'release/1.0']])->assertCreated();
+    }
+
+    public function test_task_no_longer_eligible_refuses_and_voids(): void
+    {
+        $pr = $this->pr();
+        $id = $this->postJson("/api/v1/pull-requests/{$pr->id}/merge")->json('data.approval.id');
+        Task::whereKey($pr->task_id)->update(['status' => 'running']);
+        $this->as('ceo');
+        $this->postJson("/api/v1/approvals/$id/approve")->assertStatus(409)->assertJsonPath('error.code', 'invalid_state');
+        $this->assertSame('rejected', ApprovalRequest::find($id)->status);
+        $this->assertSame([], $this->merges());
+    }
+
+    public function test_manager_cannot_approve_budget_or_memory_requests(): void
+    {
+        $budget = ApprovalRequest::create(['type' => 'budget_increase', 'status' => 'pending', 'payload' => ['project_id' => 'x', 'to' => 1]]);
+        $memory = ApprovalRequest::create(['type' => 'memory_note', 'status' => 'pending', 'payload' => []]);
+        $this->as('manager');
+        $this->postJson("/api/v1/approvals/{$budget->id}/approve")->assertForbidden();
+        $this->postJson("/api/v1/approvals/{$memory->id}/approve")->assertForbidden();
+        $this->assertSame('pending', $budget->fresh()->status);
+        $this->assertSame('pending', $memory->fresh()->status);
     }
 
     public function test_reject_keeps_pr_open(): void
@@ -295,6 +420,8 @@ class PullRequestMergeTest extends TestCase
         $a = ApprovalRequest::create(['type' => 'hire', 'status' => 'pending', 'subject_id' => $e->id, 'payload' => ['employee_id' => 'SEO-001']]);
         $this->as('ceo');
         $this->postJson("/api/v1/approvals/{$a->id}/approve")->assertOk();
+        $this->postJson("/api/v1/approvals/{$a->id}/approve")->assertOk(); // idempotent replay: no second audit row
+        $this->assertSame(1, DB::table('audit_logs')->where('action', 'approval.approve')->where('subject_id', $a->id)->count());
         $this->assertDatabaseHas('audit_logs', ['action' => 'approval.approve', 'subject_id' => $a->id, 'outcome' => 'allowed']);
         $this->assertSame('hire', json_decode((string) DB::table('audit_logs')->where('action', 'approval.approve')->where('subject_id', $a->id)->value('meta'), true)['type']);
     }

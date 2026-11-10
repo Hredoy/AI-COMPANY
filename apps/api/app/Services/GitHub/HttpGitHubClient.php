@@ -40,6 +40,7 @@ class HttpGitHubClient implements GitHubClient
             'merged' => (bool) ($json['merged'] ?? false),
             'head_sha' => (string) ($json['head']['sha'] ?? ''),
             'url' => (string) $json['html_url'],
+            'base' => (string) ($json['base']['ref'] ?? ''),
         ];
     }
 
@@ -95,7 +96,7 @@ class HttpGitHubClient implements GitHubClient
 
     private function request(): PendingRequest
     {
-        return Http::withToken($this->token)->acceptJson()->withHeaders(['X-GitHub-Api-Version' => '2022-11-28'])->timeout(15);
+        return Http::withToken($this->token)->acceptJson()->withHeaders(['X-GitHub-Api-Version' => '2022-11-28'])->connectTimeout(5)->timeout(15);
     }
 
     private function url(string $fullName, string $path): string

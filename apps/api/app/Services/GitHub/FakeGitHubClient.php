@@ -16,6 +16,8 @@ class FakeGitHubClient implements GitHubClient
 
     public bool $merged = false;
 
+    public string $base = 'main';
+
     public int $number = 1;
 
     /** Test hook run after the simulated GitHub call succeeds, before it returns. */
@@ -37,7 +39,7 @@ class FakeGitHubClient implements GitHubClient
         $this->maybeFail();
         $this->calls[] = ['getPullRequest', $fullName, $number];
 
-        return ['state' => $this->state, 'merged' => $this->merged, 'head_sha' => $this->headSha, 'url' => "https://github.com/{$fullName}/pull/{$number}"];
+        return ['state' => $this->state, 'merged' => $this->merged, 'head_sha' => $this->headSha, 'url' => "https://github.com/{$fullName}/pull/{$number}", 'base' => $this->base];
     }
 
     public function mergePullRequest(string $fullName, int $number, string $sha): array

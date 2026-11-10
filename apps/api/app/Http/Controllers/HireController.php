@@ -9,6 +9,7 @@ use App\Services\GitHub\PullRequestService;
 use App\Services\HireService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class HireController extends Controller
@@ -39,46 +40,105 @@ class HireController extends Controller
 
     public function approve(Request $request, ApprovalRequest $approval): JsonResponse
     {
+        $ceo = $request->user();
         if ($approval->type === 'pr_merge') {
-            return $this->decided('approve', $approval, $request, fn () => $this->approveMerge($request, $approval));
+            return $this->approveMerge($request, $approval);
+        }
+        if ($approval->type === 'memory_note') {
+            try {
+                $ok = app(\App\Services\Memory\MemoryService::class)->approve($approval, $ceo);
+            } catch (\App\Services\Memory\NoteUnavailableException $e) {
+                return $e->toJsonResponse();
+            }
+            if (! $ok) {
+                return $this->notPending();
+            }
+            Audit::approval($approval, 'approve', $ceo->id);
+
+            return response()->json(['data' => $approval->fresh()]);
         }
 
-        return $this->decided('approve', $approval, $request, fn () => $this->approveOther($request, $approval));
+        return $this->decideLocked($approval, 'approve', $ceo->id, function () use ($approval, $ceo) {
+            if ($approval->type === 'budget_increase') {
+                return app(\App\Services\BudgetService::class)->approveIncrease($approval, $ceo)
+                    ? response()->json(['data' => $approval->fresh()]) : $this->notPending();
+            }
+            $employee = $this->hires->approve($approval, $ceo);
+
+            return $employee ? response()->json(['data' => $employee]) : $this->notPending();
+        });
     }
 
     public function reject(Request $request, ApprovalRequest $approval): JsonResponse
     {
-        return $this->decided('reject', $approval, $request, fn () => $this->rejectAny($request, $approval));
+        $ceo = $request->user();
+        if ($approval->type === 'pr_merge') {
+            // The service audits approval.reject under the approval row lock.
+            return app(PullRequestService::class)->rejectMerge($approval, $ceo)
+                ? response()->json(['data' => $approval->fresh()]) : $this->notPending();
+        }
+        if ($approval->type === 'memory_note') {
+            try {
+                $ok = app(\App\Services\Memory\MemoryService::class)->reject($approval, $ceo);
+            } catch (\App\Services\Memory\NoteUnavailableException $e) {
+                return $e->toJsonResponse();
+            }
+            if (! $ok) {
+                return $this->notPending();
+            }
+            Audit::approval($approval, 'reject', $ceo->id);
+
+            return response()->json(['data' => $approval->fresh()]);
+        }
+
+        return $this->decideLocked($approval, 'reject', $ceo->id, function () use ($approval, $ceo) {
+            if ($approval->type === 'budget_increase') {
+                app(\App\Services\BudgetService::class)->rejectIncrease($approval, $ceo);
+            } else {
+                $this->hires->reject($approval, $ceo);
+            }
+
+            return response()->json(['data' => $approval->fresh()]);
+        });
     }
 
-    /** Audits every approve/reject that this CEO actually decided (pending before, decided by them after). */
-    private function decided(string $verb, ApprovalRequest $approval, Request $request, \Closure $fn): JsonResponse
+    /**
+     * For services that are idempotent on replay (hire, budget): hold the approval row lock around the decision so the
+     * approval.approve|reject audit is written exactly once, by the call that moved it out of pending.
+     */
+    private function decideLocked(ApprovalRequest $approval, string $verb, string $userId, \Closure $decide): JsonResponse
     {
-        $wasPending = $approval->status === 'pending';
-        try {
-            return $fn();
-        } finally {
-            $now = $approval->fresh();
+        return DB::transaction(function () use ($approval, $verb, $userId, $decide) {
+            $locked = ApprovalRequest::whereKey($approval->id)->lockForUpdate()->first();
+            $wasPending = $locked?->status === 'pending';
+            $response = $decide();
             $target = $verb === 'approve' ? 'approved' : 'rejected';
-            if ($wasPending && $now && $now->status === $target && $now->decided_by === $request->user()->id) {
-                Audit::record("approval.$verb", $approval, 'allowed', ['type' => $approval->type, 'subject_id' => $approval->subject_id], $request->user()->id);
+            if ($wasPending && ApprovalRequest::whereKey($approval->id)->value('status') === $target) {
+                Audit::approval($locked, $verb, $userId);
             }
-        }
+
+            return $response;
+        });
     }
 
     private function approveMerge(Request $request, ApprovalRequest $approval): JsonResponse
     {
-        $error = null;
-        $response = PullRequestController::guard(function () use ($request, $approval) {
-            if (! app(PullRequestService::class)->approveMerge($approval, $request->user())) {
-                return response()->json(['error' => ['code' => 'not_pending', 'message' => 'This request was already decided.']], 409);
+        $prs = app(PullRequestService::class);
+        $response = PullRequestController::guard(function () use ($prs, $request, $approval) {
+            if (! $prs->approveMerge($approval, $request->user())) {
+                $void = $approval->fresh()?->payload['void_reason'] ?? null;
+                if (in_array($void, ['head_changed', 'base_changed'], true)) {
+                    return response()->json(['error' => ['code' => $void, 'message' => 'This merge request no longer matches the pull request and cannot be used.']], 409);
+                }
+
+                return $this->notPending();
             }
 
             return response()->json(['data' => $approval->fresh(), 'pull_request' => PullRequest::find($approval->payload['pr_id'] ?? null)?->toApi()]);
         });
-        if ($response->getStatusCode() >= 400 && $response->getData(true)['error']['code'] !== 'not_pending') {
-            // The approval was decided but the merge did not run: return the error with the current records.
-            $body = $response->getData(true);
+        $body = $response->getData(true);
+        if ($response->getStatusCode() >= 400 && is_array($body) && ($body['error']['code'] ?? null) !== 'not_pending') {
+            // Decided, but the merge did not run: return the error with the current approval and pull request.
             $body['data'] = $approval->fresh();
             $body['pull_request'] = PullRequest::find($approval->payload['pr_id'] ?? null)?->toApi();
             $response->setData($body);
@@ -87,63 +147,8 @@ class HireController extends Controller
         return $response;
     }
 
-    private function approveOther(Request $request, ApprovalRequest $approval): JsonResponse
+    private function notPending(): JsonResponse
     {
-        if ($approval->type === 'memory_note') {
-            try {
-                $ok = app(\App\Services\Memory\MemoryService::class)->approve($approval, $request->user());
-            } catch (\App\Services\Memory\NoteUnavailableException $e) {
-                return $e->toJsonResponse();
-            }
-            if (! $ok) {
-                return response()->json(['error' => ['code' => 'not_pending', 'message' => 'This request was already decided.']], 409);
-            }
-
-            return response()->json(['data' => $approval->fresh()]);
-        }
-        if ($approval->type === 'budget_increase') {
-            if (! app(\App\Services\BudgetService::class)->approveIncrease($approval, $request->user())) {
-                return response()->json(['error' => ['code' => 'not_pending', 'message' => 'This request was already decided.']], 409);
-            }
-
-            return response()->json(['data' => $approval->fresh()]);
-        }
-        $employee = $this->hires->approve($approval, $request->user());
-        if (! $employee) {
-            return response()->json(['error' => ['code' => 'not_pending', 'message' => 'This request was already decided.']], 409);
-        }
-
-        return response()->json(['data' => $employee]);
-    }
-
-    private function rejectAny(Request $request, ApprovalRequest $approval): JsonResponse
-    {
-        if ($approval->type === 'pr_merge') {
-            if (! app(PullRequestService::class)->rejectMerge($approval, $request->user())) {
-                return response()->json(['error' => ['code' => 'not_pending', 'message' => 'This request was already decided.']], 409);
-            }
-
-            return response()->json(['data' => $approval->fresh()]);
-        }
-        if ($approval->type === 'memory_note') {
-            try {
-                $ok = app(\App\Services\Memory\MemoryService::class)->reject($approval, $request->user());
-            } catch (\App\Services\Memory\NoteUnavailableException $e) {
-                return $e->toJsonResponse();
-            }
-            if (! $ok) {
-                return response()->json(['error' => ['code' => 'not_pending', 'message' => 'This request was already decided.']], 409);
-            }
-
-            return response()->json(['data' => $approval->fresh()]);
-        }
-        if ($approval->type === 'budget_increase') {
-            app(\App\Services\BudgetService::class)->rejectIncrease($approval, $request->user());
-
-            return response()->json(['data' => $approval->fresh()]);
-        }
-        $this->hires->reject($approval, $request->user());
-
-        return response()->json(['data' => $approval->fresh()]);
+        return response()->json(['error' => ['code' => 'not_pending', 'message' => 'This request was already decided.']], 409);
     }
 }

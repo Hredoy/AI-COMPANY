@@ -65,7 +65,8 @@ class ProjectController extends Controller
             'full_name' => ['required', 'string', 'regex:/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/', Rule::unique('project_repositories')->where('project_id', $project->id)],
             'default_branch' => ['nullable', 'string', 'max:100'],
             'protected_branches' => ['nullable', 'array'],
-            'protected_branches.*' => ['string', 'max:100'],
+            // Exact branch names only: globs are not evaluated, so reject them rather than silently not protecting.
+            'protected_branches.*' => ['string', 'max:100', 'not_regex:/[*?]/'],
             // A pointer like "cred:name", never a token: reject anything that looks like a raw secret.
             'secret_ref' => ['nullable', 'string', 'max:120', 'regex:/^cred:[A-Za-z0-9_.-]+$/'],
         ]);

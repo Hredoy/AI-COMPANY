@@ -7,7 +7,7 @@ interface GitHubClient
     /** @return array{number:int,url:string,head_sha:string} @throws GitHubError|GitHubUnavailable */
     public function openPullRequest(string $fullName, string $head, string $base, string $title, string $body): array;
 
-    /** @return array{state:string,merged:bool,head_sha:string,url:string} state: open|closed @throws GitHubError|GitHubUnavailable */
+    /** @return array{state:string,merged:bool,head_sha:string,url:string,base:string} state: open|closed; base: base branch ref @throws GitHubError|GitHubUnavailable */
     public function getPullRequest(string $fullName, int $number): array;
 
     /**

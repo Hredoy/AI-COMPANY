@@ -80,11 +80,15 @@ class PullRequestService
         $status = $g['merged'] ? 'merged' : ($g['state'] === 'closed' ? 'closed' : $pr->status);
         $newSha = $g['head_sha'] !== '' ? $g['head_sha'] : $pr->head_sha;
         $changed = $status !== $pr->status || $newSha !== $pr->head_sha;
+        $shaChanged = $newSha !== $pr->head_sha;
         $pr->head_sha = $newSha;
         $pr->status = $status;
         $pr->save();
         if ($changed) {
             Audit::record('pr.refresh', $pr, 'allowed', ['status' => $status]);
+        }
+        if ($shaChanged) {
+            DB::transaction(fn () => $this->voidStale($pr, $newSha, 'head_changed'));
         }
         if (in_array($status, ['merged', 'closed'], true)) {
             $this->autoRejectPending($pr, "pull request {$status}");
@@ -93,15 +97,28 @@ class PullRequestService
         return $pr;
     }
 
+    /** Git ref names compare case-sensitively; only surrounding space and a refs/heads/ prefix are ignored. */
+    public static function normaliseBranch(?string $b): string
+    {
+        $b = trim((string) $b);
+
+        return str_starts_with($b, 'refs/heads/') ? substr($b, strlen('refs/heads/')) : $b;
+    }
+
+    /** The repository default branch is always protected, in addition to the configured protected_branches. */
     public function isProtected(PullRequest $pr): bool
     {
-        return in_array($pr->base_branch, (array) ($pr->repository->protected_branches ?? []), true);
+        $repo = $pr->repository;
+        $protected = array_map(fn ($b) => self::normaliseBranch(is_string($b) ? $b : ''), (array) ($repo->protected_branches ?? []));
+        $protected[] = self::normaliseBranch($repo->default_branch);
+
+        return in_array(self::normaliseBranch($pr->base_branch), array_filter($protected, fn ($b) => $b !== ''), true);
     }
 
     /**
-     * Unprotected base: merges now (gate re-checked in executeMerge). Protected base: returns the single pending
-     * pr_merge approval bound to GitHub's current head sha; an earlier approval for a different sha is voided.
-     * An already-approved, unused approval for the current sha is executed (retry after a failed execution).
+     * Unprotected base: merges now (all checks in executeMerge). Protected base: returns the single pending pr_merge
+     * approval bound to GitHub's current head sha, creating one if needed. Approvals for any other sha are voided.
+     * Approvals are single-use: a retry after a failed execution always needs a new CEO decision.
      *
      * @return array{0:'merged'|'approval_required',1:PullRequest|ApprovalRequest}
      */
@@ -110,44 +127,38 @@ class PullRequestService
         if (! $this->isProtected($pr)) {
             return ['merged', $this->executeMerge($pr, $by, null)];
         }
-        $approved = null;
         $failure = null;
-        $approval = DB::transaction(function () use ($pr, $by, &$approved, &$failure) {
+        $approval = DB::transaction(function () use ($pr, $by, &$failure) {
             $row = PullRequest::whereKey($pr->id)->lockForUpdate()->firstOrFail();
             $task = Task::whereKey($row->task_id)->lockForUpdate()->firstOrFail();
-            $this->assertMergeable($row);
+            $this->assertMergeable($row, $task);
             $blocking = $this->findings->blocking($task);
             if ($blocking->isNotEmpty()) {
                 throw new ReleaseBlocked("Cannot merge: {$blocking->count()} open critical/high finding(s).", $blocking);
             }
             $g = $this->github->getPullRequest($row->repository->full_name, $row->number);
             $this->assertOpenOnGitHub($g);
+            if ($failure = $this->baseChanged($row, $g, $by)) {
+                return null;
+            }
             $sha = $g['head_sha'];
+            if ($sha === '') {
+                throw new GitHubError('GitHub did not report a head commit.', 502);
+            }
             if ($sha !== $row->head_sha) {
                 Audit::record('pr.head_sync', $row, 'allowed', ['from' => $row->head_sha, 'to' => $sha], $by->id);
                 $row->update(['head_sha' => $sha]);
             }
             $this->voidStale($row, $sha, 'head_changed');
-            $key = "pr-merge:{$row->id}:{$sha}";
-            $existing = ApprovalRequest::where('idempotency_key', $key)->first();
-            if ($existing) {
-                if ($existing->status === 'approved' && empty($existing->payload['void_reason'])) {
-                    $approved = $existing;
-
-                    return $existing;
-                }
-                if ($existing->status !== 'pending') {
-                    $failure = new PullRequestRefused('merge_rejected', 'A merge of this exact commit was already rejected; push new commits to request again.');
-
-                    return null;
-                }
-
-                return $existing;
+            $forSha = fn () => ApprovalRequest::where('type', 'pr_merge')->where('payload->pr_id', $row->id)->where('payload->head_sha', $sha);
+            $pending = $forSha()->where('status', 'pending')->orderBy('created_at')->first();
+            if ($pending) {
+                return $pending;
             }
-            $task = $row->task;
+            $n = $forSha()->count();
             $a = ApprovalRequest::create([
                 'type' => 'pr_merge', 'status' => 'pending', 'subject_id' => $row->task_id,
-                'requested_by' => $by->id, 'requested_by_type' => 'user', 'idempotency_key' => $key,
+                'requested_by' => $by->id, 'requested_by_type' => 'user', 'idempotency_key' => "pr-merge:{$row->id}:{$sha}:{$n}",
                 'payload' => [
                     'pr_id' => $row->id, 'number' => $row->number, 'url' => $row->url, 'base' => $row->base_branch, 'head_sha' => $sha,
                     'task_id' => $task->id, 'task_title' => $task->title, 'project_key' => $task->project?->key, 'repository' => $row->repository->full_name,
@@ -160,9 +171,6 @@ class PullRequestService
         if ($failure) {
             throw $failure;
         }
-        if ($approved) {
-            return ['merged', $this->executeMerge($pr, $by, $approved)];
-        }
 
         return ['approval_required', $approval];
     }
@@ -170,79 +178,98 @@ class PullRequestService
     /**
      * The only path that calls GitHub's merge. One transaction holding the PR row lock then the task lock (finding
      * creation takes the same task lock, so the gate cannot change underneath us) across the GitHub calls.
-     * Protected base: requires an approved pr_merge approval for this PR whose head_sha equals the recorded and
-     * GitHub's current head sha. Refusals that must leave a trace are committed first, then thrown.
+     * Protected base: requires an approved, unvoided pr_merge approval for this PR, decided by a CEO, whose head_sha
+     * equals the recorded and GitHub's current head sha. Any failure after an approval was passed voids it (single use).
+     * Refusals that must leave a trace are committed first, then thrown.
      */
     public function executeMerge(PullRequest $pr, User $by, ?ApprovalRequest $approval): PullRequest
     {
-        $failure = null;
-        $merged = DB::transaction(function () use ($pr, $by, $approval, &$failure) {
-            $row = PullRequest::whereKey($pr->id)->lockForUpdate()->firstOrFail();
-            $task = Task::whereKey($row->task_id)->lockForUpdate()->firstOrFail();
-            $this->assertMergeable($row);
-            $protected = $this->isProtected($row);
-            $appr = $approval ? ApprovalRequest::whereKey($approval->id)->lockForUpdate()->first() : null;
-            if ($protected || $approval) {
-                $valid = $appr && $appr->type === 'pr_merge' && $appr->status === 'approved'
-                    && ($appr->payload['pr_id'] ?? null) === $row->id && empty($appr->payload['void_reason'])
-                    && is_string($appr->payload['head_sha'] ?? null) && $appr->payload['head_sha'] === $row->head_sha;
-                if (! $valid) {
-                    Audit::record('pr.merge', $row, 'denied', ['reason' => 'approval_required', 'approval_id' => $appr?->id], $by->id);
-                    $failure = new PullRequestRefused('approval_required', 'Merging into a protected branch needs an approved merge request for the current commit.', 403);
+        try {
+            $failure = null;
+            $merged = DB::transaction(function () use ($pr, $by, $approval, &$failure) {
+                $failure = null;
+                $row = PullRequest::whereKey($pr->id)->lockForUpdate()->firstOrFail();
+                $task = Task::whereKey($row->task_id)->lockForUpdate()->firstOrFail();
+                $this->assertMergeable($row, $task);
+                $protected = $this->isProtected($row);
+                $appr = $approval ? ApprovalRequest::whereKey($approval->id)->lockForUpdate()->first() : null;
+                if ($protected || $approval) {
+                    $valid = $appr && $appr->type === 'pr_merge' && $appr->status === 'approved'
+                        && ($appr->payload['pr_id'] ?? null) === $row->id && empty($appr->payload['void_reason'])
+                        && $appr->decided_by !== null && User::whereKey($appr->decided_by)->value('role') === 'ceo';
+                    if (! $valid) {
+                        Audit::record('pr.merge', $row, 'denied', ['reason' => 'approval_required', 'approval_id' => $appr?->id], $by->id);
+                        $failure = new PullRequestRefused('approval_required', 'Merging into a protected branch needs a CEO-approved merge request for the current commit.', 403);
+
+                        return null;
+                    }
+                    if (($appr->payload['head_sha'] ?? null) !== $row->head_sha) {
+                        $this->void($appr, 'head_changed');
+                        Audit::record('pr.merge', $row, 'denied', ['reason' => 'head_changed', 'approved' => $appr->payload['head_sha'] ?? null, 'recorded' => $row->head_sha], $by->id);
+                        $failure = new PullRequestRefused('head_changed', 'The approval covers a different commit; the merge needs to be requested and approved again.');
+
+                        return null;
+                    }
+                }
+                $blocking = $this->findings->blocking($task);
+                if ($blocking->isNotEmpty()) {
+                    Audit::record('pr.merge', $row, 'denied', ['reason' => 'release_blocked', 'findings' => $blocking->pluck('id')->all()], $by->id);
+                    $failure = new ReleaseBlocked("Cannot merge: {$blocking->count()} open critical/high finding(s).", $blocking);
 
                     return null;
                 }
-            }
-            $blocking = $this->findings->blocking($task);
-            if ($blocking->isNotEmpty()) {
-                Audit::record('pr.merge', $row, 'denied', ['reason' => 'release_blocked', 'findings' => $blocking->pluck('id')->all()], $by->id);
-                $failure = new ReleaseBlocked("Cannot merge: {$blocking->count()} open critical/high finding(s).", $blocking);
-
-                return null;
-            }
-            $repo = $row->repository;
-            $g = $this->github->getPullRequest($repo->full_name, $row->number);
-            $this->assertOpenOnGitHub($g);
-            $current = $g['head_sha'];
-            if ($current === '' || $current !== $row->head_sha || ($appr && $appr->payload['head_sha'] !== $current)) {
-                $expected = $row->head_sha;
-                $row->update(['merge_error' => 'head_changed: the branch has new commits since the merge was requested.', 'head_sha' => $current !== '' ? $current : $row->head_sha]);
-                if ($appr) {
-                    $this->void($appr, 'head_changed');
+                $repo = $row->repository;
+                $g = $this->github->getPullRequest($repo->full_name, $row->number);
+                $this->assertOpenOnGitHub($g);
+                if ($failure = $this->baseChanged($row, $g, $by)) {
+                    return null;
                 }
-                $this->voidStale($row, $current, 'head_changed');
-                Audit::record('pr.merge', $row, 'denied', ['reason' => 'head_changed', 'expected' => $expected, 'current' => $current], $by->id);
-                $failure = new PullRequestRefused('head_changed', 'The pull request has new commits; the merge needs to be requested (and approved) again.');
+                $current = $g['head_sha'];
+                if ($current === '' || $current !== $row->head_sha || ($appr && $appr->payload['head_sha'] !== $current)) {
+                    $expected = $row->head_sha;
+                    $row->update(['merge_error' => 'head_changed: the branch has new commits since the merge was requested.', 'head_sha' => $current !== '' ? $current : $row->head_sha]);
+                    if ($appr) {
+                        $this->void($appr, 'head_changed');
+                    }
+                    $this->voidStale($row, $current, 'head_changed');
+                    Audit::record('pr.merge', $row, 'denied', ['reason' => 'head_changed', 'expected' => $expected, 'current' => $current], $by->id);
+                    $failure = new PullRequestRefused('head_changed', 'The pull request has new commits; the merge needs to be requested (and approved) again.');
 
-                return null;
-            }
-            $row->update(['status' => 'merge_pending']);
-            try {
-                $m = $this->github->mergePullRequest($repo->full_name, $row->number, $current);
-                if (! ($m['merged'] ?? false)) {
-                    throw new GitHubError('GitHub did not merge the pull request.', 409);
+                    return null;
                 }
-            } catch (GitHubError $e) {
-                $row->update(['status' => 'open', 'merge_error' => $e->getMessage()]);
-                Audit::record('pr.merge', $row, 'denied', ['reason' => 'github_error', 'status' => $e->statusCode], $by->id);
-                $failure = $e;
+                $row->update(['status' => 'merge_pending']);
+                try {
+                    $m = $this->github->mergePullRequest($repo->full_name, $row->number, $current);
+                    if (! ($m['merged'] ?? false)) {
+                        throw new GitHubError('GitHub did not merge the pull request.', 409);
+                    }
+                } catch (GitHubError $e) {
+                    $row->update(['status' => 'open', 'merge_error' => $e->getMessage()]);
+                    Audit::record('pr.merge', $row, 'denied', ['reason' => 'github_error', 'status' => $e->statusCode], $by->id);
+                    $failure = $e;
 
-                return null;
+                    return null;
+                }
+                $row->update(['status' => 'merged', 'merged_by' => $by->id, 'merge_approval_id' => $appr?->id, 'merge_error' => null]);
+                Audit::record('pr.merge', $row, 'allowed', ['sha' => $current, 'merge_sha' => $m['sha'] ?? null, 'approval_id' => $appr?->id, 'protected' => $protected], $by->id);
+                $this->autoRejectPending($row, 'pull request merged');
+
+                return $row;
+            });
+            if ($failure) {
+                throw $failure;
             }
-            $row->update(['status' => 'merged', 'merged_by' => $by->id, 'merge_approval_id' => $appr?->id, 'merge_error' => null]);
-            Audit::record('pr.merge', $row, 'allowed', ['sha' => $current, 'merge_sha' => $m['sha'] ?? null, 'approval_id' => $appr?->id, 'protected' => $protected], $by->id);
-            $this->autoRejectPending($row, 'pull request merged');
 
-            return $row;
-        });
-        if ($failure) {
-            throw $failure;
+            return $merged;
+        } catch (\Throwable $e) {
+            if ($approval) {
+                $this->voidIfUnused($approval, $this->reasonFor($e));
+            }
+            throw $e;
         }
-
-        return $merged;
     }
 
-    /** Decides a pending pr_merge approval exactly once, then executes the merge with it. False => not pending. */
+    /** Decides a pending pr_merge approval exactly once (audited under the row lock), then executes the merge with it. False => not pending. */
     public function approveMerge(ApprovalRequest $a, User $ceo): bool
     {
         $failure = null;
@@ -259,6 +286,7 @@ class PullRequestService
                 return true;
             }
             $req->update(['status' => 'approved', 'decided_by' => $ceo->id, 'decided_at' => now()]);
+            Audit::approval($req, 'approve', $ceo->id);
 
             return true;
         });
@@ -266,7 +294,8 @@ class PullRequestService
             throw $failure;
         }
         if ($ok) {
-            $this->executeMerge(PullRequest::findOrFail($a->fresh()->payload['pr_id']), $ceo, $a->fresh());
+            $fresh = $a->fresh();
+            $this->executeMerge(PullRequest::findOrFail($fresh->payload['pr_id']), $ceo, $fresh);
         }
 
         return $ok;
@@ -280,15 +309,19 @@ class PullRequestService
                 return false;
             }
             $req->update(['status' => 'rejected', 'decided_by' => $ceo->id, 'decided_at' => now()]);
+            Audit::approval($req, 'reject', $ceo->id);
 
             return true;
         });
     }
 
-    private function assertMergeable(PullRequest $row): void
+    private function assertMergeable(PullRequest $row, Task $task): void
     {
         if ($row->status !== 'open' || $row->number === null) {
             throw new PullRequestRefused('invalid_state', "Pull request is {$row->status}; only an open pull request can be merged.");
+        }
+        if (! in_array($task->status, ['awaiting_approval', 'done'], true)) {
+            throw new PullRequestRefused('invalid_state', "Task is {$task->status}; merging needs it awaiting approval or done.");
         }
     }
 
@@ -299,6 +332,47 @@ class PullRequestService
         }
     }
 
+    /** GitHub's base differs from the recorded one: record the new base, void every usable approval, refuse. */
+    private function baseChanged(PullRequest $row, array $g, User $by): ?PullRequestRefused
+    {
+        $base = self::normaliseBranch($g['base'] ?? '');
+        if ($base === '' || $base === self::normaliseBranch($row->base_branch)) {
+            return null;
+        }
+        $from = $row->base_branch;
+        $row->update(['base_branch' => $base, 'merge_error' => 'base_changed: the pull request now targets a different branch.']);
+        $this->voidUsable($row, 'base_changed');
+        Audit::record('pr.merge', $row, 'denied', ['reason' => 'base_changed', 'from' => $from, 'to' => $base], $by->id);
+
+        return new PullRequestRefused('base_changed', 'The pull request now targets a different base branch; request the merge again.');
+    }
+
+    private function reasonFor(\Throwable $e): string
+    {
+        return match (true) {
+            $e instanceof PullRequestRefused => $e->errorCode,
+            $e instanceof ReleaseBlocked => 'release_blocked',
+            $e instanceof GitHubError => 'github_error',
+            $e instanceof GitHubUnavailable => 'github_unavailable',
+            default => 'merge_failed',
+        };
+    }
+
+    /** Single use: an approved approval that did not produce a merge is voided. Pending ones are left alone. */
+    private function voidIfUnused(ApprovalRequest $approval, string $reason): void
+    {
+        DB::transaction(function () use ($approval, $reason) {
+            $a = ApprovalRequest::whereKey($approval->id)->lockForUpdate()->first();
+            if (! $a || $a->type !== 'pr_merge' || $a->status !== 'approved' || ! empty($a->payload['void_reason'])) {
+                return;
+            }
+            if (PullRequest::where('merge_approval_id', $a->id)->where('status', 'merged')->exists()) {
+                return;
+            }
+            $this->void($a, $reason);
+        });
+    }
+
     /** Marks an approval permanently unusable (an approval of old code never covers new code). */
     private function void(ApprovalRequest $a, string $reason): void
     {
@@ -306,12 +380,22 @@ class PullRequestService
         Audit::record('pr.merge_approval.void', $a, 'allowed', ['pr_id' => $a->payload['pr_id'] ?? null, 'reason' => $reason]);
     }
 
-    /** Voids pending approvals for this PR bound to a different head sha. */
+    /** @return \Illuminate\Support\Collection<int,ApprovalRequest> pending or approved-but-unused, not voided, pr_merge approvals for this PR */
+    private function usable(PullRequest $pr): \Illuminate\Support\Collection
+    {
+        return ApprovalRequest::where('type', 'pr_merge')->whereIn('status', ['pending', 'approved'])->where('payload->pr_id', $pr->id)
+            ->lockForUpdate()->get()->filter(fn ($a) => empty($a->payload['void_reason']) && $pr->merge_approval_id !== $a->id)->values();
+    }
+
+    /** Voids usable approvals for this PR bound to a different head sha. */
     private function voidStale(PullRequest $pr, string $sha, string $reason): void
     {
-        ApprovalRequest::where('type', 'pr_merge')->where('status', 'pending')->where('payload->pr_id', $pr->id)->lockForUpdate()->get()
-            ->filter(fn ($a) => ($a->payload['head_sha'] ?? null) !== $sha)
-            ->each(fn ($a) => $this->void($a, $reason));
+        $this->usable($pr)->filter(fn ($a) => ($a->payload['head_sha'] ?? null) !== $sha)->each(fn ($a) => $this->void($a, $reason));
+    }
+
+    private function voidUsable(PullRequest $pr, string $reason): void
+    {
+        $this->usable($pr)->each(fn ($a) => $this->void($a, $reason));
     }
 
     private function autoRejectPending(PullRequest $pr, string $reason): void

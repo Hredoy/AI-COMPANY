@@ -52,9 +52,9 @@ class GitHubClientTest extends TestCase
 
     public function test_get_maps_response(): void
     {
-        Http::fake(['*' => Http::response(['state' => 'closed', 'merged' => true, 'html_url' => 'u', 'head' => ['sha' => 's']])]);
+        Http::fake(['*' => Http::response(['state' => 'closed', 'merged' => true, 'html_url' => 'u', 'head' => ['sha' => 's'], 'base' => ['ref' => 'main']])]);
         $r = (new HttpGitHubClient('https://api.github.com', 't'))->getPullRequest('o/r', 3);
-        $this->assertSame(['state' => 'closed', 'merged' => true, 'head_sha' => 's', 'url' => 'u'], $r);
+        $this->assertSame(['state' => 'closed', 'merged' => true, 'head_sha' => 's', 'url' => 'u', 'base' => 'main'], $r);
     }
 
     public function test_merge_puts_sha(): void

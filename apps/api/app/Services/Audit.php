@@ -21,4 +21,10 @@ class Audit
             'meta' => $meta ? json_encode($meta) : null,
         ]);
     }
+
+    /** The one audit row for a CEO decision on an approval request of any type. */
+    public static function approval(\App\Models\ApprovalRequest $a, string $verb, string $actorId): void
+    {
+        self::record("approval.$verb", $a, 'allowed', ['type' => $a->type, 'subject_id' => $a->subject_id], $actorId);
+    }
 }
