@@ -126,3 +126,35 @@ Describe 'Restore-Backup' {
         finally { Remove-ScratchDb $cfg 'aico_restore_test' }
     }
 }
+
+Describe 'Compare-TableCounts' {
+    It 'names the table whose count differs' {
+        $r = Compare-TableCounts -Expected @{ a = 1; b = 2; c = 3 } -Actual @{ a = 1; b = 5 }
+        ($r | Sort-Object) -join ',' | Should Be 'b,c'
+    }
+    It 'returns nothing when equal' {
+        @(Compare-TableCounts -Expected @{ a = 1 } -Actual @{ a = 1 }).Count | Should Be 0
+    }
+}
+
+Describe 'Assert-BackupRestorable' {
+    $cfg = New-TestConfig
+    $bundle = New-Backup -Config $cfg
+
+    It 'passes for a good bundle and drops the scratch database' {
+        Assert-BackupRestorable -Config $cfg -Bundle $bundle
+        $exists = Invoke-Compose $cfg @('exec', '-T', 'postgres', 'psql', '-U', $cfg.DbUser, '-d', 'postgres', '-Atc', "select 1 from pg_database where datname='aico_verify'")
+        [bool]$exists | Should Be $false
+    }
+    It 'throws naming the table when a manifest count is tampered' {
+        $c = Copy-Bundle $bundle
+        $mfPath = Join-Path $c 'manifest.json'
+        $m = Get-Content $mfPath -Raw | ConvertFrom-Json
+        $first = @($m.tableCounts.PSObject.Properties)[0]
+        $m.tableCounts.($first.Name) = [int64]$first.Value + 999
+        $m | ConvertTo-Json -Depth 5 | Set-Content $mfPath -Encoding UTF8
+        $msg = ''
+        try { Assert-BackupRestorable -Config $cfg -Bundle $c } catch { $msg = $_.Exception.Message }
+        $msg.Contains($first.Name) | Should Be $true
+    }
+}

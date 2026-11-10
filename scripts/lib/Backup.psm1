@@ -187,4 +187,35 @@ function Restore-Backup {
     if ($entries -gt 0) { Expand-Archive -LiteralPath $zipPath -DestinationPath $VaultTarget -Force }
 }
 
-Export-ModuleMember -Function Get-BackupConfig, Get-Sha256, Get-TableCounts, Invoke-Retention, New-Backup, Invoke-Compose, Test-Bundle, Restore-Backup
+function Compare-TableCounts {
+    param([hashtable]$Expected, [hashtable]$Actual)
+    $bad = New-Object System.Collections.Generic.List[string]
+    foreach ($k in $Expected.Keys) {
+        if (-not $Actual.ContainsKey($k) -or [int64]$Actual[$k] -ne [int64]$Expected[$k]) { $bad.Add($k) }
+    }
+    return $bad.ToArray()
+}
+
+# Restores the bundle into scratch database aico_verify and a temp vault dir, compares row counts
+# with the manifest, and always cleans both up. Throws on any problem.
+function Assert-BackupRestorable {
+    param([pscustomobject]$Config, [string]$Bundle)
+    $scratch = 'aico_verify'
+    $vt = Join-Path ([IO.Path]::GetTempPath()) ("aico-verify-" + [guid]::NewGuid().ToString('N'))
+    $drop = { Invoke-Compose $Config @('exec', '-T', 'postgres', 'psql', '-U', $Config.DbUser, '-d', 'postgres', '-c', "DROP DATABASE IF EXISTS $scratch") | Out-Null }
+    & $drop
+    try {
+        Restore-Backup -Config $Config -Bundle $Bundle -TargetDatabase $scratch -VaultTarget $vt -Confirm
+        $m = Get-Content -LiteralPath (Join-Path $Bundle 'manifest.json') -Raw | ConvertFrom-Json
+        $expected = @{}
+        foreach ($p in $m.tableCounts.PSObject.Properties) { $expected[$p.Name] = [int64]$p.Value }
+        $bad = @(Compare-TableCounts -Expected $expected -Actual (Get-TableCounts $Config $scratch))
+        if ($bad.Count -gt 0) { throw ("Row counts differ from manifest for: " + ($bad -join ', ')) }
+    }
+    finally {
+        & $drop
+        if (Test-Path -LiteralPath $vt) { Remove-Item -LiteralPath $vt -Recurse -Force }
+    }
+}
+
+Export-ModuleMember -Function Get-BackupConfig, Get-Sha256, Get-TableCounts, Invoke-Retention, New-Backup, Invoke-Compose, Test-Bundle, Restore-Backup, Compare-TableCounts, Assert-BackupRestorable
