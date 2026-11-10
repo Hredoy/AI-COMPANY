@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { ACESFilmicToneMapping, type Group } from 'three';
 import type { EmployeeState } from '@aico/events';
 import type { SceneModel, SceneSeat } from './layout';
+import { closeEnough, dampVec, focusPose, OVERVIEW, type CameraRequest, type CamPose, type Vec3 } from './camera';
 import { Character, type Anim } from './Character';
 import { Environment } from './Environment';
 import { plateFor } from './labels';
@@ -119,6 +120,62 @@ function SelectionRing() {
   );
 }
 
+interface Orbit {
+  target: { x: number; y: number; z: number; set: (x: number, y: number, z: number) => void };
+  update: () => void;
+  addEventListener: (t: string, cb: () => void) => void;
+  removeEventListener: (t: string, cb: () => void) => void;
+}
+
+/**
+ * Flies the camera to a preset (the whole floor, or a person) with smooth movement. Any mouse or touch on the scene cancels the
+ * flight at once so the user is never fought; people who prefer reduced motion get an instant jump.
+ */
+function CameraRig({ request, registry, scene }: { request: CameraRequest | null | undefined; registry: React.MutableRefObject<Map<string, Pt>>; scene: SceneModel }) {
+  const camera = useThree((s) => s.camera);
+  const controls = useThree((s) => s.controls) as unknown as Orbit | null;
+  const goal = useRef<CamPose | null>(null);
+
+  useEffect(() => {
+    if (!request || !controls) return;
+    let g: CamPose;
+    if (request.kind === 'overview') g = OVERVIEW;
+    else {
+      const seat = scene.seats.find((s) => s.employeeId === request.id);
+      const at = (request.id ? registry.current.get(request.id) : undefined) ?? (seat ? { x: seat.x, z: seat.z } : null);
+      if (!at) return;
+      g = focusPose(at);
+    }
+    if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      camera.position.set(...g.position);
+      controls.target.set(...g.target);
+      controls.update();
+      return;
+    }
+    goal.current = g;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request?.nonce, controls]);
+
+  useEffect(() => {
+    if (!controls) return;
+    const cancel = () => { goal.current = null; };
+    controls.addEventListener('start', cancel);
+    return () => controls.removeEventListener('start', cancel);
+  }, [controls]);
+
+  useFrame((_, dt) => {
+    const g = goal.current;
+    if (!g || !controls) return;
+    const p = dampVec(camera.position.toArray() as Vec3, g.position, dt);
+    const t = dampVec([controls.target.x, controls.target.y, controls.target.z], g.target, dt);
+    camera.position.set(...p);
+    controls.target.set(...t);
+    controls.update();
+    if (closeEnough(p, g.position) && closeEnough(t, g.target)) goal.current = null;
+  });
+  return null;
+}
+
 /** Reports frame times (ms) in batches of 120 so the page can fall back to Low quality on slow machines. */
 function FrameProbe({ onSamples }: { onSamples: (ms: number[]) => void }) {
   const buf = useRef<number[]>([]);
@@ -140,10 +197,12 @@ interface CanvasProps {
   onSelect?: (id: string | null) => void;
   /** People who do not match the search or filters; they are drawn faded. */
   dimmedIds?: ReadonlySet<string>;
+  /** A camera button was pressed (the whole floor, or fly to a person). */
+  cameraRequest?: CameraRequest | null;
 }
 
 /** Renders rooms, furniture and people from API layout plus authoritative live state. */
-export function OfficeCanvas({ scene, states, loaded, quality, onFrameSamples, onSelect, selectedId, dimmedIds }: CanvasProps) {
+export function OfficeCanvas({ scene, states, loaded, quality, onFrameSamples, onSelect, selectedId, dimmedIds, cameraRequest }: CanvasProps) {
   useEffect(() => resetCursor, []); // never leave the pointer cursor behind when the office is left
   const grid = useMemo(() => buildNavGrid(scene.rooms), [scene.rooms]);
   const registry = useRef(new Map<string, Pt>());
@@ -177,7 +236,8 @@ export function OfficeCanvas({ scene, states, loaded, quality, onFrameSamples, o
         />
       ))}
       {onFrameSamples && <FrameProbe onSamples={onFrameSamples} />}
-      <OrbitControls maxPolarAngle={Math.PI / 2.2} minDistance={6} maxDistance={45} target={[0, 0, 0]} />
+      <CameraRig request={cameraRequest} registry={registry} scene={scene} />
+      <OrbitControls makeDefault maxPolarAngle={Math.PI / 2.2} minDistance={6} maxDistance={45} target={[0, 0, 0]} />
     </Canvas>
   );
 }

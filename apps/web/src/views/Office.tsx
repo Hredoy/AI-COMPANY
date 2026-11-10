@@ -10,6 +10,9 @@ import { departmentsOf, isFiltering, matchingIds, NO_FILTER, type OfficeFilter }
 import { AttentionList } from '../office/AttentionList';
 import { attentionItems } from '../office/attention';
 import { OfficeFilters } from '../office/OfficeFilters';
+import { Minimap } from '../office/Minimap';
+import { buildMinimap } from '../office/mapmodel';
+import type { CameraRequest } from '../office/camera';
 import { useApp } from '../store/app';
 import { Directory } from './Directory';
 
@@ -35,6 +38,8 @@ export function Office() {
   const userChose = useRef(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filter, setFilter] = useState<OfficeFilter>(NO_FILTER);
+  const [camera, setCamera] = useState<CameraRequest | null>(null);
+  const flyTo = (kind: CameraRequest['kind'], id?: string) => setCamera((c) => ({ kind, ...(id ? { id } : {}), nonce: (c?.nonce ?? 0) + 1 }));
   const setView = useApp((s) => s.setView);
   const selected = roster?.find((r) => r.employee_id === selectedId) ?? null;
 
@@ -54,6 +59,7 @@ export function Office() {
   const attention = useMemo(() => (roster ? attentionItems(roster, feed.states, feed.loaded) : []), [roster, feed.states, feed.loaded]);
   const selectFirstMatch = () => { const first = roster?.find((r) => matching.has(r.employee_id)); if (first) setSelectedId(first.employee_id); };
   const scene = useMemo(() => (layout && roster ? layoutToScene(layout, roster) : null), [layout, roster]);
+  const mapModel = useMemo(() => (scene ? buildMinimap(scene, feed.states, feed.loaded) : null), [scene, feed.states, feed.loaded]);
 
   if (!webgl) {
     return (
@@ -74,7 +80,7 @@ export function Office() {
   if (!layout || !roster) return <p className="p-8 text-slate-400">Loading office…</p>;
   return (
     <div className="relative h-full" data-testid="office-canvas">
-      <OfficeCanvas scene={scene!} states={feed.states} loaded={feed.loaded} quality={quality} selectedId={selected ? selected.employee_id : null} onSelect={setSelectedId} dimmedIds={dimmedIds}
+      <OfficeCanvas scene={scene!} states={feed.states} loaded={feed.loaded} quality={quality} selectedId={selected ? selected.employee_id : null} onSelect={setSelectedId} dimmedIds={dimmedIds} cameraRequest={camera}
         onFrameSamples={(ms) => { if (!userChose.current && quality === 'high' && shouldFallBack(ms)) { setQuality('low'); setFellBack(true); } }} />
       <div className="absolute left-2 top-2 flex items-center gap-2">
         <ConnectionBadge connection={feed.connection} />
@@ -82,6 +88,8 @@ export function Office() {
           onClick={() => { const q: Quality = quality === 'high' ? 'low' : 'high'; userChose.current = true; setQuality(q); setFellBack(false); saveQuality(q); }}>
           Quality: {quality === 'high' ? 'High' : 'Low'}
         </button>
+        <button type="button" className="rounded bg-slate-800/90 px-2 py-1 text-xs text-slate-100 hover:bg-slate-700" onClick={() => flyTo('overview')}>Overview</button>
+        <button type="button" className="rounded bg-slate-800/90 px-2 py-1 text-xs text-slate-100 hover:bg-slate-700 disabled:opacity-40" disabled={!selected} onClick={() => selected && flyTo('focus', selected.employee_id)}>Focus on selected</button>
         {fellBack && <span className="rounded bg-amber-700 px-2 py-1 text-xs text-amber-50">Switched to Low quality: the 3D view was running slowly.</span>}
       </div>
       <div className="absolute left-2 top-12 z-20 flex flex-col items-start gap-2">
@@ -94,6 +102,11 @@ export function Office() {
             person={selected} state={feed.states[selected.employee_id]} loaded={feed.loaded}
             onClose={() => setSelectedId(null)} onOpenChat={() => setView('chat')} onOpenTasks={() => setView('tasks')}
           />
+        </div>
+      )}
+      {mapModel && mapModel.dots.length > 0 && (
+        <div className="absolute bottom-12 left-2 z-20">
+          <Minimap model={mapModel} selectedId={selected ? selected.employee_id : null} dimmedIds={dimmedIds} onSelect={setSelectedId} />
         </div>
       )}
       <p className="absolute bottom-2 left-2 rounded bg-black/60 px-2 py-1 text-xs text-[#e2e8f0]">
