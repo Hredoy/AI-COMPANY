@@ -144,3 +144,15 @@ describe('turns endpoint', () => {
     expect(await res.json()).toMatchObject({ error: 'turn_failed', reason: 'auth' });
   });
 });
+
+describe('GET /profiles', () => {
+  it('requires the internal key', async () => {
+    expect((await req('/profiles', { key: null })).status).toBe(401);
+    expect((await req('/profiles', { key: 'wrong' })).status).toBe(401);
+  });
+  it('answers with a profiles array (empty when none are configured)', async () => {
+    const res = await req('/profiles');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ profiles: [] });
+  });
+});

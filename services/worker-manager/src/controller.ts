@@ -4,6 +4,8 @@ import { buildJob, parseJobRequest, ValidationError, type RepoInfo } from './enq
 import type { JobQueue } from './queue.js';
 import { parseTurnRequest } from './enqueue.js';
 import type { TurnRequest, TurnResult } from './turns.js';
+import type { PreflightResult, Profile } from '@aico/execution-engine';
+import { describeProfile, type ProfileView } from './profile-catalog.js';
 
 export interface ControllerDeps {
   api: Pick<ApiClient, 'getRepository'>;
@@ -12,6 +14,11 @@ export interface ControllerDeps {
   /** Runs one tool-less model turn (chat, meeting speech, report). */
   turn: (req: TurnRequest) => Promise<TurnResult>;
   config: { worktreesRoot: string; limits: { global: number; coding: number; qa: number; chat?: number } };
+  /** Execution profiles, a fresh preflight for any of them (enabled or not), the process environment and a clock: for the LLMs screen. */
+  profiles?: Profile[];
+  preflight?: (p: Profile) => Promise<PreflightResult>;
+  env?: Record<string, string | undefined>;
+  now?: () => number;
 }
 
 /** What the local control API does; kept separate from HTTP so it can be tested without a socket. */
@@ -52,6 +59,20 @@ export class Controller {
         id, enabled, active, maxConcurrent, coolingUntil, ok, reason, loginExpiresAt,
       })),
     };
+  }
+
+  /** Every profile with a fresh status. One failing check never hides the others. */
+  async profiles(_refresh = true): Promise<ProfileView[]> {
+    const list = this.d.profiles ?? [];
+    const now = (this.d.now ?? Date.now)();
+    const live = new Map(this.d.dispatcher.scheduler.profileStatus().map((s) => [s.id, s]));
+    const pre = await Promise.allSettled(list.map((p) => (this.d.preflight ? this.d.preflight(p) : Promise.resolve({ ok: true } as PreflightResult))));
+    return list.map((p, i) => {
+      const r = pre[i]!;
+      const result: PreflightResult = r.status === 'fulfilled' ? r.value : { ok: false, reason: `Check failed: ${(r.reason as Error).message}` };
+      const l = live.get(p.id);
+      return describeProfile(p, result, { active: l?.active ?? 0, coolingUntil: l?.coolingUntil ?? null }, this.d.env ?? {}, now);
+    });
   }
 
   pause(): void { this.d.dispatcher.pause(); }

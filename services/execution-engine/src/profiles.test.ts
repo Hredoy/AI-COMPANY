@@ -64,6 +64,13 @@ describe('preflight', () => {
     expect(JSON.stringify(r)).not.toContain('a@b.c');
   });
 
+  it('preflight_says_the_cli_is_not_installed_when_the_binary_is_missing (exit 127)', async () => {
+    const r = await preflight(profile, execWith(127, ''), { now });
+    expect(r.ok).toBe(false);
+    expect(r.reason).toMatch(/not installed|not on PATH/i);
+    const codex = loadProfiles({ profiles: [{ ...sub, id: 'cx', kind: 'codex' }] })[0]!;
+    expect((await preflight(codex, execWith(127, ''), { now })).reason).toMatch(/not installed|not on PATH/i);
+  });
   it('preflight_refuses_logged_out', async () => {
     const r = await preflight(profile, execWith(1, JSON.stringify({ loggedIn: false, authMethod: 'none', loginExpiresAt: null })), { now });
     expect(r.ok).toBe(false);

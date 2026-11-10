@@ -97,7 +97,7 @@ const turn = (r: TurnRequest) => runTurn(r, {
   dispatcher, runnerFor: turnRunnerFor, baseEnv: process.env, isSimulated: () => fake,
   onRateLimited: (id, sec) => { scheduler.cooldown(id, Date.now() + (sec ?? 300) * 1000); log('profile cooling down', { profile: id, seconds: sec ?? 300 }); },
 });
-const controller = new Controller({ api, queue, dispatcher, turn, config: { worktreesRoot: cfg.worktreesRoot, limits: cfg.limits } });
+const controller = new Controller({ profiles, env: process.env, preflight: fake ? async () => ({ ok: true }) : (p) => preflight(p, execFor(p), { baseEnv: process.env }), api, queue, dispatcher, turn, config: { worktreesRoot: cfg.worktreesRoot, limits: cfg.limits } });
 const server = createControlServer({ controller, key: cfg.internalKey });
 
 const sweep = async () => {

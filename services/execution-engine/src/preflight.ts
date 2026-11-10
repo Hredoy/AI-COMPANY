@@ -52,6 +52,7 @@ export async function preflight(
   } catch (e) {
     return { ok: false, reason: `Could not run the ${profile.kind} CLI: ${(e as Error).message}` };
   }
+  if (res.code === 127) return { ok: false, reason: `The ${profile.kind === 'codex' ? 'codex' : 'claude'} CLI is not installed or not on PATH.` };
   if (profile.kind === 'codex') {
     return res.code === 0 ? { ok: true } : { ok: false, reason: 'Not logged in to Codex for this profile.' };
   }

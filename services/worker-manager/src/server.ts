@@ -46,6 +46,8 @@ export function createControlServer(o: { controller: Controller; key: string }):
         }
         case 'POST /turns':
           return send(res, 200, await o.controller.turn(await readJson(req)));
+        case 'GET /profiles':
+          return send(res, 200, { profiles: await o.controller.profiles(new URL(req.url ?? '/', 'http://x').searchParams.get('refresh') !== '0') });
         case 'GET /status':
           return send(res, 200, await o.controller.status());
         case 'POST /pause':
