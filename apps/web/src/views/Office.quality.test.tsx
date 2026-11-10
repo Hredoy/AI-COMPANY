@@ -32,3 +32,12 @@ it('falls back to Low once when frames are slow, tells the user, and does not ov
   expect(screen.getByText(/switched to low quality/i)).toBeInTheDocument();
   expect(localStorage.getItem('aico.office.quality')).toBeNull();
 });
+
+it('an explicit choice of High is not overridden by the automatic fallback', () => {
+  render(<Office />);
+  fireEvent.click(screen.getByRole('button', { name: /quality: high/i })); // -> low
+  fireEvent.click(screen.getByRole('button', { name: /quality: low/i })); // -> high, chosen by the user
+  fireEvent.click(screen.getByText('slow frames'));
+  expect(screen.getByTestId('canvas')).toHaveAttribute('data-quality', 'high');
+  expect(screen.queryByText(/switched to low quality/i)).toBeNull();
+});

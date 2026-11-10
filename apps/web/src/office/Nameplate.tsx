@@ -25,13 +25,13 @@ export function Nameplate({ info }: { info: PlateInfo }) {
       <Html center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
         <div className="flex flex-col items-center gap-0.5 whitespace-nowrap" title={info.full || `${info.name}, ${info.role}`}>
           {(detail === 'full' || detail === 'bubble') && info.bubble && (
-            <div className="max-w-[200px] truncate rounded-md bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-900">{info.bubble}</div>
+            <div className="pointer-events-auto max-w-[200px] truncate rounded-md bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-900">{info.bubble}</div>
           )}
           {detail !== 'dot' ? (
-            <div className="flex items-center gap-1 rounded-full bg-slate-900 px-2 py-0.5 text-[10px] text-white">
+            <div className="pointer-events-auto flex max-w-[220px] items-center gap-1 rounded-full bg-slate-900 px-2 py-0.5 text-[10px] text-white">
               <span className={`inline-block h-1.5 w-1.5 rounded-full ${DOT[info.dot]}`} />
-              <span className="font-semibold">{info.name}</span>
-              {detail === 'full' && <span className="text-slate-300">· {info.role}</span>}
+              <span className="truncate font-semibold">{info.name}</span>
+              {detail === 'full' && <span className="truncate text-slate-300">· {info.role}</span>}
             </div>
           ) : (
             <span className={`inline-block h-2 w-2 rounded-full ring-1 ring-white ${DOT[info.dot]}`} />

@@ -57,17 +57,27 @@ export function stepAlong(path: Pt[], pos: Pt, speed: number, dt: number): StepR
   return { pos: { x, z }, yaw, arrived, walking: !arrived, rest };
 }
 
-/** Gentle push-apart so two walkers do not occupy the same spot; at most 5 cm per call per neighbour. */
-export function separate(pos: Pt, others: Pt[], radius: number): Pt {
+/**
+ * Gentle sidestep so two walkers do not occupy the same spot. The push is always perpendicular to `heading` (the
+ * direction this walker is going), so it can never cancel forward progress: two people walking head-on slide past
+ * each other instead of deadlocking. At most 1.2 cm per call per neighbour.
+ */
+export function separate(pos: Pt, others: readonly Pt[], radius: number, heading: Pt): Pt {
   let { x, z } = pos;
+  const hl = Math.hypot(heading.x, heading.z);
+  const hx = hl > 1e-9 ? heading.x / hl : 0, hz = hl > 1e-9 ? heading.z / hl : 1;
   for (const o of others) {
     const dx = x - o.x, dz = z - o.z;
     const d = Math.hypot(dx, dz);
     if (d >= radius) continue;
-    const push = Math.min((radius - d) / 2, 0.05);
-    if (d < 1e-6) { x += push; continue; }
-    x += (dx / d) * push;
-    z += (dz / d) * push;
+    // Component of "away from the other person" that is perpendicular to the walking direction.
+    const along = dx * hx + dz * hz;
+    let px = dx - along * hx, pz = dz - along * hz;
+    let pl = Math.hypot(px, pz);
+    if (pl < 1e-6) { px = hz; pz = -hx; pl = 1; } // exactly on the line: everyone sidesteps to their own right
+    const push = Math.min((radius - d) / 2, 0.012);
+    x += (px / pl) * push;
+    z += (pz / pl) * push;
   }
   return { x, z };
 }

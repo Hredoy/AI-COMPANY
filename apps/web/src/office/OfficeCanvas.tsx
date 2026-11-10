@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { ACESFilmicToneMapping, type Group } from 'three';
@@ -8,7 +8,7 @@ import { Character, type Anim } from './Character';
 import { Environment } from './Environment';
 import { plateFor } from './labels';
 import { separate, stepAlong } from './motion';
-import { buildNavGrid, findPath, type NavGrid, type Pt } from './nav';
+import { buildNavGrid, findPath, isBlocked, type NavGrid, type Pt } from './nav';
 import { Nameplate } from './Nameplate';
 import { isSpeaking, poseFor } from './pose';
 import type { Quality } from './quality';
@@ -42,7 +42,7 @@ interface PersonProps {
 function Person({ seat, state, loaded, scene, grid, registry, meet, shadows }: PersonProps) {
   const pose = loaded ? poseFor(state) : 'idle';
   const meetSeat = pose === 'meeting' ? meetingSeatFor(scene.rooms, meet.index, meet.count) : null;
-  const dest = destFor(seat, pose, scene.rooms, meetSeat);
+  const dest = destFor(seat, pose, scene.rooms, meetSeat, (p) => !isBlocked(grid, p));
   const destKey = `${dest.x.toFixed(2)},${dest.z.toFixed(2)},${dest.sit}`;
 
   const group = useRef<Group>(null);
@@ -52,6 +52,8 @@ function Person({ seat, state, loaded, scene, grid, registry, meet, shadows }: P
   const lastKey = useRef(destKey);
   const yaw = useRef(dest.yaw ?? seat.yaw);
   const targetYaw = useRef(yaw.current);
+  const others = useRef<Pt[]>([]);
+  useEffect(() => () => { registry.current.delete(seat.employeeId); }, [registry, seat.employeeId]);
 
   useFrame((_, dt) => {
     const g = group.current;
@@ -63,7 +65,13 @@ function Person({ seat, state, loaded, scene, grid, registry, meet, shadows }: P
     }
     const r = stepAlong(rest.current, pos.current, WALK_SPEED, dt);
     rest.current = r.rest;
-    pos.current = r.walking ? separate(r.pos, [...registry.current].filter(([id]) => id !== seat.employeeId).map(([, p]) => p), SEPARATION) : r.pos;
+    const next = rest.current[0];
+    if (r.walking && next && Math.hypot(next.x - r.pos.x, next.z - r.pos.z) > 0.8) {
+      others.current.length = 0;
+      for (const [id, p] of registry.current) if (id !== seat.employeeId) others.current.push(p);
+      const moved = separate(r.pos, others.current, SEPARATION, { x: next.x - r.pos.x, z: next.z - r.pos.z });
+      pos.current = isBlocked(grid, moved) ? r.pos : moved; // never sidestep into a wall
+    } else pos.current = r.pos;
     anim.current.walking = r.walking;
     if (r.walking) {
       anim.current.phase += Math.min(dt, 0.1) * WALK_SPEED * 5;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Pose } from './pose';
 import { limbsFor, separate, stepAlong } from './motion';
+import type { Pt } from './nav';
 
 const spread = (pose: Pose, sitting: boolean, pick: (l: ReturnType<typeof limbsFor>) => number): number => {
   const vals = [0, 0.13, 0.31, 0.47, 0.8, 1.1].map((t) => pick(limbsFor(pose, false, sitting, t, 0)));
@@ -77,14 +78,45 @@ describe('stepAlong', () => {
 });
 
 describe('separate', () => {
-  it('pushes two overlapping points apart and leaves distant points alone', () => {
-    const a = separate({ x: 0, z: 0 }, [{ x: 0.1, z: 0 }], 0.6);
+  const north = { x: 0, z: 1 };
+  it('pushes sideways (never along the walking line) and leaves distant points alone', () => {
+    const a = separate({ x: 0, z: 0 }, [{ x: 0.1, z: 0 }], 0.6, north);
     expect(a.x).toBeLessThan(0);
-    expect(separate({ x: 0, z: 0 }, [{ x: 5, z: 5 }], 0.6)).toEqual({ x: 0, z: 0 });
+    expect(a.z).toBe(0);
+    expect(separate({ x: 0, z: 0 }, [{ x: 5, z: 5 }], 0.6, north)).toEqual({ x: 0, z: 0 });
   });
 
   it('handles two points at exactly the same spot without NaN', () => {
-    const a = separate({ x: 1, z: 1 }, [{ x: 1, z: 1 }], 0.6);
+    const a = separate({ x: 1, z: 1 }, [{ x: 1, z: 1 }], 0.6, north);
     expect(Number.isFinite(a.x) && Number.isFinite(a.z)).toBe(true);
+  });
+
+  /** Runs the same per-frame update the office uses. */
+  function simulate(starts: Pt[], goals: Pt[], stationary: Pt[] = [], seconds = 20) {
+    const pos = starts.map((p) => ({ ...p }));
+    const rest = goals.map((g) => [g]);
+    for (let f = 0; f < seconds * 60; f++) {
+      for (let i = 0; i < pos.length; i++) {
+        const r = stepAlong(rest[i]!, pos[i]!, 1.7, 1 / 60);
+        rest[i] = r.rest;
+        const others = [...pos.filter((_, j) => j !== i), ...stationary];
+        const tgt = rest[i]![0];
+        const heading = tgt ? { x: tgt.x - r.pos.x, z: tgt.z - r.pos.z } : north;
+        const nearEnd = tgt && Math.hypot(tgt.x - r.pos.x, tgt.z - r.pos.z) < 0.8;
+        pos[i] = r.walking && !nearEnd ? separate(r.pos, others, 0.6, heading) : r.pos;
+      }
+    }
+    return { pos, rest };
+  }
+
+  it('two walkers heading straight at each other on the same line both arrive', () => {
+    const { rest } = simulate([{ x: 0, z: 0 }, { x: 5, z: 0 }], [{ x: 5, z: 0 }, { x: 0, z: 0 }]);
+    expect(rest[0]).toHaveLength(0);
+    expect(rest[1]).toHaveLength(0);
+  });
+
+  it('a walker still reaches a destination right next to someone standing there', () => {
+    const { rest } = simulate([{ x: 0, z: 0 }], [{ x: 3, z: 0 }], [{ x: 3.4, z: 0.1 }]);
+    expect(rest[0]).toHaveLength(0);
   });
 });

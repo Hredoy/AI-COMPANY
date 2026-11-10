@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { Html } from '@react-three/drei';
 import type { SceneModel, SceneRoom, SceneSeat } from './layout';
 import { wallSegments } from './nav';
@@ -72,7 +73,7 @@ function Counter({ x, z }: { x: number; z: number }) {
 /** Floor, low cutaway walls with door gaps (same geometry the walkers navigate), furniture and room labels. */
 export function Environment({ scene, quality }: { scene: SceneModel; quality: Quality }) {
   const shadows = quality === 'high';
-  const segs = wallSegments(scene.rooms);
+  const segs = useMemo(() => wallSegments(scene.rooms), [scene.rooms]);
   const seatedRooms = new Set(scene.seats.map((s) => s.roomKey));
   return (
     <>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { hasWebGL } from '../office/webgl';
 import { OfficeCanvas } from '../office/OfficeCanvas';
 import { layoutToScene } from '../office/layout';
@@ -24,6 +24,8 @@ export function Office() {
   const webgl = hasWebGL();
   const [quality, setQuality] = useState<Quality>(loadQuality);
   const [fellBack, setFellBack] = useState(false);
+  const userChose = useRef(false);
+  const scene = useMemo(() => (layout && roster ? layoutToScene(layout, roster) : null), [layout, roster]);
 
   if (!webgl) {
     return (
@@ -44,12 +46,12 @@ export function Office() {
   if (!layout || !roster) return <p className="p-8 text-slate-400">Loading office…</p>;
   return (
     <div className="relative h-full" data-testid="office-canvas">
-      <OfficeCanvas scene={layoutToScene(layout, roster)} states={feed.states} loaded={feed.loaded} quality={quality}
-        onFrameSamples={(ms) => { if (quality === 'high' && shouldFallBack(ms)) { setQuality('low'); setFellBack(true); } }} />
+      <OfficeCanvas scene={scene!} states={feed.states} loaded={feed.loaded} quality={quality}
+        onFrameSamples={(ms) => { if (!userChose.current && quality === 'high' && shouldFallBack(ms)) { setQuality('low'); setFellBack(true); } }} />
       <div className="absolute left-2 top-2 flex items-center gap-2">
         <ConnectionBadge connection={feed.connection} />
         <button type="button" className="rounded bg-slate-800/90 px-2 py-1 text-xs text-slate-100 hover:bg-slate-700"
-          onClick={() => { const q: Quality = quality === 'high' ? 'low' : 'high'; setQuality(q); setFellBack(false); saveQuality(q); }}>
+          onClick={() => { const q: Quality = quality === 'high' ? 'low' : 'high'; userChose.current = true; setQuality(q); setFellBack(false); saveQuality(q); }}>
           Quality: {quality === 'high' ? 'High' : 'Low'}
         </button>
         {fellBack && <span className="rounded bg-amber-700 px-2 py-1 text-xs text-amber-50">Switched to Low quality: the 3D view was running slowly.</span>}
