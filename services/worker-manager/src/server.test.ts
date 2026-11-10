@@ -5,6 +5,7 @@ import { loadProfiles } from '@aico/execution-engine';
 import { ApiClient } from './api.js';
 import { Controller } from './controller.js';
 import { TurnError } from './turns.js';
+import { LoginError } from './profile-login.js';
 import { Dispatcher } from './dispatch.js';
 import { JobQueue } from './queue.js';
 import { Scheduler, type SchedJob } from './scheduler.js';
@@ -192,5 +193,51 @@ describe('POST /profiles/:id/test', () => {
     const res = await post('/profiles/p1/test');
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ error: 'turn_failed', reason: 'busy' });
+  });
+});
+
+describe('/profiles/:id/login', () => {
+  const sub = loadProfiles({ profiles: [{ id: 'p1', name: 'one', kind: 'claude-code', authMode: 'subscription', configDir: 'E:\one', allowedTaskClasses: ['chat'] }, { id: 'g1', name: 'gw', kind: 'claude-code', authMode: 'api_key', apiKeyEnv: 'GW_KEY', baseUrl: 'http://localhost:20128', allowedTaskClasses: ['chat'] }] });
+  let srv: Server;
+  let url: string;
+  let started: string[];
+  const start = async () => {
+    started = [];
+    const login = { start: (p: { id: string; authMode: string }) => { if (p.authMode !== 'subscription') throw new LoginError('no', 'not_subscription', 422); started.push(p.id); return { started: true }; }, status: () => ({ running: true, startedAt: 1, url: 'https://x.example/login', exitCode: null }) };
+    const dispatcher = new Dispatcher(new Scheduler<SchedJob>({ profiles: sub, limits: { global: 1, coding: 1, qa: 1 }, preflight: async () => ({ ok: true }) }));
+    const controller = new Controller({ profiles: sub, login, dispatcher, env: {}, config: { worktreesRoot: 'E:\wt', limits: { global: 1, coding: 1, qa: 1 } } } as never);
+    srv = createControlServer({ controller, key: KEY });
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+    url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+  };
+  const call = (method: string, path: string, key: string | null = KEY) => fetch(url + path, { method, headers: key ? { 'X-Internal-Key': key } : {} });
+  afterEach(async () => { await new Promise<void>((r) => { srv.closeAllConnections(); srv.close(() => r()); }); });
+
+  it('requires the internal key for both routes', async () => {
+    await start();
+    expect((await call('POST', '/profiles/p1/login', null)).status).toBe(401);
+    expect((await call('GET', '/profiles/p1/login', null)).status).toBe(401);
+    expect(started).toEqual([]);
+  });
+  it('starts a sign-in for a subscription profile', async () => {
+    await start();
+    const res = await call('POST', '/profiles/p1/login');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ started: true });
+    expect(started).toEqual(['p1']);
+  });
+  it('refuses an api_key profile with 422 and an unknown one with 404', async () => {
+    await start();
+    const refused = await call('POST', '/profiles/g1/login');
+    expect(refused.status).toBe(422);
+    expect(await refused.json()).toMatchObject({ error: 'login_failed', reason: 'not_subscription' });
+    expect((await call('POST', '/profiles/nope/login')).status).toBe(404);
+    expect((await call('GET', '/profiles/nope/login')).status).toBe(404);
+  });
+  it('reports the sign-in status without raw output', async () => {
+    await start();
+    const res = await call('GET', '/profiles/p1/login');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ running: true, startedAt: 1, url: 'https://x.example/login', exitCode: null });
   });
 });

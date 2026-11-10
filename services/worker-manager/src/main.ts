@@ -15,6 +15,7 @@ import { JobQueue } from './queue.js';
 import { Scheduler, type SchedJob } from './scheduler.js';
 import { createControlServer } from './server.js';
 import { recoverInterrupted } from './startup.js';
+import { LoginManager } from './profile-login.js';
 import { ProfileTester } from './profile-test.js';
 import { runTurn, type TurnRequest } from './turns.js';
 
@@ -104,7 +105,8 @@ const tester = new ProfileTester({
   onRateLimited: (id, sec) => { scheduler.cooldown(id, Date.now() + (sec ?? 300) * 1000); log('profile cooling down', { profile: id, seconds: sec ?? 300 }); },
   cooling: (id) => scheduler.profileStatus().find((s) => s.id === id)?.coolingUntil ?? null,
 });
-const controller = new Controller({ profiles, tester, env: process.env, preflight: fake ? async () => ({ ok: true }) : (p) => preflight(p, execFor(p), { baseEnv: process.env }), api, queue, dispatcher, turn, config: { worktreesRoot: cfg.worktreesRoot, limits: cfg.limits } });
+const login = new LoginManager(undefined, cfg.claudeExecutable ? { claudeExecutable: cfg.claudeExecutable } : {});
+const controller = new Controller({ profiles, tester, login, env: process.env, preflight: fake ? async () => ({ ok: true }) : (p) => preflight(p, execFor(p), { baseEnv: process.env }), api, queue, dispatcher, turn, config: { worktreesRoot: cfg.worktreesRoot, limits: cfg.limits } });
 const server = createControlServer({ controller, key: cfg.internalKey });
 
 const sweep = async () => {
@@ -129,6 +131,7 @@ const close = async (sig: string) => {
   if (closing) return;
   closing = true;
   log('shutting down', { signal: sig });
+  login.stopAll();
   shutdown.abort(); // running sessions become "interrupted" and keep their worktrees
   timers.forEach(clearInterval);
   server.close();

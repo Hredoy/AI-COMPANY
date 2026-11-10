@@ -7,6 +7,7 @@ import type { TurnRequest, TurnResult } from './turns.js';
 import type { PreflightResult, Profile } from '@aico/execution-engine';
 import { describeProfile, type ProfileView } from './profile-catalog.js';
 import type { ProfileTestResult } from './profile-test.js';
+import type { LoginStatus } from './profile-login.js';
 
 export interface ControllerDeps {
   api: Pick<ApiClient, 'getRepository'>;
@@ -22,6 +23,8 @@ export interface ControllerDeps {
   now?: () => number;
   /** Live test of one specific profile (the LLMs screen). */
   tester?: { run: (p: Profile) => Promise<ProfileTestResult> };
+  /** Starts the vendor's own login flow for a subscription profile. */
+  login?: { start: (p: Profile, env: Record<string, string | undefined>) => { started: true }; status: (profileId: string) => LoginStatus };
 }
 
 /** The requested thing does not exist (HTTP 404). */
@@ -86,6 +89,17 @@ export class Controller {
     const profile = (this.d.profiles ?? []).find((p) => p.id === id);
     if (!profile || !this.d.tester) throw new NotFoundError('Unknown profile.');
     return this.d.tester.run(profile);
+  }
+
+  startLogin(id: string): { started: true } {
+    const profile = (this.d.profiles ?? []).find((p) => p.id === id);
+    if (!profile || !this.d.login) throw new NotFoundError('Unknown profile.');
+    return this.d.login.start(profile, this.d.env ?? {});
+  }
+
+  loginStatus(id: string): LoginStatus {
+    if (!(this.d.profiles ?? []).some((p) => p.id === id) || !this.d.login) throw new NotFoundError('Unknown profile.');
+    return this.d.login.status(id);
   }
 
   pause(): void { this.d.dispatcher.pause(); }
