@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { ProjectSummary, RosterItem, TaskStatus, TaskSummary } from '@aico/shared-types';
 import { ApiError, apiGet, apiPost, firstDetail } from '../api/client';
+import { AttachmentsPanel, FilePicker, attachAll } from './Attachments';
 import { FINDINGS_STATUSES, FindingsPanel } from './Findings';
 import { PR_STATUSES, PullRequestsPanel } from './PullRequests';
 
@@ -71,7 +72,12 @@ export function TasksView({ canWrite, role = canWrite ? 'manager' : 'viewer' }: 
     <section aria-label="Tasks" className="p-4">
       <h2 className="text-lg font-semibold">Tasks</h2>
       {error && <p role="alert" className="py-2 text-sm text-red-400">{error}</p>}
-      {canWrite && <CreateTaskForm projects={projects} onCreate={(pid, body) => act(async () => { await apiPost(`/projects/${pid}/tasks`, body); })} />}
+      {canWrite && <CreateTaskForm projects={projects} onCreate={(pid, body, files) => act(async () => {
+        const r = await apiPost<{ data: { id: string } }>(`/projects/${pid}/tasks`, body);
+        const problems = await attachAll('tasks', r.data.id, files);
+        if (problems.length > 0) await load(); // the task exists, so show it even though a file failed
+        if (problems.length > 0) throw new Error(`Task created, but some files could not be attached: ${problems.join('; ')}`);
+      })} />}
       {tasks === null && !error && <p className="p-2 text-slate-400">Loading…</p>}
       {tasks && tasks.length === 0 && <p className="p-2 text-slate-400">No tasks yet.</p>}
       {tasks && tasks.length > 0 && (
@@ -99,7 +105,8 @@ export function TasksView({ canWrite, role = canWrite ? 'manager' : 'viewer' }: 
   );
 }
 
-function CreateTaskForm({ projects, onCreate }: { projects: ProjectSummary[]; onCreate: (projectId: string, body: Record<string, unknown>) => void }) {
+function CreateTaskForm({ projects, onCreate }: { projects: ProjectSummary[]; onCreate: (projectId: string, body: Record<string, unknown>, files: File[]) => void }) {
+  const [files, setFiles] = useState<File[]>([]);
   const [projectId, setProjectId] = useState('');
   const [title, setTitle] = useState('');
   const [taskClass, setTaskClass] = useState<'coding' | 'qa'>('coding');
@@ -109,9 +116,10 @@ function CreateTaskForm({ projects, onCreate }: { projects: ProjectSummary[]; on
   function submit(e: FormEvent) {
     e.preventDefault();
     if (!pid || !title.trim()) return;
-    onCreate(pid, { title: title.trim(), description: description.trim() || undefined, task_class: taskClass });
+    onCreate(pid, { title: title.trim(), description: description.trim() || undefined, task_class: taskClass }, files);
     setTitle('');
     setDescription('');
+    setFiles([]);
   }
 
   return (
@@ -125,6 +133,7 @@ function CreateTaskForm({ projects, onCreate }: { projects: ProjectSummary[]; on
         <option value="coding">coding</option><option value="qa">qa</option>
       </select></label>
       <button className="rounded bg-indigo-600 px-3 py-1 text-sm">Create task</button>
+      <div className="w-full"><FilePicker files={files} onChange={setFiles} /></div>
     </form>
   );
 }
@@ -147,6 +156,7 @@ interface RowProps {
 
 function TaskRow({ t, roster, repos, canWrite, notice, role, expanded, onToggle, onChanged, onAssign, onAuto, onCancel, onDispatch }: RowProps) {
   const [pick, setPick] = useState('');
+  const [showFiles, setShowFiles] = useState(false);
   const [repo, setRepo] = useState('');
   const repoId = repo || repos[0]?.id || '';
   const assignable = ['created', 'planned', 'assigned'].includes(t.status);
@@ -155,6 +165,7 @@ function TaskRow({ t, roster, repos, canWrite, notice, role, expanded, onToggle,
     <tr className="border-t border-slate-800 align-top" aria-label={t.title}>
       <td className="p-2">
         <span className="font-mono text-xs text-slate-400">{t.project_key}</span> {t.title}
+        <button type="button" aria-expanded={showFiles} aria-label={`Files for ${t.title}`} onClick={() => setShowFiles((s) => !s)} className="ml-2 rounded bg-slate-800 px-1.5 text-xs">{showFiles ? 'Hide files' : 'Files'}</button>
         {t.origin === 'plane' && <span className="ml-2 rounded bg-slate-800 px-1 text-xs text-slate-400">Plane</span>}
         {t.last_failure && <div className="text-xs text-red-300">Last attempt failed: {t.last_failure}</div>}
       </td>
@@ -193,6 +204,9 @@ function TaskRow({ t, roster, repos, canWrite, notice, role, expanded, onToggle,
         </td>
       )}
     </tr>
+    {showFiles && (
+      <tr><td colSpan={canWrite ? 4 : 3} className="p-2"><AttachmentsPanel kind="tasks" targetId={t.id} canAdd={canWrite && !TERMINAL.includes(t.status)} canRemove={canWrite} /></td></tr>
+    )}
     {expanded && FINDINGS_STATUSES.includes(t.status) && (
       <tr><td colSpan={canWrite ? 4 : 3} className="p-2"><FindingsPanel task={t} role={role} onChanged={onChanged} />{PR_STATUSES.includes(t.status) && <PullRequestsPanel task={t} role={role} onChanged={onChanged} />}</td></tr>
     )}

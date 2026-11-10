@@ -45,6 +45,7 @@ const shared = (m: MeetingSummary) => ({
   'GET /office/roster': () => ({ body: { data: roster } }),
   'GET /meetings': () => ({ body: { data: [m] } }),
   'GET /meetings/m1': () => ({ body: { data: m } }),
+  'GET /meetings/m1/attachments': () => ({ body: { data: [] } }),
 });
 const open = async () => fireEvent.click(await screen.findByRole('button', { name: /Login rewrite/ }));
 

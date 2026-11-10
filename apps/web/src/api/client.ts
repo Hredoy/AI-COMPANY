@@ -1,4 +1,4 @@
-import type { ApiErrorBody, LlmLoginStatus, LlmProfile, LlmTestResult, PullRequestInfo, Finding, FindingSeverity, FindingStage, MemoryKind, MemoryNote, MemoryNoteDetail, MemoryScope } from '@aico/shared-types';
+import type { ApiErrorBody, Attachment, LlmLoginStatus, LlmProfile, LlmTestResult, PullRequestInfo, Finding, FindingSeverity, FindingStage, MemoryKind, MemoryNote, MemoryNoteDetail, MemoryScope } from '@aico/shared-types';
 
 export class ApiError extends Error {
   override name = 'ApiError';
@@ -64,6 +64,50 @@ export interface ReviewResult { reviewer: string; created: number; skipped: numb
 export const runReview = (taskId: string) => apiPost<{ data: ReviewResult }>(`/tasks/${tid(taskId)}/review`);
 export const advanceTask = (taskId: string, from: string) => apiPost<{ data: unknown }>(`/tasks/${tid(taskId)}/advance`, { from });
 export const approveTask = (taskId: string) => apiPost<{ data: unknown }>(`/tasks/${tid(taskId)}/approve`);
+
+// Attachments for tasks and meetings. Uploads are multipart (one file per request); downloads go through the API with the token.
+export type AttachmentTarget = 'tasks' | 'meetings';
+export const listAttachments = (kind: AttachmentTarget, id: string) => apiGet<{ data: Attachment[] }>(`/${kind}/${tid(id)}/attachments`);
+export const deleteAttachment = (id: string) => request<void>('DELETE', `/attachments/${tid(id)}`);
+
+async function failure(res: Response): Promise<ApiError> {
+  const data = await res.json().catch(() => null);
+  const e = (data as ApiErrorBody | null)?.error;
+  return new ApiError(e?.code ?? 'unknown_error', e?.message ?? res.statusText, res.status, e?.details);
+}
+
+export async function uploadAttachment(kind: AttachmentTarget, id: string, file: File): Promise<Attachment> {
+  const form = new FormData();
+  form.append('file', file);
+  let res: Response;
+  try {
+    res = await fetch(`/api/v1/${kind}/${tid(id)}/attachments`, { method: 'POST', headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: form });
+  } catch {
+    throw new ApiError('network_error', 'Cannot reach the API.', 0);
+  }
+  if (!res.ok) throw await failure(res);
+  return ((await res.json()) as { data: Attachment }).data;
+}
+
+/** Fetches the file with the sign-in token and hands it to the browser as a download (a bare link would carry no token). */
+export async function downloadAttachment(a: Pick<Attachment, 'id' | 'name'>): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/v1/attachments/${tid(a.id)}/download`, { headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
+  } catch {
+    throw new ApiError('network_error', 'Cannot reach the API.', 0);
+  }
+  if (!res.ok) throw await failure(res);
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = a.name;
+  link.hidden = true;
+  document.body.appendChild(link); // Firefox needs the link in the page
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000); // revoking in the same tick makes some browsers drop the download
+}
 
 // LLMs screen (ceo/admin): connection status of execution profiles, a live test and the vendor sign-in. No secret passes through these calls.
 export const listLlms = (refresh = true) => apiGet<{ data: LlmProfile[] }>(`/llms?refresh=${refresh ? 1 : 0}`);

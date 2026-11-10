@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { modelFor, profileEnv, type GitWorktrees, type Profile, type Runner, type RunnerSpec, type TaskClass } from '@aico/execution-engine';
 import { ApiError, type ApiClient } from './api.js';
 import type { SchedJob } from './scheduler.js';
+import type { AttachmentFile } from './attachments.js';
 
 export interface Job extends Partial<SchedJob> {
   id: string;
@@ -19,6 +20,8 @@ export interface Job extends Partial<SchedJob> {
   /** The platform task this session works on; Laravel keeps the task status in step with the session. */
   taskId?: string;
   model?: string;
+  /** Files copied into the worktree before the agent starts. */
+  attachments?: AttachmentFile[];
   /** Continue an interrupted session (recovery). */
   resume?: { sessionId: string; sdkSessionId?: string | null };
   /** Recovery restart: the worktree (and its uncommitted changes) already exists and must be reused, not recreated. */
@@ -42,6 +45,8 @@ export interface LifecycleDeps {
   baseEnv?: Record<string, string | undefined>;
   worktreeExists?: (path: string) => boolean;
   claudeExecutable?: string;
+  /** Copies a job's attachments into its worktree. A job that has attachments cannot run without it. */
+  copyAttachments?: (files: AttachmentFile[], worktree: string) => Promise<unknown>;
 }
 
 export type SessionOutcome =
@@ -122,6 +127,21 @@ export async function runSession(job: Job, d: LifecycleDeps): Promise<SessionOut
   } else {
     await go('failed', { reason: 'shutdown' });
     return finish('failed', 'shutdown');
+  }
+
+  // Attachments: the agent must not run without the files it was promised.
+  if (job.attachments?.length) {
+    try {
+      if (!d.copyAttachments) throw new Error('no attachment copier configured');
+      await d.copyAttachments(job.attachments, job.worktreePath);
+    } catch (e) {
+      // The reason names the file and the cause so the person who sees the failed task can fix it.
+      await go('failed', { reason: `attachments: ${(e as Error).message}`.slice(0, 200) });
+      d.signal?.removeEventListener('abort', onShutdown);
+      // A freshly created worktree is empty and not worth keeping; a reused or resumed one may hold committed work.
+      if (!reuse && !job.resume) await d.git.remove(job.worktreePath, { force: false }).catch(() => {});
+      return finish('failed', 'attachments');
+    }
   }
 
   // Runner spec (credentials come only from the profile)

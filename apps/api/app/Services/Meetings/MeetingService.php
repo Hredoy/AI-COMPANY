@@ -245,6 +245,8 @@ class MeetingService
         $transcript = MeetingMessage::where('meeting_id', $m->id)->where('status', 'ok')->where('kind', 'turn')->orderBy('seq')->with('employee:id,employee_id,name')->get()
             ->map(fn (MeetingMessage $x) => "[{$x->employee->employee_id} {$x->employee->name}] {$x->body}")->implode("\n");
         $prompt = ($transcript !== '' ? "Meeting so far:\n{$transcript}\n\n" : "Nobody has spoken yet.\n\n")."It is your turn, {$speaker->name}.";
+        // File text goes in the user part, never the system prompt, so a file cannot pose as instructions from the platform.
+        $prompt .= $this->attachments($m);
 
         try {
             return $this->responder->reply($speaker, $system, [['role' => 'user', 'content' => $prompt]], 'meeting', ['goal' => $m->goal, 'title' => $m->title, 'round' => $round, 'meeting_id' => $m->id]);
@@ -252,6 +254,18 @@ class MeetingService
             report($e);
 
             return Reply::failed('The turn could not be produced.');
+        }
+    }
+
+    /** Text files attached to the meeting (capped, marked untrusted) and a list of the rest; empty on any failure. */
+    private function attachments(Meeting $m): string
+    {
+        try {
+            return app(\App\Services\AttachmentPrompt::class)->forMeeting($m);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return '';
         }
     }
 

@@ -45,13 +45,14 @@ class TaskDispatcher
             throw new DispatchFailed('The worker-manager connection is not configured.');
         }
 
+        $attached = app(AttachmentPrompt::class)->forTask($task); // throws DispatchFailed (422) if a file is missing or too much is attached
         $idem = "task-{$task->id}-a{$task->assignment_no}";
         $body = [
             'employee_id' => $task->assignee->employee_id,
             'repository_id' => $repo->id,
             'task_id' => $task->id,
             'task_ref' => Str::limit(preg_replace('/[\x00-\x1f]+/', ' ', "{$task->project->key}: {$task->title}"), 117),
-            'prompt' => $this->prompt($task),
+            'prompt' => $this->prompt($task, $attached['section'] ?? ''),
             'class' => $task->task_class,
             'idempotency_key' => $idem,
             'retry_safe' => $task->task_class === 'qa',
@@ -62,6 +63,10 @@ class TaskDispatcher
                 'project_status' => $task->project->status,
             ],
         ];
+
+        if ($attached) {
+            $body['attachments'] = $attached['files'];
+        }
 
         try {
             $res = Http::withHeaders(['X-Internal-Key' => $key])->acceptJson()->timeout(10)->post("$url/jobs", $body);
@@ -83,7 +88,7 @@ class TaskDispatcher
         return ['job_id' => $jobId, 'duplicate' => $duplicate, 'idempotency_key' => $idem];
     }
 
-    private function prompt(Task $task): string
+    private function prompt(Task $task, string $attachments = ''): string
     {
         $parts = ["Task: {$task->title}"];
         if ($task->description) {
@@ -93,6 +98,9 @@ class TaskDispatcher
             $parts[] = "Plan:\n{$task->plan}";
         }
         $parts[] = 'Work only inside this worktree. Commit your changes on the current branch. Do not push, merge or delete branches. Report anything that blocks you.';
+        if ($attachments !== '') {
+            $parts[] = $attachments;
+        }
         $notes = $this->notes($task);
         if ($notes !== '') {
             $parts[] = $notes;

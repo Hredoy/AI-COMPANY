@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\BudgetController;
@@ -83,6 +84,9 @@ Route::prefix('v1')->group(function () {
         Route::get('/conversations/{conversation}/messages', [ChatController::class, 'messages'])->whereUuid('conversation');
         Route::get('/tasks', [TaskController::class, 'index']);
         Route::get('/tasks/{task}', [TaskController::class, 'show'])->whereUuid('task');
+        Route::get('/tasks/{task}/attachments', [AttachmentController::class, 'indexTask'])->whereUuid('task');
+        Route::get('/meetings/{meeting}/attachments', [AttachmentController::class, 'indexMeeting'])->whereUuid('meeting');
+        Route::get('/attachments/{attachment}/download', [AttachmentController::class, 'download'])->whereUuid('attachment');
         Route::get('/tasks/{task}/findings', [FindingController::class, 'index'])->whereUuid('task');
         Route::get('/tasks/{task}/pull-requests', [PullRequestController::class, 'index'])->whereUuid('task');
         Route::get('/office/layout', [OfficeController::class, 'layout']);
@@ -134,6 +138,9 @@ Route::prefix('v1')->group(function () {
             Route::post('/tasks/{task}/review', [FindingController::class, 'review'])->whereUuid('task');
             Route::post('/tasks/{task}/advance', [TaskController::class, 'advance'])->whereUuid('task');
             Route::post('/tasks/{task}/pull-requests', [PullRequestController::class, 'store'])->whereUuid('task');
+            Route::post('/tasks/{task}/attachments', [AttachmentController::class, 'storeTask'])->whereUuid('task');
+            Route::post('/meetings/{meeting}/attachments', [AttachmentController::class, 'storeMeeting'])->whereUuid('meeting');
+            Route::delete('/attachments/{attachment}', [AttachmentController::class, 'destroy'])->whereUuid('attachment');
             Route::post('/pull-requests/{pr}/refresh', [PullRequestController::class, 'refresh'])->whereUuid('pr');
             Route::post('/pull-requests/{pr}/merge', [PullRequestController::class, 'merge'])->whereUuid('pr');
             Route::get('/sessions', [SessionController::class, 'index']);

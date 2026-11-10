@@ -15,6 +15,7 @@ import { JobQueue } from './queue.js';
 import { Scheduler, type SchedJob } from './scheduler.js';
 import { createControlServer } from './server.js';
 import { recoverInterrupted } from './startup.js';
+import { copyAttachments } from './attachments.js';
 import { LoginManager } from './profile-login.js';
 import { ProfileTester } from './profile-test.js';
 import { runTurn, type TurnRequest } from './turns.js';
@@ -79,6 +80,7 @@ const worker = queue.createWorker(async (bj) => {
   try {
     const outcome = await runSession(job, {
       api, git, runner: runnerFor(profile), profile, heartbeatMs: cfg.heartbeatMs, logFlushMs: cfg.logFlushMs, signal: shutdown.signal,
+      copyAttachments: (files, worktree) => copyAttachments(files, worktree, cfg.attachmentsRoot),
       ...(cfg.claudeExecutable ? { claudeExecutable: cfg.claudeExecutable } : {}),
       onSessionId: (id) => activeSessions.add(id),
       onRateLimited: (id, sec) => { scheduler.cooldown(id, Date.now() + (sec ?? 300) * 1000); log('profile cooling down', { profile: id, seconds: sec ?? 300 }); },
