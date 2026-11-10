@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { ACESFilmicToneMapping, type Group } from 'three';
 import type { EmployeeState } from '@aico/events';
 import type { SceneModel, SceneSeat } from './layout';
+import { closeEnough, dampVec, focusPose, OVERVIEW, type CameraRequest, type CamPose, type Vec3 } from './camera';
 import { Character, type Anim } from './Character';
 import { Environment } from './Environment';
 import { plateFor } from './labels';
@@ -12,6 +13,7 @@ import { buildNavGrid, findPath, isBlocked, type NavGrid, type Pt } from './nav'
 import { Nameplate } from './Nameplate';
 import { isSpeaking, poseFor } from './pose';
 import type { Quality } from './quality';
+import { hoverCursor, resetCursor } from './cursor';
 import { destFor, meetingSeatFor } from './targets';
 
 const WALK_SPEED = 1.7; // metres per second
@@ -33,13 +35,19 @@ interface PersonProps {
   registry: React.MutableRefObject<Map<string, Pt>>;
   meet: { index: number; count: number };
   shadows: boolean;
+  /** Called when this person is clicked. */
+  onSelect?: (id: string) => void;
+  /** Draw the selection ring under this person. */
+  selected?: boolean;
+  /** Does not match the current search or filters: shown faded. */
+  dimmed?: boolean;
 }
 
 /**
  * One employee. Where they are and what they do follow the live state only: working/waiting/blocked sit at the desk,
  * a meeting goes to the conference table, everyone else stands beside the desk. They walk there through the doors.
  */
-function Person({ seat, state, loaded, scene, grid, registry, meet, shadows }: PersonProps) {
+function Person({ seat, state, loaded, scene, grid, registry, meet, shadows, onSelect, selected = false, dimmed = false }: PersonProps) {
   const pose = loaded ? poseFor(state) : 'idle';
   const meetSeat = pose === 'meeting' ? meetingSeatFor(scene.rooms, meet.index, meet.count) : null;
   const dest = destFor(seat, pose, scene.rooms, meetSeat, (p) => !isBlocked(grid, p));
@@ -88,11 +96,84 @@ function Person({ seat, state, loaded, scene, grid, registry, meet, shadows }: P
 
   const info = plateFor(seat.name, seat.role, state, loaded);
   return (
-    <group ref={group} position={[dest.x, 0, dest.z]} rotation={[0, yaw.current, 0]}>
-      <Character params={seat.avatar} pose={pose} anim={anim} speaking={loaded && isSpeaking(state)} shadows={shadows} />
-      <Nameplate info={info} />
+    <group ref={group} position={[dest.x, 0, dest.z]} rotation={[0, yaw.current, 0]} onClick={(e) => { if (e.delta > 3) return; e.stopPropagation(); onSelect?.(seat.employeeId); }} onPointerMove={(e) => { e.stopPropagation(); hoverCursor(true); }}>
+      {selected && <SelectionRing />}
+      <Character params={seat.avatar} pose={pose} anim={anim} speaking={loaded && isSpeaking(state)} shadows={shadows} dimmed={dimmed} />
+      <Nameplate info={info} dimmed={dimmed} />
     </group>
   );
+}
+
+/** A ring on the floor under the selected person. It rides with them (it is a child of the person), so it follows when they walk. */
+function SelectionRing() {
+  return (
+    <group rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}>
+      <mesh>
+        <ringGeometry args={[0.85, 1.05, 48]} />
+        <meshBasicMaterial color="#818cf8" transparent opacity={1} depthWrite={false} />
+      </mesh>
+      <mesh position={[0, 0, -0.005]}>
+        <circleGeometry args={[0.85, 48]} />
+        <meshBasicMaterial color="#6366f1" transparent opacity={0.28} depthWrite={false} />
+      </mesh>
+    </group>
+  );
+}
+
+interface Orbit {
+  target: { x: number; y: number; z: number; set: (x: number, y: number, z: number) => void };
+  update: () => void;
+  addEventListener: (t: string, cb: () => void) => void;
+  removeEventListener: (t: string, cb: () => void) => void;
+}
+
+/**
+ * Flies the camera to a preset (the whole floor, or a person) with smooth movement. Any mouse or touch on the scene cancels the
+ * flight at once so the user is never fought; people who prefer reduced motion get an instant jump.
+ */
+function CameraRig({ request, registry, scene }: { request: CameraRequest | null | undefined; registry: React.MutableRefObject<Map<string, Pt>>; scene: SceneModel }) {
+  const camera = useThree((s) => s.camera);
+  const controls = useThree((s) => s.controls) as unknown as Orbit | null;
+  const goal = useRef<CamPose | null>(null);
+
+  useEffect(() => {
+    if (!request || !controls) return;
+    let g: CamPose;
+    if (request.kind === 'overview') g = OVERVIEW;
+    else {
+      const seat = scene.seats.find((s) => s.employeeId === request.id);
+      const at = (request.id ? registry.current.get(request.id) : undefined) ?? (seat ? { x: seat.x, z: seat.z } : null);
+      if (!at) return;
+      g = focusPose(at);
+    }
+    if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      camera.position.set(...g.position);
+      controls.target.set(...g.target);
+      controls.update();
+      return;
+    }
+    goal.current = g;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request?.nonce, controls]);
+
+  useEffect(() => {
+    if (!controls) return;
+    const cancel = () => { goal.current = null; };
+    controls.addEventListener('start', cancel);
+    return () => controls.removeEventListener('start', cancel);
+  }, [controls]);
+
+  useFrame((_, dt) => {
+    const g = goal.current;
+    if (!g || !controls) return;
+    const p = dampVec(camera.position.toArray() as Vec3, g.position, dt);
+    const t = dampVec([controls.target.x, controls.target.y, controls.target.z], g.target, dt);
+    camera.position.set(...p);
+    controls.target.set(...t);
+    controls.update();
+    if (closeEnough(p, g.position) && closeEnough(t, g.target)) goal.current = null;
+  });
+  return null;
 }
 
 /** Reports frame times (ms) in batches of 120 so the page can fall back to Low quality on slow machines. */
@@ -111,10 +192,18 @@ interface CanvasProps {
   loaded: boolean;
   quality: Quality;
   onFrameSamples?: (ms: number[]) => void;
+  /** The person to highlight (step 2) and the callback for a click on a person, or on empty floor (null). */
+  selectedId?: string | null;
+  onSelect?: (id: string | null) => void;
+  /** People who do not match the search or filters; they are drawn faded. */
+  dimmedIds?: ReadonlySet<string>;
+  /** A camera button was pressed (the whole floor, or fly to a person). */
+  cameraRequest?: CameraRequest | null;
 }
 
 /** Renders rooms, furniture and people from API layout plus authoritative live state. */
-export function OfficeCanvas({ scene, states, loaded, quality, onFrameSamples }: CanvasProps) {
+export function OfficeCanvas({ scene, states, loaded, quality, onFrameSamples, onSelect, selectedId, dimmedIds, cameraRequest }: CanvasProps) {
+  useEffect(() => resetCursor, []); // never leave the pointer cursor behind when the office is left
   const grid = useMemo(() => buildNavGrid(scene.rooms), [scene.rooms]);
   const registry = useRef(new Map<string, Pt>());
   const shadows = quality === 'high';
@@ -131,7 +220,14 @@ export function OfficeCanvas({ scene, states, loaded, quality, onFrameSamples }:
       camera={{ position: [0, 21, 22], fov: 40 }}
       dpr={shadows ? [1, 1.75] : [1, 1]}
       gl={{ antialias: shadows, toneMapping: ACESFilmicToneMapping }}
+      onPointerMissed={(e) => { if (e.button === 0) onSelect?.(null); }}
+      onPointerLeave={resetCursor}
     >
+      {/* Catches the pointer anywhere that is not a person, so the pointer cursor always clears (an object removed while hovered sends no pointer-out). */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.05, 0]} onPointerMove={() => hoverCursor(false)}>
+        <planeGeometry args={[120, 90]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
       <color attach="background" args={['#dfe6ef']} />
       <hemisphereLight args={['#ffffff', '#cdbfa6', 1.1]} />
       <directionalLight
@@ -142,11 +238,12 @@ export function OfficeCanvas({ scene, states, loaded, quality, onFrameSamples }:
       {scene.seats.map((s) => (
         <Person
           key={s.employeeId} seat={s} state={states[s.employeeId]} loaded={loaded} scene={scene} grid={grid} registry={registry}
-          meet={{ index: Math.max(0, meeting.indexOf(s.employeeId)), count: meeting.length }} shadows={shadows}
+          meet={{ index: Math.max(0, meeting.indexOf(s.employeeId)), count: meeting.length }} shadows={shadows} onSelect={onSelect} selected={selectedId === s.employeeId} dimmed={dimmedIds?.has(s.employeeId) ?? false}
         />
       ))}
       {onFrameSamples && <FrameProbe onSamples={onFrameSamples} />}
-      <OrbitControls maxPolarAngle={Math.PI / 2.2} minDistance={6} maxDistance={45} target={[0, 0, 0]} />
+      <CameraRig request={cameraRequest} registry={registry} scene={scene} />
+      <OrbitControls makeDefault maxPolarAngle={Math.PI / 2.2} minDistance={6} maxDistance={45} target={[0, 0, 0]} />
     </Canvas>
   );
 }

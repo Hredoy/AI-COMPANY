@@ -93,6 +93,7 @@ export function wallSegments(rooms: SceneRoom[]): WallSeg[] {
  */
 export function buildNavGrid(rooms: SceneRoom[], opts: { doors?: boolean } = {}): NavGrid {
   const doors = opts.doors !== false;
+  if (rooms.length === 0) return { cell: CELL, x0: 0, z0: 0, w: 1, h: 1, blocked: new Uint8Array(1) }; // nothing to walk between
   const xs = rooms.flatMap((r) => [r.bounds.x0, r.bounds.x1]);
   const zs = rooms.flatMap((r) => [r.bounds.z0, r.bounds.z1]);
   const minX = Math.min(...xs) - PAD, maxX = Math.max(...xs) + PAD, minZ = Math.min(...zs) - PAD, maxZ = Math.max(...zs) + PAD;

@@ -28,15 +28,17 @@ interface Props {
   /** Holds the floor in a meeting right now (green, livelier marker). */
   speaking?: boolean;
   shadows?: boolean;
+  /** Faded because the person does not match the current search or filters. */
+  dimmed?: boolean;
 }
 
 /**
  * Procedural figure. Limb angles come from `limbsFor` (pure); pose comes from server state only. `blocked` shows a
  * red marker, `meeting` a blue one (green and livelier for the speaker), `offline` is faded.
  */
-export function Character({ params, pose, anim, speaking = false, shadows = false }: Props) {
+export function Character({ params, pose, anim, speaking = false, shadows = false, dimmed = false }: Props) {
   const a = params ?? DEFAULT;
-  const opacity = pose === 'offline' ? 0.35 : 1;
+  const opacity = pose === 'offline' ? (dimmed ? 0.12 : 0.35) : dimmed ? 0.18 : 1;
   const mats = useMemo(() => {
     const m = (c: number, r = 0.7) => new MeshStandardMaterial({ color: hexColor(c), roughness: r, transparent: opacity < 1, opacity });
     return { skin: m(a.skin, 0.8), hair: m(a.hair, 0.9), shirt: m(a.shirt), tie: m(a.tie, 0.45), pants: m(a.pants), shoe: m(0x15161a, 0.4), dark: m(0x14141c, 0.5), belt: m(0x14151a, 0.5), band: m(0x222436, 0.4), cup: m(0x22d3ee, 0.4) };
