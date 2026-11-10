@@ -66,7 +66,7 @@ export function buildNavGrid(rooms: SceneRoom[], opts: { doors?: boolean } = {})
     ].filter((c) => !rooms.some((o) => o !== r && inside(o.bounds, c.out)));
     if (cands.length === 0) continue;
     cands.sort((a, c) => Math.hypot(a.out.x - cx, a.out.z - cz) - Math.hypot(c.out.x - cx, c.out.z - cz));
-    const e = cands[0].edge;
+    const e = cands[0]!.edge;
     const T = WALL_HALF + CELL; // clear the whole wall band plus a cell either side
     if (e === 'l') fill(g, { x0: b.x0 - T, x1: b.x0 + T, z0: mz - DOOR_HALF, z1: mz + DOOR_HALF }, 0);
     if (e === 'r') fill(g, { x0: b.x1 - T, x1: b.x1 + T, z0: mz - DOOR_HALF, z1: mz + DOOR_HALF }, 0);
@@ -128,8 +128,8 @@ export function findPath(g: NavGrid, from: Pt, to: Pt): Pt[] {
   let found = false;
   while (frontier.length) {
     let bi = 0;
-    for (let q = 1; q < frontier.length; q++) if (frontier[q].f < frontier[bi].f) bi = q;
-    const { k } = frontier.splice(bi, 1)[0];
+    for (let q = 1; q < frontier.length; q++) if (frontier[q]!.f < frontier[bi]!.f) bi = q;
+    const { k } = frontier.splice(bi, 1)[0]!;
     if (done[k]) continue;
     done[k] = 1;
     const ci = k % g.w, cj = Math.floor(k / g.w);
@@ -139,24 +139,24 @@ export function findPath(g: NavGrid, from: Pt, to: Pt): Pt[] {
       const ni = ci + di, nj = cj + dj;
       if (!open(g, ni, nj)) continue;
       if (di && dj && (!open(g, ci + di, cj) || !open(g, ci, cj + dj))) continue; // no corner cutting
-      const nk = idx(ni, nj), cost = gScore[k] + (di && dj ? 1.414 : 1);
-      if (cost < gScore[nk]) { gScore[nk] = cost; prev[nk] = k; frontier.push({ k: nk, f: cost + heur(ni, nj) }); }
+      const nk = idx(ni, nj), cost = gScore[k]! + (di && dj ? 1.414 : 1);
+      if (cost < gScore[nk]!) { gScore[nk] = cost; prev[nk] = k; frontier.push({ k: nk, f: cost + heur(ni, nj) }); }
     }
   }
   if (!found) return [from, to];
 
   const cells: Pt[] = [];
-  for (let k = idx(t.i, t.j); k !== -1; k = prev[k]) cells.push(centerOf(g, k % g.w, Math.floor(k / g.w)));
+  for (let k = idx(t.i, t.j); k !== -1; k = prev[k]!) cells.push(centerOf(g, k % g.w, Math.floor(k / g.w)));
   cells.reverse();
   const pts = [from, ...cells.slice(1, -1), to];
 
   // String pulling: keep only the waypoints needed to avoid walls.
-  const out: Pt[] = [pts[0]];
+  const out: Pt[] = [pts[0]!];
   let a = 0;
   while (a < pts.length - 1) {
     let b = pts.length - 1;
-    while (b > a + 1 && !lineClear(g, pts[a], pts[b])) b--;
-    out.push(pts[b]);
+    while (b > a + 1 && !lineClear(g, pts[a]!, pts[b]!)) b--;
+    out.push(pts[b]!);
     a = b;
   }
   return out;

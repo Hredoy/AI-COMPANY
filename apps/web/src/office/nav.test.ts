@@ -19,7 +19,7 @@ const grid = buildNavGrid(ROOMS);
 /** Every point sampled along the polyline must be walkable. */
 function walkable(path: Pt[]): boolean {
   for (let i = 1; i < path.length; i++) {
-    const a = path[i - 1], b = path[i];
+    const a = path[i - 1]!, b = path[i]!;
     const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.1));
     for (let k = 0; k <= n; k++) {
       if (isBlocked(grid, { x: a.x + ((b.x - a.x) * k) / n, z: a.z + ((b.z - a.z) * k) / n })) return false;
