@@ -18,10 +18,16 @@ class FakeGitHubClient implements GitHubClient
 
     public int $number = 1;
 
+    /** Test hook run after the simulated GitHub call succeeds, before it returns. */
+    public ?\Closure $afterOpen = null;
+
     public function openPullRequest(string $fullName, string $head, string $base, string $title, string $body): array
     {
         $this->maybeFail();
         $this->calls[] = ['openPullRequest', $fullName, $head, $base, $title, $body];
+        if ($this->afterOpen) {
+            ($this->afterOpen)();
+        }
 
         return ['number' => $this->number, 'url' => "https://github.com/{$fullName}/pull/{$this->number}", 'head_sha' => $this->headSha];
     }

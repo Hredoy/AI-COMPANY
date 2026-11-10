@@ -34,7 +34,11 @@ class PullRequestController extends Controller
             }
         }
 
-        return $this->guard(fn () => response()->json(['data' => $this->prs->open($task, $repo, $request->user())->toApi()], 201));
+        return $this->guard(function () use ($task, $repo, $request) {
+            $pr = $this->prs->open($task, $repo, $request->user());
+
+            return response()->json(['data' => $pr->toApi()], $pr->wasRecentlyCreated ? 201 : 200);
+        });
     }
 
     public function refresh(PullRequest $pr): JsonResponse

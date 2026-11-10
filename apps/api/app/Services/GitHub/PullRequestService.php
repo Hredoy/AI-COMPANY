@@ -9,6 +9,8 @@ use App\Models\PullRequest;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\Audit;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 
 class PullRequestService
 {
@@ -25,28 +27,51 @@ class PullRequestService
         if (! $repo || $repo->project_id !== $task->project_id) {
             throw new PullRequestRefused('no_repository', 'The project has no repository.', 422);
         }
-        $existing = PullRequest::where('task_id', $task->id)->where('repository_id', $repo->id)->whereIn('status', ['open', 'merge_pending'])->first();
-        if ($existing) {
-            return $existing;
+        $orphan = null;
+        $pr = DB::transaction(function () use ($task, $repo, $by, &$orphan) {
+            Task::whereKey($task->id)->lockForUpdate()->first();
+            $existing = $this->active($task, $repo);
+            if ($existing) {
+                return $existing;
+            }
+            $branch = AgentSession::where('task_id', $task->id)->where('repository_id', $repo->id)->orderByDesc('created_at')->value('branch');
+            if (! $branch) {
+                throw new PullRequestRefused('no_branch', 'No agent session branch exists for this task and repository.');
+            }
+            $r = $this->github->openPullRequest($repo->full_name, $branch, $repo->default_branch, $task->title, (string) $task->description);
+            try {
+                $pr = DB::transaction(fn () => PullRequest::create([
+                    'task_id' => $task->id, 'repository_id' => $repo->id, 'branch' => $branch, 'base_branch' => $repo->default_branch,
+                    'number' => $r['number'], 'url' => $r['url'], 'head_sha' => $r['head_sha'], 'status' => 'open', 'opened_by' => $by->id,
+                    'source' => $this->github instanceof FakeGitHubClient ? 'simulated' : 'github',
+                ]));
+            } catch (UniqueConstraintViolationException) {
+                return $this->active($task, $repo);
+            } catch (\Throwable) {
+                $orphan = ['task_id' => $task->id, 'number' => $r['number'], 'url' => $r['url']];
+
+                return null;
+            }
+            Audit::record('pr.open', $pr, 'allowed', ['task_id' => $task->id, 'number' => $r['number']], $by->id);
+
+            return $pr;
+        });
+        if ($orphan) {
+            Audit::record('pr.open_unrecorded', null, 'denied', $orphan + ['error' => 'insert_failed'], $by->id);
+            throw new PullRequestRefused('pr_record_failed', 'The pull request was opened on GitHub but could not be recorded: '.$orphan['url'], 500);
         }
-        $branch = AgentSession::where('task_id', $task->id)->orderByDesc('created_at')->value('branch');
-        if (! $branch) {
-            throw new PullRequestRefused('no_branch', 'No agent session branch exists for this task.');
-        }
-        $r = $this->github->openPullRequest($repo->full_name, $branch, $repo->default_branch, $task->title, (string) $task->description);
-        $pr = PullRequest::create([
-            'task_id' => $task->id, 'repository_id' => $repo->id, 'branch' => $branch, 'base_branch' => $repo->default_branch,
-            'number' => $r['number'], 'url' => $r['url'], 'head_sha' => $r['head_sha'], 'status' => 'open', 'opened_by' => $by->id,
-            'source' => $this->github instanceof FakeGitHubClient ? 'simulated' : 'github',
-        ]);
-        Audit::record('pr.open', $pr, 'allowed', ['task_id' => $task->id, 'number' => $r['number']], $by->id);
 
         return $pr;
     }
 
+    private function active(Task $task, ProjectRepository $repo): ?PullRequest
+    {
+        return PullRequest::where('task_id', $task->id)->where('repository_id', $repo->id)->whereIn('status', ['open', 'merge_pending'])->first();
+    }
+
     public function refresh(PullRequest $pr): PullRequest
     {
-        if ($pr->number === null) {
+        if ($pr->number === null || in_array($pr->status, ['merged', 'closed'], true)) {
             return $pr;
         }
         $g = $this->github->getPullRequest($pr->repository->full_name, $pr->number);

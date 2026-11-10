@@ -83,7 +83,7 @@ class GitHubClientTest extends TestCase
     public function test_2xx_missing_keys_throws_github_error(): void
     {
         Http::fake(['*' => Http::response(['foo' => 'bar'], 200)]);
-        $c = new HttpGitHubClient('https://api.github.com', 't');
+        $c = new HttpGitHubClient('https://api.github.com', 'sekrettok');
         foreach ([
             fn () => $c->openPullRequest('o/r', 'h', 'b', 't', 'x'),
             fn () => $c->getPullRequest('o/r', 1),
@@ -91,8 +91,9 @@ class GitHubClientTest extends TestCase
             try {
                 $call();
                 $this->fail('expected GitHubError');
-            } catch (GitHubError) {
-                $this->addToAssertionCount(1);
+            } catch (GitHubError $e) {
+                $this->assertSame(502, $e->statusCode);
+                $this->assertStringNotContainsString('sekrettok', $e->getMessage());
             }
         }
     }
