@@ -1,0 +1,43 @@
+import { useRef, useState } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { Html } from '@react-three/drei';
+import { Vector3, type Group } from 'three';
+import { detailAt, type PlateInfo } from './labels';
+
+const DOT: Record<PlateInfo['dot'], string> = { ok: 'bg-emerald-500', busy: 'bg-sky-500', warn: 'bg-red-500', muted: 'bg-slate-400' };
+const tmp = new Vector3();
+
+/** Name, role and (when there is one) the true current activity. Detail shrinks with camera distance; the name always stays. */
+export function Nameplate({ info }: { info: PlateInfo }) {
+  const anchor = useRef<Group>(null);
+  const [detail, setDetail] = useState<'full' | 'name' | 'dot'>('full');
+  const last = useRef(detail);
+
+  useFrame(({ camera }) => {
+    if (!anchor.current) return;
+    anchor.current.getWorldPosition(tmp);
+    const d = detailAt(camera.position.distanceTo(tmp));
+    if (d !== last.current) { last.current = d; setDetail(d); }
+  });
+
+  return (
+    <group ref={anchor} position={[0, 2.5, 0]}>
+      <Html center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
+        <div className="flex flex-col items-center gap-0.5 whitespace-nowrap" title={info.full || `${info.name}, ${info.role}`}>
+          {detail === 'full' && info.bubble && (
+            <div className="max-w-[200px] truncate rounded-md bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-900 shadow">{info.bubble}</div>
+          )}
+          {detail !== 'dot' ? (
+            <div className="flex items-center gap-1 rounded-full bg-slate-900/85 px-2 py-0.5 text-[10px] text-white shadow">
+              <span className={`inline-block h-1.5 w-1.5 rounded-full ${DOT[info.dot]}`} />
+              <span className="font-semibold">{info.name}</span>
+              {detail === 'full' && <span className="text-slate-300">· {info.role}</span>}
+            </div>
+          ) : (
+            <span className={`inline-block h-2 w-2 rounded-full ring-1 ring-white ${DOT[info.dot]}`} />
+          )}
+        </div>
+      </Html>
+    </group>
+  );
+}

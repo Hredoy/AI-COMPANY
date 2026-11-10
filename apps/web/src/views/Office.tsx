@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { hasWebGL } from '../office/webgl';
 import { OfficeCanvas } from '../office/OfficeCanvas';
 import { layoutToScene } from '../office/layout';
 import { useOfficeData } from '../office/useOfficeData';
 import { useOfficeState, type Connection } from '../office/useOfficeState';
+import { loadQuality, saveQuality, shouldFallBack, type Quality } from '../office/quality';
 import { Directory } from './Directory';
 
 const BADGE: Record<Connection, { text: string; cls: string }> = {
@@ -20,6 +22,8 @@ export function Office() {
   const { layout, roster, error } = useOfficeData();
   const feed = useOfficeState();
   const webgl = hasWebGL();
+  const [quality, setQuality] = useState<Quality>(loadQuality);
+  const [fellBack, setFellBack] = useState(false);
 
   if (!webgl) {
     return (
@@ -40,8 +44,16 @@ export function Office() {
   if (!layout || !roster) return <p className="p-8 text-slate-400">Loading office…</p>;
   return (
     <div className="relative h-full" data-testid="office-canvas">
-      <OfficeCanvas scene={layoutToScene(layout, roster)} states={feed.states} loaded={feed.loaded} />
-      <div className="absolute left-2 top-2"><ConnectionBadge connection={feed.connection} /></div>
+      <OfficeCanvas scene={layoutToScene(layout, roster)} states={feed.states} loaded={feed.loaded} quality={quality}
+        onFrameSamples={(ms) => { if (quality === 'high' && shouldFallBack(ms)) { setQuality('low'); setFellBack(true); } }} />
+      <div className="absolute left-2 top-2 flex items-center gap-2">
+        <ConnectionBadge connection={feed.connection} />
+        <button type="button" className="rounded bg-slate-800/90 px-2 py-1 text-xs text-slate-100 hover:bg-slate-700"
+          onClick={() => { const q: Quality = quality === 'high' ? 'low' : 'high'; setQuality(q); setFellBack(false); saveQuality(q); }}>
+          Quality: {quality === 'high' ? 'High' : 'Low'}
+        </button>
+        {fellBack && <span className="rounded bg-amber-700 px-2 py-1 text-xs text-amber-50">Switched to Low quality: the 3D view was running slowly.</span>}
+      </div>
       <p className="absolute bottom-2 left-2 rounded bg-black/60 px-2 py-1 text-xs text-slate-200">
         Positions come from the API. Status and poses come only from live events; with no session an employee is shown as available.
       </p>
