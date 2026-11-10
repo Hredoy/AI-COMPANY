@@ -76,6 +76,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/meetings', [MeetingController::class, 'index']);
         Route::get('/meetings/{meeting}', [MeetingController::class, 'show'])->whereUuid('meeting');
         Route::get('/memory', [MemoryController::class, 'index']);
+        Route::get('/memory/graph', [MemoryController::class, 'graph']);
         Route::get('/memory/{id}', [MemoryController::class, 'show']);
         Route::post('/memory', [MemoryController::class, 'store'])->middleware('role:ceo');
         Route::post('/memory/{id}/approve', [MemoryController::class, 'approve'])->middleware('role:ceo');

@@ -55,6 +55,13 @@ class MemoryController extends Controller
         return response()->json(['data' => $rows->map(fn ($r) => $this->present($r))->all()]);
     }
 
+    public function graph(MemoryIndexer $indexer, \App\Services\Memory\LinkGraph $graph): JsonResponse
+    {
+        $indexer->syncIfStale();
+
+        return response()->json($graph->build());
+    }
+
     public function show(string $id): JsonResponse
     {
         $row = Str::isUuid($id) ? $this->find($id) : null;

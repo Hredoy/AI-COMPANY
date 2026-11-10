@@ -114,6 +114,12 @@ Limits:
 - After an unknown-outcome merge that actually succeeded, the approval shows voided although the code merged.
 - Orphaned or closed PR: close it on GitHub, then Open PR again; Refresh does not pick up a reopened PR.
 
+## Phase 12e-1 - Second Brain link graph (status)
+- `GET /api/v1/memory/graph` (any signed-in role, like the other memory reads) builds the Obsidian `[[wikilink]]` graph from indexed notes: links resolve by note title, case-insensitive; `[[Title|alias]]` and `[[Title#heading]]` work; code spans, fenced code and `![[embeds]]` are ignored; self links are dropped; rejected notes are left out; links to a title no note has come back as `unresolved` instead of vanishing. No migration (reads title/body already indexed).
+- Web: Memory tab has a List / Graph toggle. The graph is an SVG with a deterministic force layout (`memory/graphLayout.ts`), keyboard-reachable circles, status shown by ring style as well as colour, and a plain-text "Connections" list that repeats every link and every not-found link.
+- Tests: API `MemoryGraphTest` (3), web `graphLayout` (4), `MemoryGraph` (3), Memory view toggle (1).
+- Not verified: not opened in a browser with the real vault; no big-graph performance check (layout is O(n^2) per step, fine for hundreds of notes, not thousands). Links match titles only, not file paths.
+
 ## Phase 12d - Virtual Office interaction (status)
 Branch `phase-12d-office-interaction`. Spec and plan `docs/superpowers/specs/2026-11-10-phase12d-office-interaction-design.md`. Built in six steps, each shown before the next.
 - **Select and inspect:** click a person in the 3D office for a side panel (name, id, role, department, true live status and activity, task, project, blocker, since, last session outcome, Test-event tag, Open chat and View tasks buttons that switch page). Escape, the close button or a click on empty floor closes it. With no session a person is Available; before the first snapshot nothing is claimed.

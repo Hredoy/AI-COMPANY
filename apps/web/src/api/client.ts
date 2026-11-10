@@ -1,4 +1,4 @@
-import type { ApiErrorBody, Attachment, LlmLoginStatus, LlmProfile, LlmTestResult, PullRequestInfo, Finding, FindingSeverity, FindingStage, MemoryKind, MemoryNote, MemoryNoteDetail, MemoryScope } from '@aico/shared-types';
+import type { ApiErrorBody, Attachment, LlmLoginStatus, LlmProfile, LlmTestResult, PullRequestInfo, Finding, FindingSeverity, FindingStage, MemoryKind, MemoryNote, MemoryNoteDetail, MemoryScope, MemoryStatus } from '@aico/shared-types';
 
 export class ApiError extends Error {
   override name = 'ApiError';
@@ -121,3 +121,7 @@ export const refreshPullRequest = (id: string) => apiPost<{ data: PullRequestInf
 /** 200 => merged ({data}); 202 => a CEO approval is needed ({error.code: approval_required, data.approval}). */
 export const mergePullRequest = (id: string) => apiPost<{ data: PullRequestInfo | { approval: { id: string } }; error?: { code: string } }>(`/pull-requests/${tid(id)}/merge`);
 export const decideApproval = (id: string, decision: 'approve' | 'reject') => apiPost<{ data: unknown }>(`/approvals/${tid(id)}/${decision}`);
+
+export interface MemoryGraphNode { id: string; title: string; kind: MemoryKind; scope: MemoryScope; status: MemoryStatus; links: number }
+export interface MemoryGraphData { nodes: MemoryGraphNode[]; edges: { from: string; to: string }[]; unresolved: Record<string, string[]> }
+export const getMemoryGraph = () => apiGet<MemoryGraphData>('/memory/graph');

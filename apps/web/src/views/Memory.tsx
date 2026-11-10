@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { MemoryKind, MemoryNote, MemoryNoteDetail, MemoryScope, MemoryStatus } from '@aico/shared-types';
+import { MemoryGraph } from '../memory/MemoryGraph';
 import { ApiError, createMemory, decideMemory, getMemory, listMemory, firstDetail } from '../api/client';
 
 const message = (e: unknown) => {
@@ -36,6 +37,7 @@ export function MemoryView({ isCeo }: { isCeo: boolean }) {
   const [detail, setDetail] = useState<MemoryNoteDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(0);
+  const [mode, setMode] = useState<'list' | 'graph'>('list');
 
   const [projectText, setProjectText] = useState('');
   const [deciding, setDeciding] = useState(false);
@@ -107,6 +109,11 @@ export function MemoryView({ isCeo }: { isCeo: boolean }) {
       <div>
         <h2 className="sr-only">Memory</h2>
         <p className="text-sm text-amber-300">{waiting} waiting for you</p>
+        <div className="mt-1 flex gap-1 text-sm" role="group" aria-label="View">
+          {(['list', 'graph'] as const).map((m) => (
+            <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)} className={`rounded px-2 py-0.5 capitalize ${mode === m ? 'bg-indigo-700' : 'bg-slate-800 hover:bg-slate-700'}`}>{m === 'list' ? 'List' : 'Graph'}</button>
+          ))}
+        </div>
         {error && <p role="alert" className="py-2 text-sm text-red-400">{error}</p>}
         <form role="search" onSubmit={onSearch} className="mt-2 space-y-1 text-sm">
           <label className="block">Search <input className="ml-1 rounded bg-slate-800 p-1" value={searchText} onChange={(e) => setSearchText(e.target.value)} /></label>
@@ -135,6 +142,8 @@ export function MemoryView({ isCeo }: { isCeo: boolean }) {
         </ul>
       </div>
 
+      <div>
+      {mode === 'graph' && <div className="mb-4"><MemoryGraph onOpen={(id) => void open(id)} /></div>}
       {detail && (
         <div aria-label="Note detail" className="text-sm">
           <h3 className="text-base font-semibold">{detail.title} <StatusBadge status={detail.status} /></h3>
@@ -160,6 +169,7 @@ export function MemoryView({ isCeo }: { isCeo: boolean }) {
           )}
         </div>
       )}
+      </div>
     </section>
   );
 }

@@ -210,3 +210,25 @@ describe('MemoryView', () => {
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('The title is too long.'));
   });
 });
+
+describe('MemoryView graph toggle', () => {
+  it('shows the link graph on demand and opens the clicked note in the detail pane', async () => {
+    stubApi({
+      'GET /memory?status=proposed': () => ({ body: { data: [] } }),
+      'GET /memory': () => ({ body: { data: [note({ id: 'a', title: 'Alpha' })] } }),
+      'GET /memory/graph': () => ({ body: { nodes: [{ id: 'a', title: 'Alpha', kind: 'lesson', scope: 'org', status: 'approved', links: 0 }], edges: [], unresolved: {} } }),
+      'GET /memory/a': () => ({ body: { data: detail({ id: 'a', title: 'Alpha' }) } }),
+    });
+    render(<MemoryView isCeo={false} />);
+    await screen.findByRole('list', { name: '' }).catch(() => undefined);
+    expect(screen.queryByRole('img', { name: /note link graph/i })).toBeNull();
+
+    fireEvent.click(await screen.findByRole('button', { name: /^graph$/i }));
+    await screen.findByRole('img', { name: /note link graph/i });
+    fireEvent.click(within(screen.getByRole('list', { name: /connections/i })).getByRole('button', { name: 'Alpha' }));
+    expect(await screen.findByLabelText('Note detail')).toHaveTextContent('Alpha');
+
+    fireEvent.click(screen.getByRole('button', { name: /^list$/i }));
+    expect(screen.queryByRole('img', { name: /note link graph/i })).toBeNull();
+  });
+});
