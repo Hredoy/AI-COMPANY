@@ -33,13 +33,15 @@ interface PersonProps {
   registry: React.MutableRefObject<Map<string, Pt>>;
   meet: { index: number; count: number };
   shadows: boolean;
+  /** Called when this person is clicked. */
+  onSelect?: (id: string) => void;
 }
 
 /**
  * One employee. Where they are and what they do follow the live state only: working/waiting/blocked sit at the desk,
  * a meeting goes to the conference table, everyone else stands beside the desk. They walk there through the doors.
  */
-function Person({ seat, state, loaded, scene, grid, registry, meet, shadows }: PersonProps) {
+function Person({ seat, state, loaded, scene, grid, registry, meet, shadows, onSelect }: PersonProps) {
   const pose = loaded ? poseFor(state) : 'idle';
   const meetSeat = pose === 'meeting' ? meetingSeatFor(scene.rooms, meet.index, meet.count) : null;
   const dest = destFor(seat, pose, scene.rooms, meetSeat, (p) => !isBlocked(grid, p));
@@ -88,7 +90,7 @@ function Person({ seat, state, loaded, scene, grid, registry, meet, shadows }: P
 
   const info = plateFor(seat.name, seat.role, state, loaded);
   return (
-    <group ref={group} position={[dest.x, 0, dest.z]} rotation={[0, yaw.current, 0]}>
+    <group ref={group} position={[dest.x, 0, dest.z]} rotation={[0, yaw.current, 0]} onClick={(e) => { e.stopPropagation(); onSelect?.(seat.employeeId); }}>
       <Character params={seat.avatar} pose={pose} anim={anim} speaking={loaded && isSpeaking(state)} shadows={shadows} />
       <Nameplate info={info} />
     </group>
@@ -111,10 +113,13 @@ interface CanvasProps {
   loaded: boolean;
   quality: Quality;
   onFrameSamples?: (ms: number[]) => void;
+  /** The person to highlight (step 2) and the callback for a click on a person, or on empty floor (null). */
+  selectedId?: string | null;
+  onSelect?: (id: string | null) => void;
 }
 
 /** Renders rooms, furniture and people from API layout plus authoritative live state. */
-export function OfficeCanvas({ scene, states, loaded, quality, onFrameSamples }: CanvasProps) {
+export function OfficeCanvas({ scene, states, loaded, quality, onFrameSamples, onSelect }: CanvasProps) {
   const grid = useMemo(() => buildNavGrid(scene.rooms), [scene.rooms]);
   const registry = useRef(new Map<string, Pt>());
   const shadows = quality === 'high';
@@ -131,6 +136,7 @@ export function OfficeCanvas({ scene, states, loaded, quality, onFrameSamples }:
       camera={{ position: [0, 21, 22], fov: 40 }}
       dpr={shadows ? [1, 1.75] : [1, 1]}
       gl={{ antialias: shadows, toneMapping: ACESFilmicToneMapping }}
+      onPointerMissed={() => onSelect?.(null)}
     >
       <color attach="background" args={['#dfe6ef']} />
       <hemisphereLight args={['#ffffff', '#cdbfa6', 1.1]} />
@@ -142,7 +148,7 @@ export function OfficeCanvas({ scene, states, loaded, quality, onFrameSamples }:
       {scene.seats.map((s) => (
         <Person
           key={s.employeeId} seat={s} state={states[s.employeeId]} loaded={loaded} scene={scene} grid={grid} registry={registry}
-          meet={{ index: Math.max(0, meeting.indexOf(s.employeeId)), count: meeting.length }} shadows={shadows}
+          meet={{ index: Math.max(0, meeting.indexOf(s.employeeId)), count: meeting.length }} shadows={shadows} onSelect={onSelect}
         />
       ))}
       {onFrameSamples && <FrameProbe onSamples={onFrameSamples} />}

@@ -1,10 +1,12 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { hasWebGL } from '../office/webgl';
 import { OfficeCanvas } from '../office/OfficeCanvas';
 import { layoutToScene } from '../office/layout';
 import { useOfficeData } from '../office/useOfficeData';
 import { useOfficeState, type Connection } from '../office/useOfficeState';
 import { loadQuality, saveQuality, shouldFallBack, type Quality } from '../office/quality';
+import { EmployeePanel } from '../office/EmployeePanel';
+import { useApp } from '../store/app';
 import { Directory } from './Directory';
 
 const BADGE: Record<Connection, { text: string; cls: string }> = {
@@ -25,6 +27,17 @@ export function Office() {
   const [quality, setQuality] = useState<Quality>(loadQuality);
   const [fellBack, setFellBack] = useState(false);
   const userChose = useRef(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const setView = useApp((s) => s.setView);
+  const selected = roster?.find((r) => r.employee_id === selectedId) ?? null;
+
+  // Escape closes the details panel.
+  useEffect(() => {
+    if (!selected) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSelectedId(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selected]);
   const scene = useMemo(() => (layout && roster ? layoutToScene(layout, roster) : null), [layout, roster]);
 
   if (!webgl) {
@@ -46,7 +59,7 @@ export function Office() {
   if (!layout || !roster) return <p className="p-8 text-slate-400">Loading office…</p>;
   return (
     <div className="relative h-full" data-testid="office-canvas">
-      <OfficeCanvas scene={scene!} states={feed.states} loaded={feed.loaded} quality={quality}
+      <OfficeCanvas scene={scene!} states={feed.states} loaded={feed.loaded} quality={quality} selectedId={selected ? selected.employee_id : null} onSelect={setSelectedId}
         onFrameSamples={(ms) => { if (!userChose.current && quality === 'high' && shouldFallBack(ms)) { setQuality('low'); setFellBack(true); } }} />
       <div className="absolute left-2 top-2 flex items-center gap-2">
         <ConnectionBadge connection={feed.connection} />
@@ -56,6 +69,14 @@ export function Office() {
         </button>
         {fellBack && <span className="rounded bg-amber-700 px-2 py-1 text-xs text-amber-50">Switched to Low quality: the 3D view was running slowly.</span>}
       </div>
+      {selected && (
+        <div className="absolute bottom-2 right-2 top-2 flex">
+          <EmployeePanel
+            person={selected} state={feed.states[selected.employee_id]} loaded={feed.loaded}
+            onClose={() => setSelectedId(null)} onOpenChat={() => setView('chat')} onOpenTasks={() => setView('tasks')}
+          />
+        </div>
+      )}
       <p className="absolute bottom-2 left-2 rounded bg-black/60 px-2 py-1 text-xs text-[#e2e8f0]">
         Positions come from the API. Status and poses come only from live events; with no session an employee is shown as available.
       </p>
