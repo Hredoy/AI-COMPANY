@@ -33,3 +33,6 @@ export function groupedNav(role: string): { group: NavGroup; items: NavItem[] }[
 }
 
 export const titleOf = (view: View): string => NAV.find((n) => n.id === view)?.label ?? '';
+
+/** Roles as people say them. */
+export const roleLabel = (role: string): string => (role === 'ceo' ? 'CEO' : role ? role[0]!.toUpperCase() + role.slice(1) : '');

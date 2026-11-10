@@ -94,7 +94,7 @@ describe('sidebar', () => {
     useApp.setState({ user: user('ceo') });
     render(<App />);
     expect(screen.getByText('dana@example.com')).toBeInTheDocument();
-    expect(screen.getByText('ceo')).toBeInTheDocument();
+    expect(screen.getByText('CEO')).toBeInTheDocument();
   });
 });
 

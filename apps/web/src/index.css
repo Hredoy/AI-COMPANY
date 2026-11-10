@@ -7,6 +7,7 @@ html, body, #root { height: 100%; }
  * the theme variables, so every view that uses slate-* adapts without being edited: slate-950 becomes the page
  * background, slate-100 the main text, slate-800 a raised surface, and so on. The data-theme attribute is set by
  * the script in index.html before first paint and kept in step by src/ui/theme.ts.
+ * These rules are deliberately outside any layer: they must beat the theme layer's own variable values.
  */
 :root[data-theme='light'] {
   --color-slate-50: #020617;
@@ -20,21 +21,37 @@ html, body, #root { height: 100%; }
   --color-slate-800: #e2e8f0;
   --color-slate-900: #f1f5f9;
   --color-slate-950: #f8fafc;
+
+  /* Accent text written for a dark page (the -300 and -400 shades) is too pale on a light one: use readable shades. */
+  --color-red-300: #b91c1c;
+  --color-red-400: #b91c1c;
+  --color-amber-300: #92400e;
+  --color-amber-400: #92400e;
+  --color-emerald-300: #047857;
+  --color-emerald-400: #047857;
+  --color-sky-300: #0369a1;
+  --color-sky-400: #0369a1;
+  --color-indigo-300: #4338ca;
+  --color-indigo-400: #4f46e5;
 }
 
 /* Fills that rely on the inherited text colour would get dark text in the light theme: keep their text white. */
 :root[data-theme='light'] :is(.bg-indigo-600, .bg-indigo-500) { color: #fff; }
 
-/* Visible keyboard focus everywhere. */
-:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 2px solid var(--color-indigo-400);
-  outline-offset: 2px;
+/* Base rules live in the base layer so a utility class (outline-none, transition-none...) can still override them. */
+@layer base {
+  /* Visible keyboard focus everywhere. */
+  :where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-indigo-400);
+    outline-offset: 2px;
+  }
+
+  /* Smooth, but never for people who ask for less motion. */
+  @media (prefers-reduced-motion: no-preference) {
+    :where(button, a, input, select, textarea) { transition: background-color 120ms, border-color 120ms, color 120ms, opacity 120ms; }
+  }
 }
 
-/* Smooth, but never for people who ask for less motion. */
-@media (prefers-reduced-motion: no-preference) {
-  :where(button, a, input, select, textarea) { transition: background-color 120ms, border-color 120ms, color 120ms, opacity 120ms; }
-}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }

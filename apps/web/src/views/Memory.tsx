@@ -105,7 +105,7 @@ export function MemoryView({ isCeo }: { isCeo: boolean }) {
   return (
     <section aria-label="Memory" className="grid gap-4 p-4 md:grid-cols-[22rem_1fr]">
       <div>
-        <h2 className="text-lg font-semibold">Memory</h2>
+        <h2 className="sr-only">Memory</h2>
         <p className="text-sm text-amber-300">{waiting} waiting for you</p>
         {error && <p role="alert" className="py-2 text-sm text-red-400">{error}</p>}
         <form role="search" onSubmit={onSearch} className="mt-2 space-y-1 text-sm">

@@ -2,7 +2,7 @@ import type { AuthUser } from '@aico/shared-types';
 import { useApp } from '../store/app';
 import { cn } from '../ui/cn';
 import { Icon } from './icons';
-import { groupedNav } from './nav';
+import { groupedNav, roleLabel } from './nav';
 import { signOut } from './session';
 import { useUi } from './ui-store';
 
@@ -49,7 +49,7 @@ export function Sidebar({ user }: { user: AuthUser }) {
         {open && (
           <div className="mb-2 min-w-0 px-2 max-md:hidden">
             <p className="truncate text-sm font-medium" title={user.email}>{user.email}</p>
-            <p className="text-xs capitalize text-slate-400">{user.role}</p>
+            <p className="text-xs text-slate-400">{roleLabel(user.role)}</p>
           </div>
         )}
         <div className={cn('flex gap-1', open ? 'items-center' : 'flex-col items-center')}>

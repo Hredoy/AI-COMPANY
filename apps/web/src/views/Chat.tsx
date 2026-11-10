@@ -82,7 +82,7 @@ export function ChatView({ canWrite }: { canWrite: boolean }) {
 
   return (
     <section aria-label="Chat" className="mx-auto max-w-3xl p-4">
-      <h2 className="text-lg font-semibold">Chat</h2>
+      <h2 className="sr-only">Chat</h2>
       {error && <p role="alert" className="py-2 text-sm text-red-400">{error}</p>}
       <label className="mt-2 block text-sm">Employee{' '}
         <select className="ml-1 rounded bg-slate-800 p-1" value={code} onChange={(e) => void choose(e.target.value)}>

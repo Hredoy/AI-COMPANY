@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NAV, groupedNav, titleOf } from './nav';
+import { NAV, groupedNav, roleLabel, titleOf } from './nav';
 
 describe('navigation model', () => {
   it('lists the groups in a fixed order, each with its items', () => {
@@ -20,5 +20,15 @@ describe('navigation model', () => {
     const ids = NAV.map((n) => n.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const n of NAV) expect(titleOf(n.id)).toBe(n.label);
+  });
+});
+
+describe('roleLabel', () => {
+  it('writes roles the way people say them', () => {
+    expect(roleLabel('ceo')).toBe('CEO');
+    expect(roleLabel('admin')).toBe('Admin');
+    expect(roleLabel('manager')).toBe('Manager');
+    expect(roleLabel('viewer')).toBe('Viewer');
+    expect(roleLabel('')).toBe('');
   });
 });
