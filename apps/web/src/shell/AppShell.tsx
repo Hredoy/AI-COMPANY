@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
 import type { AuthUser } from '@aico/shared-types';
 import { Toaster } from '../ui/toast';
+import { CommandPalette } from './CommandPalette';
 import { Header } from './Header';
 import { Sidebar } from './Sidebar';
 import { useUi } from './ui-store';
@@ -28,6 +29,7 @@ export function AppShell({ user, children }: { user: AuthUser; children: ReactNo
         <Header />
         <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-auto outline-none">{children}</main>
       </div>
+      <CommandPalette />
       <Toaster />
     </div>
   );
