@@ -94,7 +94,7 @@ export function Environment({ scene, quality }: { scene: SceneModel; quality: Qu
               <meshStandardMaterial color={r.accent} transparent opacity={0.12} />
             </mesh>
             <Html position={[cx, 0.05, b.z0 + 0.45]} center zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}>
-              <div className="rounded bg-white/85 px-1.5 py-0.5 text-[10px] font-medium text-slate-800 shadow-sm">{r.name}</div>
+              <div className="rounded bg-white/85 px-1.5 py-0.5 text-[10px] font-medium text-[#1e293b] shadow-sm">{r.name}</div>
             </Html>
             {r.kind === 'meeting' && <ConferenceTable x={cx} z={cz} />}
             {r.kind === 'server' && <Racks room={r} />}

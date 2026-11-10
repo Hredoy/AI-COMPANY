@@ -1,2 +1,40 @@
 @import "tailwindcss";
+
 html, body, #root { height: 100%; }
+
+/*
+ * Themes. Dark is the original look (Tailwind's slate scale as shipped). Light remaps the same scale, inverted, through
+ * the theme variables, so every view that uses slate-* adapts without being edited: slate-950 becomes the page
+ * background, slate-100 the main text, slate-800 a raised surface, and so on. The data-theme attribute is set by
+ * the script in index.html before first paint and kept in step by src/ui/theme.ts.
+ */
+:root[data-theme='light'] {
+  --color-slate-50: #020617;
+  --color-slate-100: #0f172a;
+  --color-slate-200: #1e293b;
+  --color-slate-300: #334155;
+  --color-slate-400: #475569;
+  --color-slate-500: #64748b;
+  --color-slate-600: #94a3b8;
+  --color-slate-700: #cbd5e1;
+  --color-slate-800: #e2e8f0;
+  --color-slate-900: #f1f5f9;
+  --color-slate-950: #f8fafc;
+}
+
+/* Fills that rely on the inherited text colour would get dark text in the light theme: keep their text white. */
+:root[data-theme='light'] :is(.bg-indigo-600, .bg-indigo-500) { color: #fff; }
+
+/* Visible keyboard focus everywhere. */
+:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-indigo-400);
+  outline-offset: 2px;
+}
+
+/* Smooth, but never for people who ask for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  :where(button, a, input, select, textarea) { transition: background-color 120ms, border-color 120ms, color 120ms, opacity 120ms; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
