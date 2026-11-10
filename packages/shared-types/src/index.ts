@@ -273,6 +273,19 @@ export interface LlmProfile {
   canSignIn: boolean;
 }
 
-export interface LlmTestResult { ok: true; text: string; ms: number; cents: number; simulated: boolean; model: string | null; profile: string }
+/** A file attached to a task or a meeting. The stored name and path are never exposed. */
+export interface Attachment {
+  id: string;
+  target_type: 'task' | 'meeting';
+  target_id: string;
+  name: string;
+  kind: 'text' | 'image' | 'pdf';
+  mime: string;
+  bytes: number;
+  uploaded_by: string | null;
+  created_at: string;
+}
+
+export interface LlmTestResult{ ok: true; text: string; ms: number; cents: number; simulated: boolean; model: string | null; profile: string }
 
 export interface LlmLoginStatus { running: boolean; startedAt: number | null; url: string | null; exitCode: number | null }

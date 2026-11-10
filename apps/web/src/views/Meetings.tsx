@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { MeetingMessageInfo, MeetingReportInfo, MeetingSummary, ProjectSummary, ReportActionItem, RosterItem } from '@aico/shared-types';
 import { ApiError, apiGet, apiPatch, apiPost, firstDetail } from '../api/client';
+import { AttachmentsPanel, FilePicker, attachAll } from './Attachments';
 import { SourceBadge } from './Chat';
 
 const message = (e: unknown) => {
@@ -112,7 +113,12 @@ export function MeetingsView({ canWrite, isCeo, turnDelayMs = 600 }: { canWrite:
       <div>
         <h2 className="text-lg font-semibold">Meetings</h2>
         {error && <p role="alert" className="py-2 text-sm text-red-400">{error}</p>}
-        {canWrite && <CreateForm projects={projects} roster={roster} onCreate={(pid, body) => act(async () => { const r = await apiPost<{ data: MeetingSummary }>(`/projects/${pid}/meetings`, body); setSelected(r.data.id); })} />}
+        {canWrite && <CreateForm projects={projects} roster={roster} onCreate={(pid, body, files) => act(async () => {
+          const r = await apiPost<{ data: MeetingSummary }>(`/projects/${pid}/meetings`, body);
+          setSelected(r.data.id);
+          const problems = await attachAll('meetings', r.data.id, files);
+          if (problems.length > 0) throw new Error(`Meeting created, but some files could not be attached: ${problems.join('; ')}`);
+        })} />}
         <ul className="mt-2 space-y-1">
           {meetings.length === 0 && <li className="text-sm text-slate-400">No meetings yet.</li>}
           {meetings.map((m) => (
@@ -129,6 +135,7 @@ export function MeetingsView({ canWrite, isCeo, turnDelayMs = 600 }: { canWrite:
         <div aria-label="Meeting detail">
           <h3 className="text-base font-semibold">{detail.title} <span className="ml-2 rounded bg-slate-800 px-1.5 text-xs">{detail.status}</span></h3>
           <p className="text-sm text-slate-300">Goal: {detail.goal}</p>
+          <div className="my-2"><AttachmentsPanel kind="meetings" targetId={detail.id} canAdd={canWrite && !['completed', 'cancelled'].includes(detail.status)} canRemove={canWrite} /></div>
           <p className="text-xs text-slate-400">Turn {Math.min(detail.current_turn, detail.total_turns)} of {detail.total_turns} · {detail.participants.map((p) => `${p.employee_id} ${p.name}`).join(', ')}</p>
           {detail.status === 'running' && detail.next_speaker && !detail.last_error && <p className="mt-1 text-sm text-emerald-300">Speaking next: {detail.next_speaker} {nameOf(detail.next_speaker)}</p>}
           {detail.status === 'completed' && <p className="mt-1 text-sm text-emerald-300">Meeting completed.</p>}
@@ -173,7 +180,8 @@ export function MeetingsView({ canWrite, isCeo, turnDelayMs = 600 }: { canWrite:
   );
 }
 
-function CreateForm({ projects, roster, onCreate }: { projects: ProjectSummary[]; roster: RosterItem[]; onCreate: (projectId: string, body: Record<string, unknown>) => void }) {
+function CreateForm({ projects, roster, onCreate }: { projects: ProjectSummary[]; roster: RosterItem[]; onCreate: (projectId: string, body: Record<string, unknown>, files: File[]) => void }) {
+  const [files, setFiles] = useState<File[]>([]);
   const [projectId, setProjectId] = useState('');
   const [title, setTitle] = useState('');
   const [goal, setGoal] = useState('');
@@ -185,8 +193,8 @@ function CreateForm({ projects, roster, onCreate }: { projects: ProjectSummary[]
   function submit(e: FormEvent) {
     e.preventDefault();
     if (!pid || !title.trim() || !goal.trim() || picked.length < 2) return;
-    onCreate(pid, { title: title.trim(), goal: goal.trim(), participants: picked, rounds });
-    setTitle(''); setGoal(''); setPicked([]);
+    onCreate(pid, { title: title.trim(), goal: goal.trim(), participants: picked, rounds }, files);
+    setTitle(''); setGoal(''); setPicked([]); setFiles([]);
   }
 
   return (
@@ -203,6 +211,7 @@ function CreateForm({ projects, roster, onCreate }: { projects: ProjectSummary[]
           ))}
         </div>
       </fieldset>
+      <FilePicker files={files} onChange={setFiles} />
       <button className="rounded bg-indigo-600 px-3 py-1">Create meeting</button>
     </form>
   );
