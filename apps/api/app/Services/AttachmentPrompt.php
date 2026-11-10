@@ -19,8 +19,9 @@ class AttachmentPrompt
     public static function safeName(string $name): string
     {
         $safe = preg_replace('/[^A-Za-z0-9._-]/', '_', $name) ?? 'file';
+        $safe = preg_replace('/^\.+/', '_', $safe) ?? $safe; // never hidden: nothing may replace the .gitignore next to it
 
-        return trim($safe, '.') === '' ? 'file' : $safe;
+        return trim($safe, '._') === '' ? 'file' : mb_substr($safe, 0, 120);
     }
 
     /**

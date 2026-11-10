@@ -53,3 +53,24 @@ describe('task_id', () => {
     expect(() => parseJobRequest({ ...b3, task_id: 'not-a-uuid' })).toThrow(ValidationError);
   });
 });
+
+describe('parseJobRequest attachments', () => {
+  const base = { employee_id: 'BE-001', repository_id: '00000000-0000-0000-0000-000000000001', task_ref: 'ERP-1', prompt: 'do it', class: 'coding', idempotency_key: 'job-att' };
+  const file = (over: Record<string, unknown> = {}) => ({ name: 'Spec.txt', path: 'E:/attachments/task/t1/a.txt', bytes: 12, ...over });
+
+  it('has no attachments unless the caller sends some', () => {
+    expect(parseJobRequest(base).attachments).toBeUndefined();
+  });
+  it('accepts a list of name, path and size', () => {
+    expect(parseJobRequest({ ...base, attachments: [file(), file({ name: 'b.png' })] }).attachments).toEqual([
+      { name: 'Spec.txt', path: 'E:/attachments/task/t1/a.txt', bytes: 12 }, { name: 'b.png', path: 'E:/attachments/task/t1/a.txt', bytes: 12 },
+    ]);
+  });
+  it('rejects a list that is not an array, is too long, or holds a bad entry', () => {
+    expect(() => parseJobRequest({ ...base, attachments: 'x' })).toThrow(ValidationError);
+    expect(() => parseJobRequest({ ...base, attachments: Array.from({ length: 11 }, () => file()) })).toThrow(ValidationError);
+    for (const bad of [file({ name: '../x' }), file({ name: 'a/b' }), file({ name: '' }), file({ path: '' }), file({ path: 5 }), file({ bytes: -1 }), file({ bytes: 1.5 }), file({ bytes: 26 * 1024 * 1024 }), null, 'str']) {
+      expect(() => parseJobRequest({ ...base, attachments: [bad] }), JSON.stringify(bad)).toThrow(ValidationError);
+    }
+  });
+});

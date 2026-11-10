@@ -119,6 +119,18 @@ class AttachmentAgentTest extends TestCase
         $this->assertStringNotContainsString('the spec', $body['prompt']); // contents are in the files, not in the prompt
     }
 
+    public function test_names_sent_to_the_worker_never_start_with_a_dot_and_are_plain_file_names(): void
+    {
+        [, $r, $id] = $this->assignedTask();
+        $this->attach('tasks', $id, '.gitignore.txt', 'x');
+        $this->attach('tasks', $id, 'ünï cödé.txt', 'y');
+        $names = array_column($this->dispatchBody($id, $r->id)['attachments'], 'name');
+        foreach ($names as $n) {
+            $this->assertMatchesRegularExpression('/^[A-Za-z0-9_][A-Za-z0-9._-]{0,119}$/', $n);
+        }
+        $this->assertSame('_gitignore.txt', $names[0]);
+    }
+
     public function test_a_missing_file_stops_the_dispatch_with_a_clear_422_instead_of_running_without_it(): void
     {
         [, $r, $id] = $this->assignedTask();

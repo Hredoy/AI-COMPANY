@@ -23,6 +23,8 @@ export interface Config {
   limits: { global: number; coding: number; qa: number; chat: number };
   profilesPath: string;
   worktreesRoot: string;
+  /** Where the API keeps task attachments; the worker copies only files that resolve inside it. */
+  attachmentsRoot: string;
   claudeExecutable: string | undefined;
   maxRecoveryAttempts: number;
 }
@@ -48,6 +50,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     limits: { global: int(env.AICO_MAX_CONCURRENT, 4), coding: int(env.AICO_MAX_CODING, 3), qa: int(env.AICO_MAX_QA, 2), chat: int(env.AICO_MAX_CHAT, 2) },
     profilesPath: env.AICO_PROFILES_PATH ?? 'config/profiles.json',
     worktreesRoot: env.AICO_WORKTREES_ROOT ?? 'E:\\AI-COMPANY\\.worktrees',
+    attachmentsRoot: env.AICO_ATTACHMENTS_ROOT ?? 'E:\\AI-COMPANY\\apps\\api\\storage\\app\\private\\attachments',
     claudeExecutable: env.AICO_CLAUDE_EXE || undefined,
     maxRecoveryAttempts: int(env.AICO_MAX_RECOVERY_ATTEMPTS, 2),
   };

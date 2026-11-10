@@ -241,3 +241,30 @@ describe('task link', () => {
     expect(starts[1]!.body.task_id).toBeUndefined();
   });
 });
+
+describe('runSession attachments', () => {
+  const files = [{ name: 'Spec.txt', path: 'E:/attachments/task/t1/a.txt', bytes: 12 }];
+
+  it('copies the attachments into the worktree after it exists and before the runner starts', async () => {
+    const order: string[] = [];
+    const { d, g, runner } = deps(happy, { copyAttachments: async (f, wt) => { order.push(`copy:${f.length}:${wt}`); expect(g.calls).toContain('create'); expect(runner.specs).toHaveLength(0); } });
+    const out = await runSession(job({ attachments: files }), d);
+    expect(order).toEqual(['copy:1:E:\\work\\erp\\wt1']);
+    expect(out).toMatchObject({ status: 'completed' });
+  });
+
+  it('a failed copy fails the session with reason attachments and never runs the agent without its files', async () => {
+    const { d, runner } = deps(happy, { copyAttachments: async () => { throw new Error('missing'); } });
+    const out = await runSession(job({ attachments: files }), d);
+    expect(out).toMatchObject({ status: 'failed', reason: 'attachments' });
+    expect(runner.specs).toHaveLength(0);
+    expect(api.transitions()).toEqual(['failed']);
+  });
+
+  it('does not touch attachments for a job that has none', async () => {
+    let called = false;
+    const { d } = deps(happy, { copyAttachments: async () => { called = true; } });
+    await runSession(job(), d);
+    expect(called).toBe(false);
+  });
+});

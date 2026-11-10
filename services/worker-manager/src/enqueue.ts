@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { TaskClass } from '@aico/execution-engine';
 import type { Job } from './lifecycle.js';
 import type { TurnRequest } from './turns.js';
+import { SAFE_NAME, type AttachmentFile } from './attachments.js';
 
 export class ValidationError extends Error {}
 
@@ -19,6 +20,8 @@ export interface JobRequest {
   taskId?: string;
   /** Repository facts supplied by the caller (the API), so the worker need not call back. */
   repo?: RepoInfo;
+  /** Files to copy into the worktree before the agent starts (paths are checked again when copying). */
+  attachments?: AttachmentFile[];
 }
 
 export interface RepoInfo {
@@ -65,6 +68,17 @@ export function parseJobRequest(raw: unknown): JobRequest {
       id: out.repositoryId, local_path: s('local_path'), default_branch: s('default_branch', 100), project_key: s('project_key', 12),
       project_priority: prio as number, project_deadline: (dl as string | null | undefined) ?? null, project_status: s('project_status', 12),
     };
+  }
+  if (b.attachments !== undefined) {
+    const list = b.attachments;
+    if (!Array.isArray(list) || list.length > 10) throw new ValidationError('attachments must be a list of at most 10 files.');
+    out.attachments = list.map((x: unknown) => {
+      const f = x as { name?: unknown; path?: unknown; bytes?: unknown } | null;
+      const ok = f && typeof f === 'object' && typeof f.name === 'string' && SAFE_NAME.test(f.name) && typeof f.path === 'string' && f.path.length > 0 && f.path.length <= 500
+        && Number.isInteger(f.bytes) && (f.bytes as number) >= 0 && (f.bytes as number) <= 25 * 1024 * 1024;
+      if (!ok) throw new ValidationError('Invalid attachment entry.');
+      return { name: f.name as string, path: f.path as string, bytes: f.bytes as number };
+    });
   }
   if (b.task_id !== undefined) out.taskId = str('task_id', /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, 36);
   if (b.retry_safe !== undefined) {
@@ -126,5 +140,6 @@ export function buildJob(req: JobRequest, repo: RepoInfo, cfg: { worktreesRoot: 
     ...(req.taskCapCents !== undefined ? { taskCapCents: req.taskCapCents } : {}),
     ...(req.taskId ? { taskId: req.taskId } : {}),
     ...(req.model ? { model: req.model } : {}),
+    ...(req.attachments?.length ? { attachments: req.attachments } : {}),
   };
 }
