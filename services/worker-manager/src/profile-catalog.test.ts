@@ -89,3 +89,10 @@ describe('Controller.profiles', () => {
     expect(list[1]!.reason).toMatch(/boom/);
   });
 });
+
+describe('Controller.startLogin', () => {
+  it('is a 404 when there is no login manager (demo runner mode), never a real vendor login', () => {
+    const c = new Controller({ profiles: [pSub], env: {}, dispatcher: { scheduler: { profileStatus: () => [] } } } as unknown as ControllerDeps);
+    expect(() => c.startLogin('claude-aico')).toThrow(/Unknown profile/);
+  });
+});

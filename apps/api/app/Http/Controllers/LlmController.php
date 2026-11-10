@@ -75,7 +75,7 @@ class LlmController extends Controller
         } catch (WorkerFailure $e) {
             return $this->fail($e);
         }
-        $url = isset($r['url']) && is_string($r['url']) && preg_match('#^https://\S{1,2000}$#', $r['url']) ? $r['url'] : null;
+        $url = isset($r['url']) && is_string($r['url']) && preg_match('#^https://[^\s\x00-\x1f\x7f]{1,2000}$#D', $r['url']) ? $r['url'] : null;
 
         return response()->json(['data' => [
             'running' => ($r['running'] ?? false) === true,

@@ -6,7 +6,7 @@ import { ApiError, listLlms, llmLoginStatus, startLlmLogin, testLlm } from '../a
 export const canSeeLlms = (role: string): boolean => role === 'ceo' || role === 'admin';
 
 const messageOf = (e: unknown): string => (e instanceof ApiError ? e.message : (e as Error)?.message || 'Something went wrong.');
-const httpsOnly = (u: string | null): string | null => (u && /^https:\/\/\S+$/.test(u) ? u : null);
+const httpsOnly = (u: string | null): string | null => (u && /^https:\/\/[^\s\u0000-\u001f\u007f]+$/.test(u) ? u : null);
 const KIND: Record<LlmProfile['kind'], string> = { 'claude-code': 'Claude Code', codex: 'Codex' };
 const AUTH: Record<LlmProfile['authMode'], string> = { subscription: 'Subscription login', api_key: 'API key via gateway' };
 
@@ -69,9 +69,10 @@ export function LlmsView({ pollMs = 2000 }: { pollMs?: number }) {
     try {
       await startLlmLogin(id);
     } catch (e) {
-      patch(id, { signingIn: false, loginNote: messageOf(e) });
+      if (mounted.current) patch(id, { signingIn: false, loginNote: messageOf(e) });
       return;
     }
+    if (!mounted.current) return; // the page was left while the request was in flight: never start polling
     let polls = 0;
     const maxPolls = Math.ceil((10 * 60_000) / pollMs);
     stopPolling(id);
@@ -79,7 +80,7 @@ export function LlmsView({ pollMs = 2000 }: { pollMs?: number }) {
       polls++;
       try {
         const s = (await llmLoginStatus(id)).data;
-        if (!mounted.current) return;
+        if (!mounted.current) { stopPolling(id); return; }
         if (s.running && polls < maxPolls) { patch(id, { loginUrl: httpsOnly(s.url) }); return; }
         stopPolling(id);
         patch(id, { signingIn: false, loginUrl: null, loginNote: s.exitCode && s.exitCode !== 0 ? `The sign-in ended with code ${s.exitCode}.` : null });

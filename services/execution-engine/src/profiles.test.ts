@@ -191,3 +191,16 @@ describe('chat class in profiles', () => {
     expect(() => loadProfiles({ profiles: [{ ...gw, allowedTaskClasses: ['chat', 'deploy'] }] })).toThrow(/allowedTaskClasses/);
   });
 });
+
+describe('preflight gateway errors', () => {
+  it('never puts the API key in the reason, even when the fetch error message contains it', async () => {
+    const key = 'sk-test-KEY-with-newline-or-odd-chars-123456';
+    const gw = loadProfiles({ profiles: [{ id: 'gw', name: 'gw', kind: 'claude-code', authMode: 'api_key', apiKeyEnv: 'GW_KEY', baseUrl: 'http://localhost:20128', allowedTaskClasses: ['chat'] }] })[0]!;
+    const throwing = (async () => { throw new TypeError(`Headers.append: "Bearer ${key}" is an invalid header value.`); }) as unknown as typeof fetch;
+    const r = await preflight(gw, async () => ({ code: 0, stdout: '' }), { baseEnv: { GW_KEY: key, Path: 'C:\\bin' }, fetch: throwing });
+    expect(r.ok).toBe(false);
+    expect(r.reason).toMatch(/Cannot reach the gateway/);
+    expect(JSON.stringify(r)).not.toContain(key);
+    expect(JSON.stringify(r)).not.toContain('KEY-with');
+  });
+});

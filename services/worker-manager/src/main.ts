@@ -43,7 +43,9 @@ if (fake) {
 const execFor = (p: Profile): ExecFn => (args, env) =>
   new Promise((resolve) => {
     const bin = p.kind === 'codex' ? 'codex' : (cfg.claudeExecutable ?? 'claude');
-    execFile(bin, args, { env, windowsHide: true, timeout: 20_000 }, (err, stdout) => {
+    // npm installs the CLIs as .cmd shims on Windows, which only a shell can start; the arguments are constants.
+    const win = process.platform === 'win32';
+    execFile(win && /\s/.test(bin) ? `\"${bin}\"` : bin, args, { env, windowsHide: true, timeout: 20_000, shell: win }, (err, stdout) => {
       const code = err ? (typeof (err as NodeJS.ErrnoException).code === 'number' ? ((err as unknown as { code: number }).code) : 1) : 0;
       if (err && (err as NodeJS.ErrnoException).code === 'ENOENT') return resolve({ code: 127, stdout: '' });
       resolve({ code, stdout: String(stdout ?? '') });
@@ -106,7 +108,7 @@ const tester = new ProfileTester({
   cooling: (id) => scheduler.profileStatus().find((s) => s.id === id)?.coolingUntil ?? null,
 });
 const login = new LoginManager(undefined, cfg.claudeExecutable ? { claudeExecutable: cfg.claudeExecutable } : {});
-const controller = new Controller({ profiles, tester, login, env: process.env, preflight: fake ? async () => ({ ok: true }) : (p) => preflight(p, execFor(p), { baseEnv: process.env }), api, queue, dispatcher, turn, config: { worktreesRoot: cfg.worktreesRoot, limits: cfg.limits } });
+const controller = new Controller({ profiles, tester, ...(fake ? {} : { login }), env: process.env, preflight: fake ? async () => ({ ok: true }) : (p) => preflight(p, execFor(p), { baseEnv: process.env }), api, queue, dispatcher, turn, config: { worktreesRoot: cfg.worktreesRoot, limits: cfg.limits } });
 const server = createControlServer({ controller, key: cfg.internalKey });
 
 const sweep = async () => {
@@ -139,5 +141,6 @@ const close = async (sig: string) => {
   await queue.close().catch(() => {});
   process.exit(0);
 };
+process.on('exit', () => login.stopAll()); // a crash must not leave a vendor login running
 process.on('SIGINT', () => void close('SIGINT'));
 process.on('SIGTERM', () => void close('SIGTERM'));

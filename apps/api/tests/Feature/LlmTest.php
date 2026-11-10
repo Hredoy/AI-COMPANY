@@ -192,6 +192,13 @@ class LlmTest extends TestCase
         $this->getJson('/api/v1/llms/p/login')->assertOk()->assertJsonPath('data.url', null);
     }
 
+    public function test_a_login_url_with_control_characters_is_never_forwarded(): void
+    {
+        Http::fake([self::WORKER.'/profiles/p/login' => Http::response(['running' => true, 'startedAt' => 1, 'url' => "https://claude.ai/x\x1b[31m", 'exitCode' => null])]);
+        $this->as('ceo');
+        $this->getJson('/api/v1/llms/p/login')->assertOk()->assertJsonPath('data.url', null);
+    }
+
     public function test_profile_ids_with_odd_characters_never_reach_the_worker(): void
     {
         Http::fake();

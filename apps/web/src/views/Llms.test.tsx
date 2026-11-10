@@ -147,6 +147,7 @@ describe('LlmsView', () => {
     render(<LlmsView pollMs={10} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Sign in Claude Code' }));
     await screen.findByText(/waiting for you to finish signing in/i);
+    await new Promise((r) => setTimeout(r, 120)); // let at least one status poll come back before asserting
     expect(screen.queryByRole('link', { name: /login page/i })).toBeNull();
   });
 
@@ -170,5 +171,36 @@ describe('LlmsView', () => {
     render(<LlmsView />);
     await screen.findByText(/In use: 1 of 2/);
     expect(screen.getByText(/Cooling down after a rate limit until/)).toBeInTheDocument();
+  });
+});
+
+describe('LlmsView sign-in robustness', () => {
+  it('stops polling if the page is left while the sign-in request is still in flight', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    const calls = stubApi({
+      'GET /llms?refresh=1': () => list(profile({ status: 'problem', ok: false, reason: 'x', canSignIn: true })),
+      'POST /llms/claude-aico/login': async () => { await gate; return { body: { data: { started: true } } }; },
+      'GET /llms/claude-aico/login': () => ({ body: { data: { running: true, startedAt: 1, url: null, exitCode: null } } }),
+    });
+    const { unmount } = render(<LlmsView pollMs={10} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in Claude Code' }));
+    unmount();
+    release();
+    await new Promise((r) => setTimeout(r, 120));
+    expect(calls.filter((c) => c.path === '/llms/claude-aico/login' && c.method === 'GET')).toHaveLength(0);
+  });
+
+  it('never renders a login link whose address contains control characters', async () => {
+    stubApi({
+      'GET /llms?refresh=1': () => list(profile({ status: 'problem', ok: false, reason: 'x', canSignIn: true })),
+      'POST /llms/claude-aico/login': () => ({ body: { data: { started: true } } }),
+      'GET /llms/claude-aico/login': () => ({ body: { data: { running: true, startedAt: 1, url: 'https://claude.ai/x\u001b[31m', exitCode: null } } }),
+    });
+    render(<LlmsView pollMs={10} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in Claude Code' }));
+    await screen.findByText(/waiting for you to finish signing in/i);
+    await new Promise((r) => setTimeout(r, 120)); // let at least one status poll come back before asserting
+    expect(screen.queryByRole('link', { name: /login page/i })).toBeNull();
   });
 });

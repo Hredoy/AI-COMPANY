@@ -100,3 +100,67 @@ describe('LoginManager', () => {
     expect(rig().mgr.status('none')).toEqual({ running: false, startedAt: null, url: null, exitCode: null });
   });
 });
+
+describe('LoginManager URL capture', () => {
+  const rigWith = (opts: { platform?: NodeJS.Platform; claudeExecutable?: string; killTree?: (c: unknown) => void } = {}) => {
+    const calls: { cmd: string; args: string[]; shell: boolean; windowsHide: boolean }[] = [];
+    const children: FakeChild[] = [];
+    const spawn: SpawnFn = (cmd, args, o) => { calls.push({ cmd, args, shell: o.shell, windowsHide: o.windowsHide }); const c = new FakeChild(); children.push(c); return c; };
+    return { calls, children, mgr: new LoginManager(spawn, { maxMs: 600_000, claudeExecutable: 'claude', ...opts }) };
+  };
+  const out = (r: ReturnType<typeof rigWith>, text: string) => r.children[0]!.stdout.emit('data', Buffer.from(text));
+
+  it('joins a URL split across two chunks instead of keeping the cut-off first half', () => {
+    const r = rigWith();
+    r.mgr.start(claude, base);
+    out(r, 'Open https://claude.ai/oauth/authori');
+    expect(r.mgr.status('c1').url).toBeNull(); // not finished yet
+    out(r, 'ze?client_id=abc&state=xyz now\n');
+    expect(r.mgr.status('c1').url).toBe('https://claude.ai/oauth/authorize?client_id=abc&state=xyz');
+  });
+
+  it('accepts a URL that ends the output only once the process has exited', () => {
+    const r = rigWith();
+    r.mgr.start(claude, base);
+    out(r, 'Visit https://x.example/path');
+    expect(r.mgr.status('c1').url).toBeNull();
+    r.children[0]!.emit('exit', 0);
+    expect(r.mgr.status('c1').url).toBe('https://x.example/path');
+  });
+
+  it('strips terminal colour and hyperlink escapes and never keeps control characters', () => {
+    const r = rigWith();
+    r.mgr.start(claude, base);
+    out(r, '\u001b[32mhttps://claude.ai/login?x=1\u001b[0m done\n');
+    expect(r.mgr.status('c1').url).toBe('https://claude.ai/login?x=1');
+    const r2 = rigWith();
+    r2.mgr.start(claude, base);
+    out(r2, '\u001b]8;;https://a.example/x\u0007link text\u001b]8;;\u0007 end\n');
+    const u = r2.mgr.status('c1').url;
+    expect(u === null || /^https:\/\/[^\s\u0000-\u001f]+$/.test(u)).toBe(true);
+  });
+
+  it('on Windows it runs through a shell with the fixed command, quoting a path with spaces, and hides the console', () => {
+    const r = rigWith({ platform: 'win32', claudeExecutable: 'C:\\Program Files\\claude\\claude.cmd' });
+    r.mgr.start(claude, base);
+    expect(r.calls[0]).toMatchObject({ cmd: '"C:\\Program Files\\claude\\claude.cmd"', args: ['auth', 'login'], shell: true, windowsHide: true });
+    const r2 = rigWith({ platform: 'linux' });
+    r2.mgr.start(claude, base);
+    expect(r2.calls[0]).toMatchObject({ cmd: 'claude', shell: false });
+  });
+
+  it('kills the whole process tree, not just the direct child (the real login runs behind a shim)', () => {
+    const killed: unknown[] = [];
+    const r = rigWith({ killTree: (c) => killed.push(c) });
+    r.mgr.start(claude, base);
+    r.mgr.stopAll();
+    expect(killed).toEqual([r.children[0]]);
+  });
+
+  it('a login that was killed reports a non-zero exit code, not success', async () => {
+    const r = rigWith();
+    r.mgr.start(claude, base);
+    r.children[0]!.emit('exit', null);
+    expect(r.mgr.status('c1').exitCode).toBe(-1);
+  });
+});
