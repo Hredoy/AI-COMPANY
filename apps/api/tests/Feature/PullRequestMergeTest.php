@@ -406,6 +406,52 @@ class PullRequestMergeTest extends TestCase
         $this->postJson("/api/v1/pull-requests/{$pr->id}/refresh")->assertOk()->assertJsonPath('data.status', 'merged');
     }
 
+    public function test_http_client_connection_failure_on_merge_is_unknown_outcome(): void
+    {
+        $this->assertAmbiguousMerge('connection', Http::failedConnection('cURL error 28: timed out'));
+    }
+
+    public function test_http_client_5xx_on_merge_is_unknown_outcome(): void
+    {
+        $this->assertAmbiguousMerge('server', Http::response(['message' => 'boom'], 500));
+    }
+
+    private function assertAmbiguousMerge(string $label, mixed $mergeResponse): void
+    {
+        $pr = $this->pr();
+        $id = $this->postJson("/api/v1/pull-requests/{$pr->id}/merge")->json('data.approval.id');
+        Http::fake([
+            'api.github.com/repos/acme/erp/pulls/1/merge' => $mergeResponse,
+            'api.github.com/repos/acme/erp/pulls/1' => Http::response(['state' => 'open', 'merged' => false, 'html_url' => 'u', 'head' => ['sha' => 'fakesha1'], 'base' => ['ref' => 'main']]),
+        ]);
+        $this->app->instance(GitHubClient::class, new HttpGitHubClient('https://api.github.com', 'configured-secret'));
+        $this->as('ceo');
+        $r = $this->postJson("/api/v1/approvals/$id/approve")->assertStatus(503)->assertJsonPath('error.code', 'github_unavailable');
+        $this->assertStringContainsString('Refresh', $r->json('error.message'), $label);
+        $this->assertSame(1, DB::table('audit_logs')->where('action', 'pr.merge.unknown')->where('subject_id', $pr->id)->count(), $label);
+        $a = ApprovalRequest::find($id);
+        $this->assertSame('rejected', $a->status, $label);
+        $this->assertSame('github_unavailable', $a->payload['void_reason'], $label);
+        $this->assertSame('open', $pr->fresh()->status, $label);
+        $this->assertStringContainsString('merge_unknown', (string) $pr->fresh()->merge_error, $label);
+    }
+
+    public function test_http_client_definite_4xx_merge_failure_keeps_error_path(): void
+    {
+        $pr = $this->pr();
+        $id = $this->postJson("/api/v1/pull-requests/{$pr->id}/merge")->json('data.approval.id');
+        Http::fake([
+            'api.github.com/repos/acme/erp/pulls/1/merge' => Http::response(['message' => 'Head branch was modified'], 409),
+            'api.github.com/repos/acme/erp/pulls/1' => Http::response(['state' => 'open', 'merged' => false, 'html_url' => 'u', 'head' => ['sha' => 'fakesha1'], 'base' => ['ref' => 'main']]),
+        ]);
+        $this->app->instance(GitHubClient::class, new HttpGitHubClient('https://api.github.com', 'configured-secret'));
+        $this->as('ceo');
+        $this->postJson("/api/v1/approvals/$id/approve")->assertStatus(502)->assertJsonPath('error.code', 'github_error');
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'pr.merge.unknown']);
+        $this->assertSame('github_error', ApprovalRequest::find($id)->payload['void_reason']);
+        $this->assertStringContainsString('Head branch was modified', (string) $pr->fresh()->merge_error);
+    }
+
     public function test_missing_github_base_is_refused(): void
     {
         $pr = $this->pr(false);

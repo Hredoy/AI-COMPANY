@@ -257,6 +257,10 @@ class PullRequestService
                     $unknown = $attempt;
                     throw $e;
                 } catch (GitHubError $e) {
+                    if ($e->isAmbiguous()) {
+                        $unknown = $attempt + ['github_status' => $e->statusCode];
+                        throw $e;
+                    }
                     $row->update(['status' => 'open', 'merge_error' => $e->getMessage()]);
                     Audit::record('pr.merge', $row, 'denied', ['reason' => 'github_error', 'status' => $e->statusCode], $by->id);
                     $failure = $e;
@@ -276,7 +280,7 @@ class PullRequestService
             return $merged;
         } catch (\Throwable $e) {
             if ($approval) {
-                $this->voidIfUnused($approval, $this->reasonFor($e));
+                $this->voidIfUnused($approval, $unknown !== null ? 'github_unavailable' : $this->reasonFor($e));
             }
             if ($unknown !== null) {
                 // Written after the rollback so it survives; the PR row is back to open.
