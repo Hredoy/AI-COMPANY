@@ -124,4 +124,67 @@ function New-Backup {
     return $bundle
 }
 
-Export-ModuleMember -Function Get-BackupConfig, Get-Sha256, Get-TableCounts, Invoke-Retention, New-Backup, Invoke-Compose
+function Test-Bundle {
+    param([string]$Bundle)
+    $problems = New-Object System.Collections.Generic.List[string]
+    $mf = Join-Path $Bundle 'manifest.json'
+    if (-not (Test-Path -LiteralPath $mf)) {
+        $problems.Add('manifest.json is missing')
+    }
+    else {
+        try {
+            $m = Get-Content -LiteralPath $mf -Raw | ConvertFrom-Json
+            foreach ($f in @($m.files)) {
+                $p = Join-Path $Bundle $f.name
+                if (-not (Test-Path -LiteralPath $p)) { $problems.Add("$($f.name) is missing"); continue }
+                if ((Get-Item -LiteralPath $p).Length -ne $f.bytes) { $problems.Add("$($f.name) size differs from manifest"); continue }
+                if ((Get-Sha256 $p) -ne $f.sha256) { $problems.Add("$($f.name) checksum differs from manifest") }
+            }
+            foreach ($need in 'db.dump', 'vault.zip') {
+                if (-not (@($m.files) | Where-Object { $_.name -eq $need })) { $problems.Add("$need is not listed in manifest") }
+            }
+        }
+        catch { $problems.Add("manifest.json is unreadable: $($_.Exception.Message)") }
+    }
+    [pscustomobject]@{ Ok = ($problems.Count -eq 0); Problems = $problems.ToArray() }
+}
+
+function Restore-Backup {
+    param(
+        [pscustomobject]$Config, [string]$Bundle, [string]$TargetDatabase, [string]$VaultTarget,
+        [switch]$OverwriteVault, [switch]$AllowLive, [switch]$Confirm
+    )
+    if (-not $Confirm) { throw 'Restore is guarded: pass -Confirm to proceed.' }
+    if ($TargetDatabase -notmatch '^[A-Za-z0-9_]+$') { throw "Invalid database name '$TargetDatabase'." }
+    if ($TargetDatabase -eq $Config.DbName -and -not $AllowLive) {
+        throw "Refusing to restore over the live database '$TargetDatabase' (pass -AllowLive to override)."
+    }
+    $check = Test-Bundle -Bundle $Bundle
+    if (-not $check.Ok) { throw ("Bundle failed verification: " + ($check.Problems -join '; ')) }
+    if ((Test-Path -LiteralPath $VaultTarget) -and (@(Get-ChildItem -LiteralPath $VaultTarget -Force).Count -gt 0) -and -not $OverwriteVault) {
+        throw "Vault target '$VaultTarget' is not empty (pass -OverwriteVault)."
+    }
+
+    $exists = Invoke-Compose $Config @('exec', '-T', 'postgres', 'psql', '-U', $Config.DbUser, '-d', 'postgres', '-Atc', "select 1 from pg_database where datname='$TargetDatabase'")
+    if (-not $exists) {
+        Invoke-Compose $Config @('exec', '-T', 'postgres', 'psql', '-U', $Config.DbUser, '-d', 'postgres', '-c', "CREATE DATABASE $TargetDatabase") | Out-Null
+    }
+    $tmp = "/tmp/aico-restore-$([guid]::NewGuid().ToString('N')).dump"
+    Invoke-Compose $Config @('cp', (Join-Path $Bundle 'db.dump'), "postgres:$tmp") | Out-Null
+    try {
+        Invoke-Compose $Config @('exec', '-T', 'postgres', 'pg_restore', '--no-owner', '--clean', '--if-exists', '-U', $Config.DbUser, '-d', $TargetDatabase, $tmp) | Out-Null
+    }
+    finally {
+        Invoke-Compose $Config @('exec', '-T', 'postgres', 'rm', '-f', $tmp) | Out-Null
+    }
+
+    New-Item -ItemType Directory -Path $VaultTarget -Force | Out-Null
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zipPath = Join-Path $Bundle 'vault.zip'
+    $zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
+    $entries = $zip.Entries.Count
+    $zip.Dispose()
+    if ($entries -gt 0) { Expand-Archive -LiteralPath $zipPath -DestinationPath $VaultTarget -Force }
+}
+
+Export-ModuleMember -Function Get-BackupConfig, Get-Sha256, Get-TableCounts, Invoke-Retention, New-Backup, Invoke-Compose, Test-Bundle, Restore-Backup

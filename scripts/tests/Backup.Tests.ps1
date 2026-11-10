@@ -54,3 +54,75 @@ Describe 'Invoke-Retention' {
         Test-Path (Join-Path $root '20200102-000000') | Should Be $false
     }
 }
+
+function Copy-Bundle([string]$Bundle) {
+    $dest = Join-Path ([IO.Path]::GetTempPath()) ("aico cp " + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    Copy-Item -LiteralPath $Bundle -Destination $dest -Recurse
+    return $dest
+}
+
+function Remove-ScratchDb($cfg, [string]$name) {
+    Invoke-Compose $cfg @('exec', '-T', 'postgres', 'psql', '-U', $cfg.DbUser, '-d', 'postgres', '-c', "DROP DATABASE IF EXISTS $name") | Out-Null
+}
+
+Describe 'Test-Bundle' {
+    $cfg = New-TestConfig
+    $bundle = New-Backup -Config $cfg
+
+    It 'passes on a fresh bundle' {
+        (Test-Bundle -Bundle $bundle).Ok | Should Be $true
+    }
+    It 'fails when db.dump is truncated and names it' {
+        $c = Copy-Bundle $bundle
+        $fs = [IO.File]::Open((Join-Path $c 'db.dump'), 'Open', 'ReadWrite')
+        $fs.SetLength(10); $fs.Close()
+        $r = Test-Bundle -Bundle $c
+        $r.Ok | Should Be $false
+        ($r.Problems -join ' ') -match 'db\.dump' | Should Be $true
+    }
+    It 'fails without manifest.json' {
+        $c = Copy-Bundle $bundle
+        Remove-Item (Join-Path $c 'manifest.json')
+        (Test-Bundle -Bundle $c).Ok | Should Be $false
+    }
+}
+
+Describe 'Restore-Backup' {
+    $cfg = New-TestConfig
+    $bundle = New-Backup -Config $cfg
+    $manifest = Get-Content (Join-Path $bundle 'manifest.json') -Raw | ConvertFrom-Json
+    $vt = Join-Path ([IO.Path]::GetTempPath()) ("aico vt " + [guid]::NewGuid().ToString('N').Substring(0, 8))
+
+    It 'throws without -Confirm and creates nothing' {
+        { Restore-Backup -Config $cfg -Bundle $bundle -TargetDatabase 'aico_restore_test' -VaultTarget $vt } | Should Throw
+        Test-Path $vt | Should Be $false
+    }
+    It 'refuses the live database name' {
+        { Restore-Backup -Config $cfg -Bundle $bundle -TargetDatabase $cfg.DbName -VaultTarget $vt -Confirm } | Should Throw
+    }
+    It 'does not touch the database when the bundle is corrupt' {
+        $c = Copy-Bundle $bundle
+        $fs = [IO.File]::Open((Join-Path $c 'db.dump'), 'Open', 'ReadWrite'); $fs.SetLength(10); $fs.Close()
+        { Restore-Backup -Config $cfg -Bundle $c -TargetDatabase 'aico_restore_test' -VaultTarget $vt -Confirm } | Should Throw
+        Test-Path $vt | Should Be $false
+    }
+    It 'reproduces manifest table counts in a scratch database and restores the vault' {
+        Remove-ScratchDb $cfg 'aico_restore_test'
+        try {
+            Restore-Backup -Config $cfg -Bundle $bundle -TargetDatabase 'aico_restore_test' -VaultTarget $vt -Confirm
+            $actual = Get-TableCounts $cfg 'aico_restore_test'
+            foreach ($p in $manifest.tableCounts.PSObject.Properties) {
+                $actual[$p.Name] | Should Be $p.Value
+            }
+            Test-Path (Join-Path $vt 'note.md') | Should Be $true
+        }
+        finally { Remove-ScratchDb $cfg 'aico_restore_test' }
+    }
+    It 'refuses a non-empty vault target without -OverwriteVault' {
+        Remove-ScratchDb $cfg 'aico_restore_test'
+        try {
+            { Restore-Backup -Config $cfg -Bundle $bundle -TargetDatabase 'aico_restore_test' -VaultTarget $vt -Confirm } | Should Throw
+        }
+        finally { Remove-ScratchDb $cfg 'aico_restore_test' }
+    }
+}
