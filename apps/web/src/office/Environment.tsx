@@ -110,7 +110,7 @@ export function Environment({ scene, quality }: { scene: SceneModel; quality: Qu
         const len = horizontal ? Math.abs(s.x1 - s.x0) : Math.abs(s.z1 - s.z0);
         if (len < 0.01) return null;
         return (
-          <mesh key={i} position={[(s.x0 + s.x1) / 2, WALL_H / 2, (s.z0 + s.z1) / 2]} castShadow={shadows}>
+          <mesh key={i} position={[(s.x0 + s.x1) / 2, WALL_H / 2, (s.z0 + s.z1) / 2]} receiveShadow>
             <boxGeometry args={horizontal ? [len, WALL_H, WALL_T] : [WALL_T, WALL_H, len]} />
             <meshStandardMaterial color="#f4f1ea" roughness={0.85} />
           </mesh>

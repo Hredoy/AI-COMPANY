@@ -38,6 +38,7 @@ export function doorsOf(rooms: SceneRoom[]): Door[] {
   const zs = rooms.flatMap((r) => [r.bounds.z0, r.bounds.z1]);
   const cx = xs.reduce((a, c) => a + c, 0) / (xs.length || 1);
   const cz = zs.reduce((a, c) => a + c, 0) / (zs.length || 1);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs);
   const out: Door[] = [];
   for (const r of rooms) {
     const b = r.bounds;
@@ -50,7 +51,13 @@ export function doorsOf(rooms: SceneRoom[]): Door[] {
     ];
     const cands = all.filter((c) => !rooms.some((o) => o !== r && inside(o.bounds, c.out)));
     cands.sort((a, c) => Math.hypot(a.out.x - cx, a.out.z - cz) - Math.hypot(c.out.x - cx, c.out.z - cz));
-    if (cands[0]) out.push(cands[0].door);
+    const best = cands[0];
+    if (!best) continue;
+    out.push(best.door);
+    // A second door on the opposite side when that side also faces the interior (not the building's outer wall).
+    const opposite = { l: 'r', r: 'l', t: 'b', b: 't' }[best.door.edge];
+    const second = cands.find((c) => c.door.edge === opposite);
+    if (second && second.out.x > minX && second.out.x < maxX && second.out.z > minZ && second.out.z < maxZ) out.push(second.door);
   }
   return out;
 }
@@ -62,9 +69,10 @@ export function wallSegments(rooms: SceneRoom[]): WallSeg[] {
   const doors = doorsOf(rooms);
   const segs: WallSeg[] = [];
   for (const r of rooms) {
-    const b = r.bounds, d = doors.find((x) => x.key === r.key);
+    const b = r.bounds;
     const side = (edge: Door['edge'], x0: number, z0: number, x1: number, z1: number) => {
-      if (d && d.edge === edge) {
+      const d = doors.find((x) => x.key === r.key && x.edge === edge);
+      if (d) {
         if (edge === 'l' || edge === 'r') {
           segs.push({ x0, z0, x1, z1: d.z - DOOR_HALF }, { x0, z0: d.z + DOOR_HALF, x1, z1 });
         } else {

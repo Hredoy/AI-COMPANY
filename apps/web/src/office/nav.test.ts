@@ -49,11 +49,16 @@ describe('findPath', () => {
     expect(p[p.length - 1]).toEqual(to);
   });
 
-  it('never walks through a wall between engineering and conference, and detours via a door', () => {
+  it('never walks through a wall between engineering and conference', () => {
     const from = center('engineering'), to = center('conference');
     const p = findPath(grid, from, to);
     expect(walkable(p)).toBe(true);
+  });
+
+  it('detours around walls when the straight line would cross them (QA to CEO office)', () => {
+    const p = findPath(grid, center('qa'), center('ceo'));
     expect(p.length).toBeGreaterThan(2);
+    expect(walkable(p)).toBe(true);
   });
 
   it('every pair of seeded rooms is reachable without crossing a wall', () => {
@@ -91,5 +96,18 @@ describe('wallSegments', () => {
         expect(mid >= lo + 1e-6 && mid <= hi - 1e-6, `door of ${d.key} inside a wall`).toBe(false);
       }
     }
+  });
+});
+
+describe('routes between neighbouring rooms', () => {
+  const length = (p: Pt[]) => p.slice(1).reduce((s, q, i) => s + Math.hypot(q.x - p[i]!.x, q.z - p[i]!.z), 0);
+  it('engineering to conference takes a short route, not a lap around the building', () => {
+    const p = findPath(grid, center('engineering'), center('conference'));
+    expect(length(p)).toBeLessThan(14);
+  });
+  it('a room whose opposite side also faces the interior gets a second door; exterior walls stay solid', () => {
+    const keys = doorsOf(ROOMS).filter((d) => d.key === 'engineering').map((d) => d.edge).sort();
+    expect(keys).toEqual(['l', 'r']);
+    expect(doorsOf(ROOMS).filter((d) => d.key === 'lobby')).toHaveLength(1); // its west wall is the building's outer wall
   });
 });

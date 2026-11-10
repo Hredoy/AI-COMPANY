@@ -30,9 +30,11 @@ export function plateFor(name: string, role: string, state: EmployeeState | unde
   return { name, role, dot: label.tone, bubble, full };
 }
 
-/** How much to draw for a camera distance: full plate, name only, or just the status dot. */
-export function detailAt(distance: number): 'full' | 'name' | 'dot' {
-  if (distance < 18) return 'full';
-  if (distance < 35) return 'name';
+/** How much to draw for a camera distance: name + role + bubble, name + bubble, name only, or just the status dot. */
+export type Detail = 'full' | 'bubble' | 'name' | 'dot';
+export function detailAt(distance: number): Detail {
+  if (distance < 20) return 'full';
+  if (distance < 40) return 'bubble';
+  if (distance < 65) return 'name';
   return 'dot';
 }

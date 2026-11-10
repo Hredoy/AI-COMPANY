@@ -53,9 +53,10 @@ describe('plateFor', () => {
 });
 
 describe('detailAt', () => {
-  it('is full near, name in the middle and dot far away', () => {
-    expect(detailAt(5)).toBe('full');
-    expect(detailAt(25)).toBe('name');
-    expect(detailAt(60)).toBe('dot');
+  it('shows role and bubble up close, bubble at the default zoom, name only far away, then just the dot', () => {
+    expect(detailAt(10)).toBe('full');
+    expect(detailAt(30)).toBe('bubble'); // default camera is about 30 m from the centre
+    expect(detailAt(50)).toBe('name');
+    expect(detailAt(80)).toBe('dot');
   });
 });

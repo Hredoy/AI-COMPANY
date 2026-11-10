@@ -128,7 +128,7 @@ export function OfficeCanvas({ scene, states, loaded, quality, onFrameSamples }:
       <hemisphereLight args={['#ffffff', '#cdbfa6', 1.1]} />
       <directionalLight
         position={[-10, 28, 18]} intensity={1.7} castShadow={shadows}
-        shadow-mapSize={[2048, 2048]} shadow-camera-left={-22} shadow-camera-right={22} shadow-camera-top={16} shadow-camera-bottom={-16} shadow-camera-near={1} shadow-camera-far={70}
+        shadow-mapSize={[1024, 1024]} shadow-camera-left={-18} shadow-camera-right={18} shadow-camera-top={13} shadow-camera-bottom={-13} shadow-camera-near={1} shadow-camera-far={70}
       />
       <Environment scene={scene} quality={quality} />
       {scene.seats.map((s) => (
