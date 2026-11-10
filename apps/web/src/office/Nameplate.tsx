@@ -8,7 +8,7 @@ const DOT: Record<PlateInfo['dot'], string> = { ok: 'bg-emerald-500', busy: 'bg-
 const tmp = new Vector3();
 
 /** Name, role and (when there is one) the true current activity. Detail shrinks with camera distance; the name always stays. */
-export function Nameplate({ info }: { info: PlateInfo }) {
+export function Nameplate({ info, dimmed = false }: { info: PlateInfo; dimmed?: boolean }) {
   const anchor = useRef<Group>(null);
   const [detail, setDetail] = useState<Detail>('full');
   const last = useRef(detail);
@@ -23,7 +23,7 @@ export function Nameplate({ info }: { info: PlateInfo }) {
   return (
     <group ref={anchor} position={[0, 2.5, 0]}>
       <Html center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
-        <div className="flex flex-col items-center gap-0.5 whitespace-nowrap" title={info.full || `${info.name}, ${info.role}`}>
+        <div className={`flex flex-col items-center gap-0.5 whitespace-nowrap ${dimmed ? 'opacity-25' : ''}`} title={info.full || `${info.name}, ${info.role}`}>
           {(detail === 'full' || detail === 'bubble') && info.bubble && (
             <div className="pointer-events-auto max-w-[200px] truncate rounded-md bg-white px-1.5 py-0.5 text-[10px] font-medium text-[#0f172a]">{info.bubble}</div>
           )}

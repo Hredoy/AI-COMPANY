@@ -20,7 +20,7 @@ describe('EmployeePanel', () => {
     expect(panel).toHaveTextContent('Ada Lovelace');
     expect(panel).toHaveTextContent('BE-001');
     expect(panel).toHaveTextContent('Backend Developer');
-    expect(panel).toHaveTextContent(/engineering/i);
+    expect(panel).toHaveTextContent('Engineering');
   });
 
   it('a person with no session is Available and says so, never busy', () => {

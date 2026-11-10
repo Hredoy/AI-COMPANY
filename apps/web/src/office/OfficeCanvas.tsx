@@ -38,13 +38,15 @@ interface PersonProps {
   onSelect?: (id: string) => void;
   /** Draw the selection ring under this person. */
   selected?: boolean;
+  /** Does not match the current search or filters: shown faded. */
+  dimmed?: boolean;
 }
 
 /**
  * One employee. Where they are and what they do follow the live state only: working/waiting/blocked sit at the desk,
  * a meeting goes to the conference table, everyone else stands beside the desk. They walk there through the doors.
  */
-function Person({ seat, state, loaded, scene, grid, registry, meet, shadows, onSelect, selected = false }: PersonProps) {
+function Person({ seat, state, loaded, scene, grid, registry, meet, shadows, onSelect, selected = false, dimmed = false }: PersonProps) {
   const pose = loaded ? poseFor(state) : 'idle';
   const meetSeat = pose === 'meeting' ? meetingSeatFor(scene.rooms, meet.index, meet.count) : null;
   const dest = destFor(seat, pose, scene.rooms, meetSeat, (p) => !isBlocked(grid, p));
@@ -95,8 +97,8 @@ function Person({ seat, state, loaded, scene, grid, registry, meet, shadows, onS
   return (
     <group ref={group} position={[dest.x, 0, dest.z]} rotation={[0, yaw.current, 0]} onClick={(e) => { e.stopPropagation(); onSelect?.(seat.employeeId); }} onPointerOver={(e) => { e.stopPropagation(); hoverCursor(true); }} onPointerOut={() => hoverCursor(false)}>
       {selected && <SelectionRing />}
-      <Character params={seat.avatar} pose={pose} anim={anim} speaking={loaded && isSpeaking(state)} shadows={shadows} />
-      <Nameplate info={info} />
+      <Character params={seat.avatar} pose={pose} anim={anim} speaking={loaded && isSpeaking(state)} shadows={shadows} dimmed={dimmed} />
+      <Nameplate info={info} dimmed={dimmed} />
     </group>
   );
 }
@@ -136,10 +138,12 @@ interface CanvasProps {
   /** The person to highlight (step 2) and the callback for a click on a person, or on empty floor (null). */
   selectedId?: string | null;
   onSelect?: (id: string | null) => void;
+  /** People who do not match the search or filters; they are drawn faded. */
+  dimmedIds?: ReadonlySet<string>;
 }
 
 /** Renders rooms, furniture and people from API layout plus authoritative live state. */
-export function OfficeCanvas({ scene, states, loaded, quality, onFrameSamples, onSelect, selectedId }: CanvasProps) {
+export function OfficeCanvas({ scene, states, loaded, quality, onFrameSamples, onSelect, selectedId, dimmedIds }: CanvasProps) {
   useEffect(() => resetCursor, []); // never leave the pointer cursor behind when the office is left
   const grid = useMemo(() => buildNavGrid(scene.rooms), [scene.rooms]);
   const registry = useRef(new Map<string, Pt>());
@@ -169,7 +173,7 @@ export function OfficeCanvas({ scene, states, loaded, quality, onFrameSamples, o
       {scene.seats.map((s) => (
         <Person
           key={s.employeeId} seat={s} state={states[s.employeeId]} loaded={loaded} scene={scene} grid={grid} registry={registry}
-          meet={{ index: Math.max(0, meeting.indexOf(s.employeeId)), count: meeting.length }} shadows={shadows} onSelect={onSelect} selected={selectedId === s.employeeId}
+          meet={{ index: Math.max(0, meeting.indexOf(s.employeeId)), count: meeting.length }} shadows={shadows} onSelect={onSelect} selected={selectedId === s.employeeId} dimmed={dimmedIds?.has(s.employeeId) ?? false}
         />
       ))}
       {onFrameSamples && <FrameProbe onSamples={onFrameSamples} />}

@@ -6,6 +6,8 @@ import { useOfficeData } from '../office/useOfficeData';
 import { useOfficeState, type Connection } from '../office/useOfficeState';
 import { loadQuality, saveQuality, shouldFallBack, type Quality } from '../office/quality';
 import { EmployeePanel } from '../office/EmployeePanel';
+import { departmentsOf, isFiltering, matchingIds, NO_FILTER, type OfficeFilter } from '../office/filter';
+import { OfficeFilters } from '../office/OfficeFilters';
 import { useApp } from '../store/app';
 import { Directory } from './Directory';
 
@@ -20,6 +22,8 @@ export function ConnectionBadge({ connection }: { connection: Connection }) {
   return <span role="status" className={`rounded px-2 py-1 text-xs ${b.cls}`}>{b.text}</span>;
 }
 
+const NONE = new Set<string>();
+
 export function Office() {
   const { layout, roster, error } = useOfficeData();
   const feed = useOfficeState();
@@ -28,16 +32,24 @@ export function Office() {
   const [fellBack, setFellBack] = useState(false);
   const userChose = useRef(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [filter, setFilter] = useState<OfficeFilter>(NO_FILTER);
   const setView = useApp((s) => s.setView);
   const selected = roster?.find((r) => r.employee_id === selectedId) ?? null;
 
   // Escape closes the details panel.
   useEffect(() => {
     if (!selected) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSelectedId(null); };
+    const onKey = (e: KeyboardEvent) => {
+      // Escape inside the search box or a list belongs to that control (it clears the text), not to the panel.
+      const t = e.target as HTMLElement | null;
+      if (e.key === 'Escape' && !(t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA'))) setSelectedId(null);
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [selected]);
+  const matching = useMemo(() => (roster ? matchingIds(roster, feed.states, feed.loaded, filter) : new Set<string>()), [roster, feed.states, feed.loaded, filter]);
+  const dimmedIds = useMemo(() => (roster && isFiltering(filter) ? new Set(roster.filter((r) => !matching.has(r.employee_id)).map((r) => r.employee_id)) : NONE), [roster, filter, matching]);
+  const selectFirstMatch = () => { const first = roster?.find((r) => matching.has(r.employee_id)); if (first) setSelectedId(first.employee_id); };
   const scene = useMemo(() => (layout && roster ? layoutToScene(layout, roster) : null), [layout, roster]);
 
   if (!webgl) {
@@ -59,7 +71,7 @@ export function Office() {
   if (!layout || !roster) return <p className="p-8 text-slate-400">Loading office…</p>;
   return (
     <div className="relative h-full" data-testid="office-canvas">
-      <OfficeCanvas scene={scene!} states={feed.states} loaded={feed.loaded} quality={quality} selectedId={selected ? selected.employee_id : null} onSelect={setSelectedId}
+      <OfficeCanvas scene={scene!} states={feed.states} loaded={feed.loaded} quality={quality} selectedId={selected ? selected.employee_id : null} onSelect={setSelectedId} dimmedIds={dimmedIds}
         onFrameSamples={(ms) => { if (!userChose.current && quality === 'high' && shouldFallBack(ms)) { setQuality('low'); setFellBack(true); } }} />
       <div className="absolute left-2 top-2 flex items-center gap-2">
         <ConnectionBadge connection={feed.connection} />
@@ -68,6 +80,9 @@ export function Office() {
           Quality: {quality === 'high' ? 'High' : 'Low'}
         </button>
         {fellBack && <span className="rounded bg-amber-700 px-2 py-1 text-xs text-amber-50">Switched to Low quality: the 3D view was running slowly.</span>}
+      </div>
+      <div className="absolute left-2 top-12 z-20">
+        <OfficeFilters filter={filter} departments={departmentsOf(roster)} total={roster.length} matching={matching.size} onChange={setFilter} onEnter={selectFirstMatch} />
       </div>
       {selected && (
         <div className="absolute bottom-2 right-2 top-2 z-30 flex items-start">

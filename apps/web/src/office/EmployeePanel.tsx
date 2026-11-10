@@ -2,6 +2,7 @@ import type { EmployeeState } from '@aico/events';
 import type { RosterItem } from '@aico/shared-types';
 import { Badge, type Tone } from '../ui/Badge';
 import { Button } from '../ui/Button';
+import { departmentLabel } from './filter';
 import { statusLabel } from './pose';
 
 const TONE: Record<ReturnType<typeof statusLabel>['tone'], Tone> = { ok: 'success', busy: 'info', warn: 'danger', muted: 'neutral' };
@@ -10,8 +11,6 @@ const OUTCOME: Record<string, string> = {
   implementation_finished_awaiting_review: 'Last session: implementation finished, awaiting review',
   failed: 'Last session failed',
 };
-
-const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className="flex gap-3 py-1 text-sm"><dt className="w-20 shrink-0 text-slate-400">{label}</dt><dd className="min-w-0 break-words">{children}</dd></div>;
@@ -55,7 +54,7 @@ export function EmployeePanel({ person, state, loaded, onClose, onOpenChat, onOp
         {showDetail && <p className="mb-3 text-sm">{label.detail}</p>}
 
         <dl>
-          <Row label="Department">{cap(person.department_key)}</Row>
+          <Row label="Department">{departmentLabel(person.department_key)}</Row>
           {state?.task_ref && <Row label="Task">{state.task_ref}</Row>}
           {state?.project_key && <Row label="Project">{state.project_key}</Row>}
           {state?.blocker && <Row label="Blocker">{state.blocker}</Row>}
