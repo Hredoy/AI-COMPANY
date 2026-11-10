@@ -114,6 +114,13 @@ Limits:
 - After an unknown-outcome merge that actually succeeded, the approval shows voided although the code merged.
 - Orphaned or closed PR: close it on GitHub, then Open PR again; Refresh does not pick up a reopened PR.
 
+## Phase 12e-4 - Repository CodeGraph (status, first slice)
+- `POST /api/v1/projects/{id}/code/index` (CEO, admin, manager; audited as `code.index`) indexes each of the project's repositories that has a `local_path`; `GET /api/v1/projects/{id}/code/search?q=` (any signed-in role) finds symbols and files, ranked exact name, then prefix, then contains, 50 results max, LIKE wildcards treated literally.
+- What it reads: only files `git ls-files` lists (so ignored files never are), of 12 source languages, at most 20,000 files and 512 KB each. Skipped: secret-looking names (`.env*`, keys, `id_rsa*`, anything with secret/credential/password in the file name, `.npmrc`, `.netrc`), symlinks, binaries. The checkout must be the git top level. **Only symbol names, kinds and line numbers are stored, never source text.** A failed index leaves the old rows alone.
+- Symbols come from per-language regexes (classes, interfaces, types, functions, methods), so they are approximate: no call graph, no imports, no semantic search, multi-line declarations can be missed.
+- Migration `2026_11_16_100000_create_code_graph_tables` applied to the real database. Tests: `CodeGraphTest` (5). API suite 538.
+- Not built: web screen, feeding results into employee prompts, automatic re-index after merges, a real index of the live projects.
+
 ## Phase 12e-3 - Cost and usage (status)
 - `GET /api/v1/usage?from=YYYY-MM-DD&to=YYYY-MM-DD` (CEO, admin, manager; default last 30 days; at most 366 days; both ends inclusive, UTC days) adds up the three places cost is recorded: task sessions (`agent_sessions.cost_cents`), direct chat and meeting turns. Returns total, split by source, by employee (biggest first), by project (chat has no project) and by day. No migration.
 - Web: "Cost & usage" under Company (hidden from viewers): date range, total, source split, tables by employee/project/day, with a note that these are the model's own estimates, not a bill.

@@ -26,6 +26,7 @@ use App\Http\Controllers\WorktreeController;
 use App\Http\Controllers\LlmController;
 use App\Http\Controllers\MeetingController;
 use App\Http\Controllers\MemoryController;
+use App\Http\Controllers\CodeGraphController;
 use App\Http\Controllers\PlaybookController;
 use App\Http\Controllers\UsageController;
 use App\Http\Controllers\MfaController;
@@ -77,6 +78,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/projects/{project}/budget', [BudgetController::class, 'show']);
         Route::get('/meetings', [MeetingController::class, 'index']);
         Route::get('/meetings/{meeting}', [MeetingController::class, 'show'])->whereUuid('meeting');
+        Route::get('/projects/{project}/code/search', [CodeGraphController::class, 'search'])->whereUuid('project');
         Route::get('/playbooks', [PlaybookController::class, 'index']);
         Route::get('/playbooks/{playbook}', [PlaybookController::class, 'show'])->whereUuid('playbook');
         Route::get('/memory', [MemoryController::class, 'index']);
@@ -135,6 +137,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/conversations/{conversation}/messages', [ChatController::class, 'post'])->whereUuid('conversation');
             Route::post('/projects/{project}/tasks', [TaskController::class, 'store'])->whereUuid('project');
             Route::get('/usage', [UsageController::class, 'index']);
+            Route::post('/projects/{project}/code/index', [CodeGraphController::class, 'index'])->whereUuid('project');
             Route::post('/playbooks', [PlaybookController::class, 'store']);
             Route::post('/playbooks/{playbook}/instantiate', [PlaybookController::class, 'instantiate'])->whereUuid('playbook');
             Route::delete('/playbooks/{playbook}', [PlaybookController::class, 'destroy'])->whereUuid('playbook');
