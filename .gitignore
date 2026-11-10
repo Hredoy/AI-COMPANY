@@ -22,3 +22,6 @@ config/profiles.json
 
 # Second-brain vault (CEO-owned notes)
 /vault/
+
+# Database/vault backups (local only)
+/backups/
