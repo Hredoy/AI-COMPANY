@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { ProjectSummary, RosterItem, TaskStatus, TaskSummary } from '@aico/shared-types';
 import { ApiError, apiGet, apiPost, firstDetail } from '../api/client';
 import { FINDINGS_STATUSES, FindingsPanel } from './Findings';
+import { PR_STATUSES, PullRequestsPanel } from './PullRequests';
 
 interface RepoOption { id: string; full_name: string }
 
@@ -193,7 +194,7 @@ function TaskRow({ t, roster, repos, canWrite, notice, role, expanded, onToggle,
       )}
     </tr>
     {expanded && FINDINGS_STATUSES.includes(t.status) && (
-      <tr><td colSpan={canWrite ? 4 : 3} className="p-2"><FindingsPanel task={t} role={role} onChanged={onChanged} /></td></tr>
+      <tr><td colSpan={canWrite ? 4 : 3} className="p-2"><FindingsPanel task={t} role={role} onChanged={onChanged} />{PR_STATUSES.includes(t.status) && <PullRequestsPanel task={t} role={role} onChanged={onChanged} />}</td></tr>
     )}
     </>
   );

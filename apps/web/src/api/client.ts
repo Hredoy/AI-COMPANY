@@ -1,4 +1,4 @@
-import type { ApiErrorBody, Finding, FindingSeverity, FindingStage, MemoryKind, MemoryNote, MemoryNoteDetail, MemoryScope } from '@aico/shared-types';
+import type { ApiErrorBody, PullRequestInfo, Finding, FindingSeverity, FindingStage, MemoryKind, MemoryNote, MemoryNoteDetail, MemoryScope } from '@aico/shared-types';
 
 export class ApiError extends Error {
   override name = 'ApiError';
@@ -64,3 +64,10 @@ export interface ReviewResult { reviewer: string; created: number; skipped: numb
 export const runReview = (taskId: string) => apiPost<{ data: ReviewResult }>(`/tasks/${tid(taskId)}/review`);
 export const advanceTask = (taskId: string, from: string) => apiPost<{ data: unknown }>(`/tasks/${tid(taskId)}/advance`, { from });
 export const approveTask = (taskId: string) => apiPost<{ data: unknown }>(`/tasks/${tid(taskId)}/approve`);
+
+export const listPullRequests = (taskId: string) => apiGet<{ data: PullRequestInfo[] }>(`/tasks/${tid(taskId)}/pull-requests`);
+export const openPullRequest = (taskId: string) => apiPost<{ data: PullRequestInfo }>(`/tasks/${tid(taskId)}/pull-requests`);
+export const refreshPullRequest = (id: string) => apiPost<{ data: PullRequestInfo }>(`/pull-requests/${tid(id)}/refresh`);
+/** 200 => merged ({data}); 202 => a CEO approval is needed ({error.code: approval_required, data.approval}). */
+export const mergePullRequest = (id: string) => apiPost<{ data: PullRequestInfo | { approval: { id: string } }; error?: { code: string } }>(`/pull-requests/${tid(id)}/merge`);
+export const decideApproval = (id: string, decision: 'approve' | 'reject') => apiPost<{ data: unknown }>(`/approvals/${tid(id)}/${decision}`);

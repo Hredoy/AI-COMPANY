@@ -110,6 +110,17 @@ class PullRequestMergeTest extends TestCase
         $this->assertSame(1, ApprovalRequest::count());
     }
 
+    public function test_pr_json_exposes_pending_approval(): void
+    {
+        $pr = $this->pr();
+        $this->getJson("/api/v1/tasks/{$pr->task_id}/pull-requests")->assertOk()->assertJsonPath('data.0.pending_approval', null);
+        $id = $this->postJson("/api/v1/pull-requests/{$pr->id}/merge")->assertStatus(202)->json('data.approval.id');
+        $r = $this->getJson("/api/v1/tasks/{$pr->task_id}/pull-requests")->assertOk();
+        $r->assertJsonPath('data.0.pending_approval.id', $id)->assertJsonPath('data.0.pending_approval.head_sha', 'fakesha1');
+        $this->assertNotNull($r->json('data.0.pending_approval.requested_at'));
+        $this->postJson("/api/v1/pull-requests/{$pr->id}/refresh")->assertOk()->assertJsonPath('data.pending_approval.id', $id);
+    }
+
     public function test_manager_cannot_approve(): void
     {
         $pr = $this->pr();

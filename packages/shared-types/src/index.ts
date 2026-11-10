@@ -117,7 +117,28 @@ export interface Finding {
   waived_at: string | null;
 }
 
-/** Where a message came from. `simulated` is a scripted stand-in and is always labelled as such in the UI. */
+export interface PullRequestInfo {
+  id: string;
+  task_id: string;
+  repository_id: string | null;
+  branch: string;
+  base_branch: string;
+  number: number | null;
+  url: string | null;
+  head_sha: string | null;
+  status: 'open' | 'merged' | 'closed' | string;
+  opened_by: string | null;
+  merged_by: string | null;
+  merge_approval_id: string | null;
+  merge_error: string | null;
+  source: 'github' | 'simulated' | string;
+  /** The single pending CEO merge request for this PR, if any. */
+  pending_approval: { id: string; head_sha: string | null; requested_at: string } | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Where a message came from.`simulated` is a scripted stand-in and is always labelled as such in the UI. */
 export type MessageSource = 'human' | 'model' | 'simulated';
 
 export interface ChatMessage {
