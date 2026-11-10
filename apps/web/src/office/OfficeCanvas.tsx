@@ -12,6 +12,7 @@ import { buildNavGrid, findPath, isBlocked, type NavGrid, type Pt } from './nav'
 import { Nameplate } from './Nameplate';
 import { isSpeaking, poseFor } from './pose';
 import type { Quality } from './quality';
+import { hoverCursor, resetCursor } from './cursor';
 import { destFor, meetingSeatFor } from './targets';
 
 const WALK_SPEED = 1.7; // metres per second
@@ -35,13 +36,15 @@ interface PersonProps {
   shadows: boolean;
   /** Called when this person is clicked. */
   onSelect?: (id: string) => void;
+  /** Draw the selection ring under this person. */
+  selected?: boolean;
 }
 
 /**
  * One employee. Where they are and what they do follow the live state only: working/waiting/blocked sit at the desk,
  * a meeting goes to the conference table, everyone else stands beside the desk. They walk there through the doors.
  */
-function Person({ seat, state, loaded, scene, grid, registry, meet, shadows, onSelect }: PersonProps) {
+function Person({ seat, state, loaded, scene, grid, registry, meet, shadows, onSelect, selected = false }: PersonProps) {
   const pose = loaded ? poseFor(state) : 'idle';
   const meetSeat = pose === 'meeting' ? meetingSeatFor(scene.rooms, meet.index, meet.count) : null;
   const dest = destFor(seat, pose, scene.rooms, meetSeat, (p) => !isBlocked(grid, p));
@@ -90,9 +93,26 @@ function Person({ seat, state, loaded, scene, grid, registry, meet, shadows, onS
 
   const info = plateFor(seat.name, seat.role, state, loaded);
   return (
-    <group ref={group} position={[dest.x, 0, dest.z]} rotation={[0, yaw.current, 0]} onClick={(e) => { e.stopPropagation(); onSelect?.(seat.employeeId); }}>
+    <group ref={group} position={[dest.x, 0, dest.z]} rotation={[0, yaw.current, 0]} onClick={(e) => { e.stopPropagation(); onSelect?.(seat.employeeId); }} onPointerOver={(e) => { e.stopPropagation(); hoverCursor(true); }} onPointerOut={() => hoverCursor(false)}>
+      {selected && <SelectionRing />}
       <Character params={seat.avatar} pose={pose} anim={anim} speaking={loaded && isSpeaking(state)} shadows={shadows} />
       <Nameplate info={info} />
+    </group>
+  );
+}
+
+/** A ring on the floor under the selected person. It rides with them (it is a child of the person), so it follows when they walk. */
+function SelectionRing() {
+  return (
+    <group rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}>
+      <mesh>
+        <ringGeometry args={[0.85, 1.05, 48]} />
+        <meshBasicMaterial color="#818cf8" transparent opacity={1} depthWrite={false} />
+      </mesh>
+      <mesh position={[0, 0, -0.005]}>
+        <circleGeometry args={[0.85, 48]} />
+        <meshBasicMaterial color="#6366f1" transparent opacity={0.28} depthWrite={false} />
+      </mesh>
     </group>
   );
 }
@@ -119,7 +139,8 @@ interface CanvasProps {
 }
 
 /** Renders rooms, furniture and people from API layout plus authoritative live state. */
-export function OfficeCanvas({ scene, states, loaded, quality, onFrameSamples, onSelect }: CanvasProps) {
+export function OfficeCanvas({ scene, states, loaded, quality, onFrameSamples, onSelect, selectedId }: CanvasProps) {
+  useEffect(() => resetCursor, []); // never leave the pointer cursor behind when the office is left
   const grid = useMemo(() => buildNavGrid(scene.rooms), [scene.rooms]);
   const registry = useRef(new Map<string, Pt>());
   const shadows = quality === 'high';
@@ -148,7 +169,7 @@ export function OfficeCanvas({ scene, states, loaded, quality, onFrameSamples, o
       {scene.seats.map((s) => (
         <Person
           key={s.employeeId} seat={s} state={states[s.employeeId]} loaded={loaded} scene={scene} grid={grid} registry={registry}
-          meet={{ index: Math.max(0, meeting.indexOf(s.employeeId)), count: meeting.length }} shadows={shadows} onSelect={onSelect}
+          meet={{ index: Math.max(0, meeting.indexOf(s.employeeId)), count: meeting.length }} shadows={shadows} onSelect={onSelect} selected={selectedId === s.employeeId}
         />
       ))}
       {onFrameSamples && <FrameProbe onSamples={onFrameSamples} />}
