@@ -114,6 +114,15 @@ Limits:
 - After an unknown-outcome merge that actually succeeded, the approval shows voided although the code merged.
 - Orphaned or closed PR: close it on GitHub, then Open PR again; Refresh does not pick up a reopened PR.
 
+## Phase 11a - Backups and restore (status)
+Branch `phase-11a-backups`. `scripts\backup.ps1`, `backup-verify.ps1`, `restore.ps1` over `scripts\lib\Backup.psm1`; spec `docs/superpowers/specs/2026-11-10-phase11a-backups-design.md`.
+- Verified: Pester `scripts\tests\Backup.Tests.ps1` 21/21 (bundle contents, no password in manifest, empty vault, retention, truncated/missing-manifest detection, guarded restore, scratch-database row-count round trip, tampered-manifest detection). Live: backup of the real stack (45 tables) verified by restoring into scratch database `aico_verify`; live row counts unchanged.
+- Ruling: restoring over the live database needs an extra `-AllowLive` flag on top of `-Confirm`.
+- Final review fixes (each RED then GREEN): a failed backup leaves no folder (built in `.partial-*`, renamed when complete; retention and verify only count finished bundles); module errors are fatal; vault zip handles `[ ]` names and hidden files; table counts are taken around the dump and retried if writers changed data; config refuses missing DB settings; target database names are strictly validated and system databases refused.
+- Deferred minors: `--AllowLive` restore is not single-transaction and does not stop the API/workers (stop them first); `-OverwriteVault` merges rather than replaces; verify does not inspect vault contents; `DbPassword` is loaded into the config object but unused.
+- Not done: scheduling (Windows service project), offsite copy, encryption, Redis, point-in-time recovery. Credentials files are excluded and must be backed up separately.
+- Phase 11 exit criterion (acceptance scenarios 1-14 and A-H) cannot be checked yet: those scenarios are not written down in the repository.
+
 ## Test results (2026-11-10, Phase 10 run)
 | Suite | Result |
 |---|---|

@@ -14,5 +14,12 @@ A local-first platform where the CEO (you) runs a virtual company of AI employee
 | [docs/architecture/IMPLEMENTATION_ROADMAP.md](docs/architecture/IMPLEMENTATION_ROADMAP.md) | Phases, vertical slice, exit criteria |
 | [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) | Living status, risks, open decisions |
 
+## Backups
+
+- `scripts\backup.ps1 [-Retain 14]` writes `backups\<timestamp>\` with `db.dump` (Postgres), `vault.zip` and `manifest.json` (checksums, row counts). Needs the Docker stack running.
+- `scripts\backup-verify.ps1 [-Bundle <dir>]` restores the latest (or given) bundle into a scratch database and checks row counts against the manifest; exit 0 means the backup is usable.
+- `scripts\restore.ps1 -Bundle <dir> -TargetDatabase <name> -VaultTarget <dir> -Confirm` verifies checksums, then restores. It refuses the live database unless `-AllowLive`, and a non-empty vault directory unless `-OverwriteVault`.
+- Not included on purpose: `.env`, `apps\api\.env`, `config\profiles.json` (credentials) and Redis (rebuildable queue state). Back those up yourself, securely.
+
 ## Reference material
 `apps/office-prototype/` is a **clone** of the live CODERSTUFF HQ site (`E:\coderstaff\site`, untouched). It is the visual/layout reference for the 3D office and will be ported to React + React Three Fiber.
