@@ -5,6 +5,9 @@ namespace App\Providers;
 use App\Services\Chat\EmployeeResponder;
 use App\Services\Chat\ScriptedResponder;
 use App\Services\Chat\WorkerTurnResponder;
+use App\Services\GitHub\GitHubClient;
+use App\Services\GitHub\HttpGitHubClient;
+use App\Services\GitHub\NullGitHubClient;
 use App\Services\Plane\HttpPlaneClient;
 use App\Services\Plane\NullPlaneClient;
 use App\Services\Plane\PlaneClient;
@@ -24,6 +27,11 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(PlaneClient::class, fn () => config('plane.base_url') && config('plane.api_key')
             ? new HttpPlaneClient((string) config('plane.base_url'), (string) config('plane.workspace_slug'), (string) config('plane.api_key'))
             : new NullPlaneClient());
+
+        // GitHub is optional: without a token every call throws GitHubUnavailable.
+        $this->app->bind(GitHubClient::class, fn () => config('github.token')
+            ? new HttpGitHubClient((string) config('github.api_url'), (string) config('github.token'))
+            : new NullGitHubClient());
 
         // Employee replies: real model turns through the worker-manager, or clearly labelled scripted ones (tests, demo).
         $this->app->bind(EmployeeResponder::class, fn ($app) => config('chat.responder') === 'scripted'
