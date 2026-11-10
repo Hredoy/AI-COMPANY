@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SceneRoom } from './layout';
-import { buildNavGrid, findPath, isBlocked, roomAt, type Pt } from './nav';
+import { buildNavGrid, doorsOf, findPath, isBlocked, roomAt, wallSegments, type Pt } from './nav';
 
 // Seeded layout (apps/api/database/seeders/OfficeSeeder.php ROOMS).
 const r = (key: string, x0: number, x1: number, z0: number, z1: number): SceneRoom =>
@@ -75,5 +75,21 @@ describe('findPath', () => {
     const closed = buildNavGrid([r('box', 0, 4, 0, 4), r('other', 10, 14, 0, 4)], { doors: false });
     const p = findPath(closed, { x: 2, z: 2 }, { x: 12, z: 2 });
     expect(p).toEqual([{ x: 2, z: 2 }, { x: 12, z: 2 }]);
+  });
+});
+
+describe('wallSegments', () => {
+  it('leaves a gap for every room door and never covers a door cell', () => {
+    const segs = wallSegments(ROOMS);
+    expect(segs.length).toBeGreaterThan(ROOMS.length * 4 - 1); // each room: 4 sides, one side split by its door
+    for (const d of doorsOf(ROOMS)) {
+      for (const s of segs) {
+        const onLine = d.edge === 'l' || d.edge === 'r' ? s.x0 === s.x1 && Math.abs(s.x0 - d.x) < 1e-6 : s.z0 === s.z1 && Math.abs(s.z0 - d.z) < 1e-6;
+        if (!onLine) continue;
+        const [lo, hi] = d.edge === 'l' || d.edge === 'r' ? [Math.min(s.z0, s.z1), Math.max(s.z0, s.z1)] : [Math.min(s.x0, s.x1), Math.max(s.x0, s.x1)];
+        const mid = d.edge === 'l' || d.edge === 'r' ? d.z : d.x;
+        expect(mid >= lo + 1e-6 && mid <= hi - 1e-6, `door of ${d.key} inside a wall`).toBe(false);
+      }
+    }
   });
 });

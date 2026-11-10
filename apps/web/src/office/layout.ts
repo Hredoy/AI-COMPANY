@@ -4,6 +4,7 @@ export interface SceneRoom { key: string; name: string; kind: string; accent: st
 export interface SceneSeat {
   employeeId: string;
   name: string;
+  role: string;
   roomKey: string;
   x: number;
   z: number;
@@ -21,7 +22,7 @@ export function layoutToScene(layout: OfficeLayout, roster: RosterItem[]): Scene
     const room = layout.rooms.find((r) => r.key === p.workstation!.room_key);
     const ws = room?.workstations.find((w) => w.slot === p.workstation!.slot);
     if (!room || !ws) continue;
-    seats.push({ employeeId: p.employee_id, name: p.name, roomKey: room.key, x: ws.position.x, z: ws.position.z, yaw: ws.position.yaw, avatar: p.avatar });
+    seats.push({ employeeId: p.employee_id, name: p.name, role: p.role, roomKey: room.key, x: ws.position.x, z: ws.position.z, yaw: ws.position.yaw, avatar: p.avatar });
   }
   return { rooms, seats };
 }

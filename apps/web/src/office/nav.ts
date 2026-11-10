@@ -30,6 +30,55 @@ function fill(g: NavGrid, rect: Rect, value: 0 | 1): void {
 
 const inside = (b: Rect, p: Pt): boolean => p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1;
 
+export interface Door { key: string; edge: 'l' | 'r' | 't' | 'b'; /** Centre of the door on the wall line. */ x: number; z: number }
+
+/** One door per room, on the edge whose outward side is free and closest to the middle of the office (the hall side). */
+export function doorsOf(rooms: SceneRoom[]): Door[] {
+  const xs = rooms.flatMap((r) => [r.bounds.x0, r.bounds.x1]);
+  const zs = rooms.flatMap((r) => [r.bounds.z0, r.bounds.z1]);
+  const cx = xs.reduce((a, c) => a + c, 0) / (xs.length || 1);
+  const cz = zs.reduce((a, c) => a + c, 0) / (zs.length || 1);
+  const out: Door[] = [];
+  for (const r of rooms) {
+    const b = r.bounds;
+    const mx = (b.x0 + b.x1) / 2, mz = (b.z0 + b.z1) / 2;
+    const all: { door: Door; out: Pt }[] = [
+      { door: { key: r.key, edge: 'l', x: b.x0, z: mz }, out: { x: b.x0 - 1, z: mz } },
+      { door: { key: r.key, edge: 'r', x: b.x1, z: mz }, out: { x: b.x1 + 1, z: mz } },
+      { door: { key: r.key, edge: 't', x: mx, z: b.z0 }, out: { x: mx, z: b.z0 - 1 } },
+      { door: { key: r.key, edge: 'b', x: mx, z: b.z1 }, out: { x: mx, z: b.z1 + 1 } },
+    ];
+    const cands = all.filter((c) => !rooms.some((o) => o !== r && inside(o.bounds, c.out)));
+    cands.sort((a, c) => Math.hypot(a.out.x - cx, a.out.z - cz) - Math.hypot(c.out.x - cx, c.out.z - cz));
+    if (cands[0]) out.push(cands[0].door);
+  }
+  return out;
+}
+
+export interface WallSeg { x0: number; z0: number; x1: number; z1: number }
+
+/** Wall lines for drawing, with a gap at every door; matches the blocked cells of the grid. */
+export function wallSegments(rooms: SceneRoom[]): WallSeg[] {
+  const doors = doorsOf(rooms);
+  const segs: WallSeg[] = [];
+  for (const r of rooms) {
+    const b = r.bounds, d = doors.find((x) => x.key === r.key);
+    const side = (edge: Door['edge'], x0: number, z0: number, x1: number, z1: number) => {
+      if (d && d.edge === edge) {
+        if (edge === 'l' || edge === 'r') {
+          segs.push({ x0, z0, x1, z1: d.z - DOOR_HALF }, { x0, z0: d.z + DOOR_HALF, x1, z1 });
+        } else {
+          segs.push({ x0, z0, x1: d.x - DOOR_HALF, z1 }, { x0: d.x + DOOR_HALF, z0, x1, z1 });
+        }
+      } else segs.push({ x0, z0, x1, z1 });
+    };
+    side('l', b.x0, b.z0, b.x0, b.z1);
+    side('r', b.x1, b.z0, b.x1, b.z1);
+    side('t', b.x0, b.z0, b.x1, b.z0);
+    side('b', b.x0, b.z1, b.x1, b.z1);
+  }
+  return segs;
+}
 /**
  * Builds the grid from room bounds only (not tied to the seeded layout). Each room gets walls on its perimeter and
  * one door on the edge whose outward side is free and closest to the middle of the office (the hall side).
@@ -55,23 +104,10 @@ export function buildNavGrid(rooms: SceneRoom[], opts: { doors?: boolean } = {})
   }
   if (!doors) return g;
 
-  const cx = xs.reduce((a, c) => a + c, 0) / xs.length;
-  const cz = zs.reduce((a, c) => a + c, 0) / zs.length;
-  for (const r of rooms) {
-    const b = r.bounds;
-    const mx = (b.x0 + b.x1) / 2, mz = (b.z0 + b.z1) / 2;
-    const cands = [
-      { edge: 'l', out: { x: b.x0 - 1, z: mz } }, { edge: 'r', out: { x: b.x1 + 1, z: mz } },
-      { edge: 't', out: { x: mx, z: b.z0 - 1 } }, { edge: 'b', out: { x: mx, z: b.z1 + 1 } },
-    ].filter((c) => !rooms.some((o) => o !== r && inside(o.bounds, c.out)));
-    if (cands.length === 0) continue;
-    cands.sort((a, c) => Math.hypot(a.out.x - cx, a.out.z - cz) - Math.hypot(c.out.x - cx, c.out.z - cz));
-    const e = cands[0]!.edge;
+  for (const d of doorsOf(rooms)) {
     const T = WALL_HALF + CELL; // clear the whole wall band plus a cell either side
-    if (e === 'l') fill(g, { x0: b.x0 - T, x1: b.x0 + T, z0: mz - DOOR_HALF, z1: mz + DOOR_HALF }, 0);
-    if (e === 'r') fill(g, { x0: b.x1 - T, x1: b.x1 + T, z0: mz - DOOR_HALF, z1: mz + DOOR_HALF }, 0);
-    if (e === 't') fill(g, { x0: mx - DOOR_HALF, x1: mx + DOOR_HALF, z0: b.z0 - T, z1: b.z0 + T }, 0);
-    if (e === 'b') fill(g, { x0: mx - DOOR_HALF, x1: mx + DOOR_HALF, z0: b.z1 - T, z1: b.z1 + T }, 0);
+    if (d.edge === 'l' || d.edge === 'r') fill(g, { x0: d.x - T, x1: d.x + T, z0: d.z - DOOR_HALF, z1: d.z + DOOR_HALF }, 0);
+    else fill(g, { x0: d.x - DOOR_HALF, x1: d.x + DOOR_HALF, z0: d.z - T, z1: d.z + T }, 0);
   }
   return g;
 }
