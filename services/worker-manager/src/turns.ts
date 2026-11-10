@@ -66,6 +66,18 @@ export async function runTurn(req: TurnRequest, deps: TurnDeps): Promise<TurnRes
     throw new TurnError('No execution profile is free to answer right now.', 'no_profile', 503);
   }
 
+  try {
+    return await executeTurn(profile, req, deps);
+  } finally {
+    deps.dispatcher.release(id);
+  }
+}
+
+/** What a turn needs once a profile has been chosen (the profile test uses this directly, pinned to one profile). */
+export type ExecDeps = Pick<TurnDeps, 'runnerFor' | 'baseEnv' | 'onRateLimited' | 'isSimulated'>;
+
+/** Runs one tool-less turn on the given profile in a throwaway scratch directory. The caller owns any scheduler slot. */
+export async function executeTurn(profile: Profile, req: TurnRequest, deps: ExecDeps): Promise<TurnResult> {
   const scratch = await mkdtemp(path.join(tmpdir(), 'aico-turn-'));
   const ac = new AbortController();
   const runTimer = setTimeout(() => ac.abort(), req.timeoutMs ?? DEFAULT_RUN_MS);
@@ -88,7 +100,6 @@ export async function runTurn(req: TurnRequest, deps: TurnDeps): Promise<TurnRes
     throw new TurnError((e as Error).message, 'startup', 502);
   } finally {
     clearTimeout(runTimer);
-    deps.dispatcher.release(id);
     await rm(scratch, { recursive: true, force: true }).catch(() => {});
   }
 

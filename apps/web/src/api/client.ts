@@ -1,4 +1,4 @@
-import type { ApiErrorBody, PullRequestInfo, Finding, FindingSeverity, FindingStage, MemoryKind, MemoryNote, MemoryNoteDetail, MemoryScope } from '@aico/shared-types';
+import type { ApiErrorBody, LlmLoginStatus, LlmProfile, LlmTestResult, PullRequestInfo, Finding, FindingSeverity, FindingStage, MemoryKind, MemoryNote, MemoryNoteDetail, MemoryScope } from '@aico/shared-types';
 
 export class ApiError extends Error {
   override name = 'ApiError';
@@ -65,7 +65,13 @@ export const runReview = (taskId: string) => apiPost<{ data: ReviewResult }>(`/t
 export const advanceTask = (taskId: string, from: string) => apiPost<{ data: unknown }>(`/tasks/${tid(taskId)}/advance`, { from });
 export const approveTask = (taskId: string) => apiPost<{ data: unknown }>(`/tasks/${tid(taskId)}/approve`);
 
-export const listPullRequests = (taskId: string) => apiGet<{ data: PullRequestInfo[] }>(`/tasks/${tid(taskId)}/pull-requests`);
+// LLMs screen (ceo/admin): connection status of execution profiles, a live test and the vendor sign-in. No secret passes through these calls.
+export const listLlms = (refresh = true) => apiGet<{ data: LlmProfile[] }>(`/llms?refresh=${refresh ? 1 : 0}`);
+export const testLlm = (id: string) => apiPost<{ data: LlmTestResult }>(`/llms/${tid(id)}/test`);
+export const startLlmLogin = (id: string) => apiPost<{ data: { started: true } }>(`/llms/${tid(id)}/login`);
+export const llmLoginStatus = (id: string) => apiGet<{ data: LlmLoginStatus }>(`/llms/${tid(id)}/login`);
+
+export const listPullRequests =(taskId: string) => apiGet<{ data: PullRequestInfo[] }>(`/tasks/${tid(taskId)}/pull-requests`);
 export const openPullRequest = (taskId: string) => apiPost<{ data: PullRequestInfo }>(`/tasks/${tid(taskId)}/pull-requests`);
 export const refreshPullRequest = (id: string) => apiPost<{ data: PullRequestInfo }>(`/pull-requests/${tid(id)}/refresh`);
 /** 200 => merged ({data}); 202 => a CEO approval is needed ({error.code: approval_required, data.approval}). */

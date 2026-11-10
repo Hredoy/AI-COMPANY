@@ -20,7 +20,9 @@ async function gatewayCheck(baseUrl: string, key: string, f: typeof fetch): Prom
     if (!res.ok) return { ok: false, reason: `Gateway answered HTTP ${res.status}.` };
     return { ok: true };
   } catch (e) {
-    return { ok: false, reason: `Cannot reach the gateway at ${baseUrl}: ${(e as Error).message}` };
+    // undici can quote the whole header value (the key) in its message: never pass the key or a bearer token on.
+    const safe = (e as Error).message.split(key).join('[key]').replace(/Bearer\s+\S+/gi, 'Bearer [redacted]');
+    return { ok: false, reason: `Cannot reach the gateway at ${baseUrl}: ${safe}` };
   }
 }
 
@@ -52,6 +54,7 @@ export async function preflight(
   } catch (e) {
     return { ok: false, reason: `Could not run the ${profile.kind} CLI: ${(e as Error).message}` };
   }
+  if (res.code === 127) return { ok: false, reason: `The ${profile.kind === 'codex' ? 'codex' : 'claude'} CLI is not installed or not on PATH.` };
   if (profile.kind === 'codex') {
     return res.code === 0 ? { ok: true } : { ok: false, reason: 'Not logged in to Codex for this profile.' };
   }

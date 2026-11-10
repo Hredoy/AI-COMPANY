@@ -22,6 +22,7 @@ use App\Http\Controllers\ProjectMemberController;
 use App\Http\Controllers\SessionController;
 use App\Http\Controllers\TaskController;
 use App\Http\Controllers\WorktreeController;
+use App\Http\Controllers\LlmController;
 use App\Http\Controllers\MeetingController;
 use App\Http\Controllers\MemoryController;
 use App\Http\Controllers\MfaController;
@@ -58,6 +59,13 @@ Route::prefix('v1')->group(function () {
     });
 
     Route::middleware('auth:sanctum')->group(function () {
+        // LLMs screen: connection status, guided sign-in and live test of execution profiles (CEO and admin only).
+        Route::middleware('role:ceo,admin')->prefix('llms')->group(function () {
+            Route::get('/', [LlmController::class, 'index']);
+            Route::post('/{id}/test', [LlmController::class, 'test'])->where('id', '[A-Za-z0-9._-]{1,64}')->middleware('throttle:6,1');
+            Route::post('/{id}/login', [LlmController::class, 'login'])->where('id', '[A-Za-z0-9._-]{1,64}')->middleware('throttle:6,1');
+            Route::get('/{id}/login', [LlmController::class, 'loginStatus'])->where('id', '[A-Za-z0-9._-]{1,64}');
+        });
         Route::get('/departments', [DepartmentController::class, 'index']);
         Route::get('/projects', [ProjectController::class, 'index']);
         Route::get('/projects/{project}', [ProjectController::class, 'show']);

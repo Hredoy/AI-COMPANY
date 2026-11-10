@@ -2,7 +2,8 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { ValidationError } from './enqueue.js';
 import { TurnError } from './turns.js';
-import type { Controller } from './controller.js';
+import { LoginError } from './profile-login.js';
+import { NotFoundError, type Controller } from './controller.js';
 
 const digest = (s: string) => createHash('sha256').update(s).digest();
 
@@ -39,6 +40,10 @@ export function createControlServer(o: { controller: Controller; key: string }):
     try {
       if (!authorised(req, o.key)) return send(res, 401, { error: 'unauthenticated' });
       const route = `${req.method} ${(req.url ?? '/').split('?')[0]}`;
+      const testRoute = /^POST \/profiles\/([A-Za-z0-9._-]{1,64})\/test$/.exec(route);
+      if (testRoute) return send(res, 200, await o.controller.testProfile(testRoute[1]!));
+      const loginRoute = /^(POST|GET) \/profiles\/([A-Za-z0-9._-]{1,64})\/login$/.exec(route);
+      if (loginRoute) return send(res, 200, loginRoute[1] === 'POST' ? o.controller.startLogin(loginRoute[2]!) : o.controller.loginStatus(loginRoute[2]!));
       switch (route) {
         case 'POST /jobs': {
           const out = await o.controller.submit(await readJson(req));
@@ -46,6 +51,8 @@ export function createControlServer(o: { controller: Controller; key: string }):
         }
         case 'POST /turns':
           return send(res, 200, await o.controller.turn(await readJson(req)));
+        case 'GET /profiles':
+          return send(res, 200, { profiles: await o.controller.profiles(new URL(req.url ?? '/', 'http://x').searchParams.get('refresh') !== '0') });
         case 'GET /status':
           return send(res, 200, await o.controller.status());
         case 'POST /pause':
@@ -59,6 +66,8 @@ export function createControlServer(o: { controller: Controller; key: string }):
       }
     } catch (e) {
       if (e instanceof TurnError) return send(res, e.httpStatus, { error: 'turn_failed', reason: e.reason, message: e.message });
+      if (e instanceof LoginError) return send(res, e.httpStatus, { error: 'login_failed', reason: e.reason, message: e.message });
+      if (e instanceof NotFoundError) return send(res, 404, { error: 'not_found', message: e.message });
       if (e instanceof ValidationError) return send(res, 422, { error: 'validation_failed', message: e.message });
       if (e instanceof SyntaxError) return send(res, 400, { error: 'bad_json' });
       return send(res, 502, { error: 'upstream_failure', message: (e as Error).message });

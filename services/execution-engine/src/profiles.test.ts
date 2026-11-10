@@ -64,6 +64,13 @@ describe('preflight', () => {
     expect(JSON.stringify(r)).not.toContain('a@b.c');
   });
 
+  it('preflight_says_the_cli_is_not_installed_when_the_binary_is_missing (exit 127)', async () => {
+    const r = await preflight(profile, execWith(127, ''), { now });
+    expect(r.ok).toBe(false);
+    expect(r.reason).toMatch(/not installed|not on PATH/i);
+    const codex = loadProfiles({ profiles: [{ ...sub, id: 'cx', kind: 'codex' }] })[0]!;
+    expect((await preflight(codex, execWith(127, ''), { now })).reason).toMatch(/not installed|not on PATH/i);
+  });
   it('preflight_refuses_logged_out', async () => {
     const r = await preflight(profile, execWith(1, JSON.stringify({ loggedIn: false, authMethod: 'none', loginExpiresAt: null })), { now });
     expect(r.ok).toBe(false);
@@ -182,5 +189,18 @@ describe('chat class in profiles', () => {
     expect(p.allowedTaskClasses).toEqual(['chat', 'coding']);
     expect(modelFor(p, 'chat')).toBe('auto/fast');
     expect(() => loadProfiles({ profiles: [{ ...gw, allowedTaskClasses: ['chat', 'deploy'] }] })).toThrow(/allowedTaskClasses/);
+  });
+});
+
+describe('preflight gateway errors', () => {
+  it('never puts the API key in the reason, even when the fetch error message contains it', async () => {
+    const key = 'sk-test-KEY-with-newline-or-odd-chars-123456';
+    const gw = loadProfiles({ profiles: [{ id: 'gw', name: 'gw', kind: 'claude-code', authMode: 'api_key', apiKeyEnv: 'GW_KEY', baseUrl: 'http://localhost:20128', allowedTaskClasses: ['chat'] }] })[0]!;
+    const throwing = (async () => { throw new TypeError(`Headers.append: "Bearer ${key}" is an invalid header value.`); }) as unknown as typeof fetch;
+    const r = await preflight(gw, async () => ({ code: 0, stdout: '' }), { baseEnv: { GW_KEY: key, Path: 'C:\\bin' }, fetch: throwing });
+    expect(r.ok).toBe(false);
+    expect(r.reason).toMatch(/Cannot reach the gateway/);
+    expect(JSON.stringify(r)).not.toContain(key);
+    expect(JSON.stringify(r)).not.toContain('KEY-with');
   });
 });

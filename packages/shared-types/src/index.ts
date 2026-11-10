@@ -242,3 +242,37 @@ export interface MemoryUsageInfo {
 }
 
 export type MemoryNoteDetail = MemoryNote & { usages: MemoryUsageInfo[] };
+
+/** One execution profile as the LLMs screen sees it. Holds no secret: the API-key variable is a NAME and a presence flag. */
+export interface LlmProfile {
+  id: string;
+  name: string;
+  kind: 'claude-code' | 'codex';
+  authMode: 'subscription' | 'api_key';
+  enabled: boolean;
+  fallbackOnly: boolean;
+  baseUrl: string | null;
+  model: string | null;
+  models: Record<string, string>;
+  apiKeyEnv: string | null;
+  apiKeyPresent: boolean | null;
+  configDir: string | null;
+  maxConcurrent: number;
+  allowedTaskClasses: string[];
+  active: number;
+  /** Epoch ms until which the profile is cooling down after a rate limit. */
+  coolingUntil: number | null;
+  status: 'connected' | 'problem';
+  ok: boolean;
+  reason: string | null;
+  loginExpiresAt: string | null;
+  plan: string | null;
+  checkedAt: string;
+  /** Plain steps that fix the problem; empty when connected. */
+  fix: string[];
+  canSignIn: boolean;
+}
+
+export interface LlmTestResult { ok: true; text: string; ms: number; cents: number; simulated: boolean; model: string | null; profile: string }
+
+export interface LlmLoginStatus { running: boolean; startedAt: number | null; url: string | null; exitCode: number | null }

@@ -5,6 +5,7 @@ import { loadProfiles } from '@aico/execution-engine';
 import { ApiClient } from './api.js';
 import { Controller } from './controller.js';
 import { TurnError } from './turns.js';
+import { LoginError } from './profile-login.js';
 import { Dispatcher } from './dispatch.js';
 import { JobQueue } from './queue.js';
 import { Scheduler, type SchedJob } from './scheduler.js';
@@ -142,5 +143,101 @@ describe('turns endpoint', () => {
     const res = await req('/turns', { method: 'POST', body: JSON.stringify({ ...turn, system: 'FAIL' }) });
     expect(res.status).toBe(502);
     expect(await res.json()).toMatchObject({ error: 'turn_failed', reason: 'auth' });
+  });
+});
+
+describe('GET /profiles', () => {
+  it('requires the internal key', async () => {
+    expect((await req('/profiles', { key: null })).status).toBe(401);
+    expect((await req('/profiles', { key: 'wrong' })).status).toBe(401);
+  });
+  it('answers with a profiles array (empty when none are configured)', async () => {
+    const res = await req('/profiles');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ profiles: [] });
+  });
+});
+
+describe('POST /profiles/:id/test', () => {
+  const profile = loadProfiles({ profiles: [{ id: 'p1', name: 'one', kind: 'claude-code', authMode: 'subscription', configDir: 'E:\one', allowedTaskClasses: ['chat'] }] })[0]!;
+  let srv: Server;
+  let url: string;
+  const start = async (run: (p: typeof profile) => Promise<unknown>) => {
+    const dispatcher = new Dispatcher(new Scheduler<SchedJob>({ profiles: [profile], limits: { global: 1, coding: 1, qa: 1 }, preflight: async () => ({ ok: true }) }));
+    const controller = new Controller({ profiles: [profile], tester: { run }, dispatcher, config: { worktreesRoot: 'E:\wt', limits: { global: 1, coding: 1, qa: 1 } } } as never);
+    srv = createControlServer({ controller, key: KEY });
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+    url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+  };
+  const post = (path: string, key: string | null = KEY) => fetch(url + path, { method: 'POST', headers: key ? { 'X-Internal-Key': key } : {} });
+  afterEach(async () => { await new Promise<void>((r) => { srv.closeAllConnections(); srv.close(() => r()); }); });
+
+  it('requires the internal key', async () => {
+    await start(async () => ({ ok: true }));
+    expect((await post('/profiles/p1/test', null)).status).toBe(401);
+  });
+  it('an unknown profile is a 404 and never reaches the tester', async () => {
+    let called = false;
+    await start(async () => { called = true; return {}; });
+    expect((await post('/profiles/nope/test')).status).toBe(404);
+    expect(called).toBe(false);
+  });
+  it('a known profile returns the test result', async () => {
+    await start(async (p) => ({ ok: true, text: 'ready', ms: 5, cents: 1, simulated: false, model: null, profile: p.id }));
+    const res = await post('/profiles/p1/test');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, text: 'ready', profile: 'p1' });
+  });
+  it('busy and cooling are 409 with a stable reason', async () => {
+    await start(async () => { throw new TurnError('Another test is running', 'busy', 409); });
+    const res = await post('/profiles/p1/test');
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: 'turn_failed', reason: 'busy' });
+  });
+});
+
+describe('/profiles/:id/login', () => {
+  const sub = loadProfiles({ profiles: [{ id: 'p1', name: 'one', kind: 'claude-code', authMode: 'subscription', configDir: 'E:\one', allowedTaskClasses: ['chat'] }, { id: 'g1', name: 'gw', kind: 'claude-code', authMode: 'api_key', apiKeyEnv: 'GW_KEY', baseUrl: 'http://localhost:20128', allowedTaskClasses: ['chat'] }] });
+  let srv: Server;
+  let url: string;
+  let started: string[];
+  const start = async () => {
+    started = [];
+    const login = { start: (p: { id: string; authMode: string }) => { if (p.authMode !== 'subscription') throw new LoginError('no', 'not_subscription', 422); started.push(p.id); return { started: true }; }, status: () => ({ running: true, startedAt: 1, url: 'https://x.example/login', exitCode: null }) };
+    const dispatcher = new Dispatcher(new Scheduler<SchedJob>({ profiles: sub, limits: { global: 1, coding: 1, qa: 1 }, preflight: async () => ({ ok: true }) }));
+    const controller = new Controller({ profiles: sub, login, dispatcher, env: {}, config: { worktreesRoot: 'E:\wt', limits: { global: 1, coding: 1, qa: 1 } } } as never);
+    srv = createControlServer({ controller, key: KEY });
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+    url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+  };
+  const call = (method: string, path: string, key: string | null = KEY) => fetch(url + path, { method, headers: key ? { 'X-Internal-Key': key } : {} });
+  afterEach(async () => { await new Promise<void>((r) => { srv.closeAllConnections(); srv.close(() => r()); }); });
+
+  it('requires the internal key for both routes', async () => {
+    await start();
+    expect((await call('POST', '/profiles/p1/login', null)).status).toBe(401);
+    expect((await call('GET', '/profiles/p1/login', null)).status).toBe(401);
+    expect(started).toEqual([]);
+  });
+  it('starts a sign-in for a subscription profile', async () => {
+    await start();
+    const res = await call('POST', '/profiles/p1/login');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ started: true });
+    expect(started).toEqual(['p1']);
+  });
+  it('refuses an api_key profile with 422 and an unknown one with 404', async () => {
+    await start();
+    const refused = await call('POST', '/profiles/g1/login');
+    expect(refused.status).toBe(422);
+    expect(await refused.json()).toMatchObject({ error: 'login_failed', reason: 'not_subscription' });
+    expect((await call('POST', '/profiles/nope/login')).status).toBe(404);
+    expect((await call('GET', '/profiles/nope/login')).status).toBe(404);
+  });
+  it('reports the sign-in status without raw output', async () => {
+    await start();
+    const res = await call('GET', '/profiles/p1/login');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ running: true, startedAt: 1, url: 'https://x.example/login', exitCode: null });
   });
 });
