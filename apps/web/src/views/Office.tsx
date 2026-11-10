@@ -56,7 +56,7 @@ export function Office() {
         </button>
         {fellBack && <span className="rounded bg-amber-700 px-2 py-1 text-xs text-amber-50">Switched to Low quality: the 3D view was running slowly.</span>}
       </div>
-      <p className="absolute bottom-2 left-2 rounded bg-black/60 px-2 py-1 text-xs text-slate-200">
+      <p className="absolute bottom-2 left-2 rounded bg-black/60 px-2 py-1 text-xs text-[#e2e8f0]">
         Positions come from the API. Status and poses come only from live events; with no session an employee is shown as available.
       </p>
     </div>

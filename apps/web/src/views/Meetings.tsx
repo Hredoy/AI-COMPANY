@@ -111,7 +111,7 @@ export function MeetingsView({ canWrite, isCeo, turnDelayMs = 600 }: { canWrite:
   return (
     <section aria-label="Meetings" className="grid gap-4 p-4 md:grid-cols-[18rem_1fr]">
       <div>
-        <h2 className="text-lg font-semibold">Meetings</h2>
+        <h2 className="sr-only">Meetings</h2>
         {error && <p role="alert" className="py-2 text-sm text-red-400">{error}</p>}
         {canWrite && <CreateForm projects={projects} roster={roster} onCreate={(pid, body, files) => act(async () => {
           const r = await apiPost<{ data: MeetingSummary }>(`/projects/${pid}/meetings`, body);

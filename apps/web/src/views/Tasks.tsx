@@ -70,7 +70,7 @@ export function TasksView({ canWrite, role = canWrite ? 'manager' : 'viewer' }: 
 
   return (
     <section aria-label="Tasks" className="p-4">
-      <h2 className="text-lg font-semibold">Tasks</h2>
+      <h2 className="sr-only">Tasks</h2>
       {error && <p role="alert" className="py-2 text-sm text-red-400">{error}</p>}
       {canWrite && <CreateTaskForm projects={projects} onCreate={(pid, body, files) => act(async () => {
         const r = await apiPost<{ data: { id: string } }>(`/projects/${pid}/tasks`, body);
