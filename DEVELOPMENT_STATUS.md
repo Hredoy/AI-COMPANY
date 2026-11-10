@@ -209,6 +209,15 @@ Branch `phase-11a-backups`. `scripts\backup.ps1`, `backup-verify.ps1`, `restore.
 - The 3D scene has **not been visually inspected in a browser** (only build, unit tests and API data checks).
 - GitHub against the real API (see Phase 10 limits). Plane live, OpenAI: not started.
 
+## Live check on the real stack (2026-11-10)
+Started with `scripts\stack-supervisor.ps1` (API 15080, office-state 15103, worker-manager 15104, web 15173).
+- Passed: `/health` (database and redis true); CEO sign-in; `GET /llms?refresh=1` reports `omniroute-claude` connected with the key variable present; attachments end to end on a throwaway task (txt accepted, `.exe` refused with `type_not_allowed`, list, download with forced-download headers and matching content, random storage name, delete). The throwaway task was cancelled (a cancelled record remains in project DERP).
+- **Failed: the live model Test.** `POST /llms/omniroute-claude/test` returned 504 `timeout` twice. The same stall reproduces outside the app: the Agent SDK runner starts, then nothing for 90 s, then `aborted`; the `claude` CLI against the gateway prints its init message, logs `unrecognized_model` for `auto/coding`, and gives no answer for any route tried.
+- The gateway itself answers: `/v1/models` lists 863 routes; tiny OpenAI-style and Anthropic-style (streaming and not) requests succeed in 4-16 s on `auto/best-coding`, `auto/best-reasoning`, `auto/fast`, `cfp/zai-org/glm-5.2`, `cfp/moonshotai/kimi-k2.7-code`; `auto/coding` is intermittent (one 401 from an upstream provider whose public beta is closed); `deepseek/*`, `gemini/*`, `gpt-6-astra` returned 401 and `aug/sonnet4.6` returned 502.
+- Likely cause (unproven): Claude Code's large request (system prompt plus tools) is too slow or rejected by the free provider pool. Our code reports the timeout honestly; "connected" only checks `/v1/models`, so it cannot detect this.
+- To settle it (needs the CEO): point the profile at a route backed by a provider you pay for or can log into, or sign in a Claude subscription profile from the LLMs screen, or use the Codex profile. The Test timeout is fixed at 60 s.
+- Acceptance scenarios are in `docs/acceptance/ACCEPTANCE_SCENARIOS.md` (defined by me; the originals were never in the repo).
+
 ## Bug found by live check and fixed
 Unauthenticated requests without `Accept: application/json` returned 500 (login-route redirect). Fixed with a regression test (`redirectGuestsTo(null)`).
 
