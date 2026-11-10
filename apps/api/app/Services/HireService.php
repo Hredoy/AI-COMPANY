@@ -26,6 +26,22 @@ class HireService
         $dept = Department::where('key', $template->department_key)->where('status', 'active')->first()
             ?? throw ValidationException::withMessages(['template_key' => 'The template\'s department does not exist or is inactive.']);
 
+        try {
+            return $this->create($spec, $by, $template, $dept, $key);
+        } catch (\Illuminate\Database\QueryException $e) {
+            // Another request with the same idempotency key committed first; this request's transaction rolled back whole.
+            $winner = $key && (string) $e->getCode() === "23505" ? ApprovalRequest::where('idempotency_key', $key)->first() : null;
+            if ($winner === null) {
+                throw $e;
+            }
+
+            return [$winner, false];
+        }
+    }
+
+    /** @return array{0: ApprovalRequest, 1: bool} */
+    private function create(array $spec, User $by, EmployeeTemplate $template, Department $dept, ?string $key): array
+    {
         return DB::transaction(function () use ($spec, $by, $template, $dept, $key) {
             $employeeId = EmployeeIdGenerator::next($template->id_prefix);
             $employee = Employee::create([

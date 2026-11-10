@@ -17,10 +17,12 @@ class EmployeeController extends Controller
         return response()->json(['data' => Employee::with('department:id,key,name')->orderBy('employee_id')->get()]);
     }
 
-    public function show(Employee $employee): JsonResponse
+    public function show(Request $request, Employee $employee): JsonResponse
     {
         $employee->load('department:id,key,name');
-        $employee->setAttribute('active_prompt', EmployeePrompt::where('employee_id', $employee->id)->where('status', 'approved')->orderByDesc('version')->first());
+        // The system prompt steers an employee, so only people who manage the workforce may read it.
+        $canSeePrompt = in_array($request->user()?->role, ['ceo', 'admin', 'manager'], true);
+        $employee->setAttribute('active_prompt', $canSeePrompt ? EmployeePrompt::where('employee_id', $employee->id)->where('status', 'approved')->orderByDesc('version')->first() : null);
 
         return response()->json(['data' => $employee]);
     }

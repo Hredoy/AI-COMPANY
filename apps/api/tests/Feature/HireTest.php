@@ -98,6 +98,29 @@ class HireTest extends TestCase
         $this->assertEqualsCanonicalizing(['SEO-001', 'SEO-002'], Employee::pluck('employee_id')->all());
     }
 
+    public function test_a_concurrent_hire_with_the_same_key_gets_the_winner_not_a_500(): void
+    {
+        $this->as('ceo');
+        $this->template();
+        $winner = null;
+        // Simulates the other request committing after our idempotency lookup but before our own insert.
+        \Illuminate\Support\Facades\DB::listen(function ($q) use (&$winner) {
+            if ($winner === null && str_contains($q->sql, 'employee_templates')) {
+                $winner = \App\Models\ApprovalRequest::create([
+                    'type' => 'hire', 'status' => 'pending', 'subject_id' => (string) \Illuminate\Support\Str::uuid(), 'requested_by_type' => 'user',
+                    'idempotency_key' => 'race-1', 'payload' => ['employee_id' => 'SEO-999'],
+                ]);
+            }
+        });
+
+        $r = $this->postJson('/api/v1/employees/hire', ['template_key' => 'seo-specialist', 'idempotency_key' => 'race-1']);
+
+        $this->assertContains($r->status(), [200, 201], 'not a 500: '.substr($r->getContent(), 0, 400));
+        $this->assertSame($winner->id, $r->json('data.id'));
+        $this->assertSame(1, \App\Models\ApprovalRequest::where('idempotency_key', 'race-1')->count());
+        $this->assertSame(0, \App\Models\Employee::where('status', 'pending')->count(), 'the loser leaves no orphan employee behind');
+    }
+
     public function test_same_idempotency_key_returns_same_request_and_one_employee(): void
     {
         $this->as('ceo');

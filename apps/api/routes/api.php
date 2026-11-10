@@ -161,6 +161,8 @@ Route::prefix('v1')->group(function () {
         Route::post('/findings/{finding}/waive', [FindingController::class, 'waive'])->whereUuid('finding')->middleware('role:ceo');
         Route::post('/tasks/{task}/approve', [TaskController::class, 'approve'])->whereUuid('task')->middleware('role:ceo');
         Route::get('/audit-logs', [AuditLogController::class, 'index'])->middleware('role:ceo,admin');
-        Route::post('/_probe/write', fn () => response()->json(['ok' => true]))->middleware('role:ceo,admin,manager');
+        if (! app()->isProduction()) {
+            Route::post('/_probe/write', fn () => response()->json(['ok' => true]))->middleware('role:ceo,admin,manager');
+        }
     });
 });

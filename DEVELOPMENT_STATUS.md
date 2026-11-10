@@ -261,12 +261,12 @@ Unauthenticated requests without `Accept: application/json` returned 500 (login-
 - Web dev proxy (`/ws/office`, `/office-state`) is dev-only; production reverse proxy not designed yet.
 - API roster still returns `status:"simulated"`; the web ignores it once the feed is loaded (remove in a later cleanup).
 - **Human users are not project-scoped:** any authenticated role can read every project (including `instructions`) and the roster. Needed before client projects are confidential.
-- `GET /employees/{id}` returns the active system prompt to any authenticated role.
-- Concurrent hire requests with the same idempotency key could hit the unique index and return 500.
+- ~~`GET /employees/{id}` returned the active system prompt to any role~~ Fixed: only CEO, admin and manager get `active_prompt`; others get null (`HardeningTest`).
+- ~~Concurrent hire requests with the same idempotency key could return 500~~ Fixed: the loser now gets the winner's request (test `test_a_concurrent_hire_with_the_same_key_gets_the_winner_not_a_500`).
 - A project with no budget row is never blocked; consider a mandatory-budget policy.
 - Budget periods (monthly reset) not implemented.
 - Budget-increase approvals reuse `HireController` (rename to `ApprovalController`).
-- `POST /api/v1/_probe/write` test route exists in all environments - remove before deployment.
+- ~~`POST /api/v1/_probe/write` exists in all environments~~ Fixed: only registered when the app is not in production.
 - Web bundle >500 kB (three.js); code-split later.
 - 3D scene not visually inspected in a browser.
 - Skill scores, availability, performance, training tables deferred until real task data exists.
