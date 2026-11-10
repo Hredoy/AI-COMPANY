@@ -70,7 +70,7 @@ export function Office() {
         {fellBack && <span className="rounded bg-amber-700 px-2 py-1 text-xs text-amber-50">Switched to Low quality: the 3D view was running slowly.</span>}
       </div>
       {selected && (
-        <div className="absolute bottom-2 right-2 top-2 flex">
+        <div className="absolute bottom-2 right-2 top-2 z-30 flex items-start">
           <EmployeePanel
             person={selected} state={feed.states[selected.employee_id]} loaded={feed.loaded}
             onClose={() => setSelectedId(null)} onOpenChat={() => setView('chat')} onOpenTasks={() => setView('tasks')}
