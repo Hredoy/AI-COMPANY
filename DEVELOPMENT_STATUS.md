@@ -3,6 +3,8 @@
 _Last updated: 2026-11-10_
 
 ## Current phase
+**Phase 10 (GitHub and merge approval) is implemented on branch `phase-10-github-merge-approval` (not yet merged to `main`).** Tasks awaiting approval or done can have a pull request opened and refreshed from GitHub; merging into a protected base (the repository default branch is always protected) needs a single-use CEO `pr_merge` approval bound to the head commit and base, decided in the web PR panel. Open critical/high findings block every merge. See the Phase 10 limits below and ARCHITECTURE section 20.
+
 **Phases 1-9 are on `main` via local merges (not pushed); Phase 9 (QA, cybersecurity and release gates) is merged to `main` as well.** Tasks move in_review -> qa -> security_review -> awaiting_approval -> done; open critical/high findings block every exit with a 409 `release_blocked`; only the CEO can waive (audited with the reason) or approve `done`; a QA engineer who is not the assignee can run an independent model review; the web Tasks detail has a findings panel and release controls. "Mark fixed" is an unverified attestation (see Phase 9 limits).
 
 **Phase 8 - Second Brain (Obsidian vault memory):** employees write and read lessons, decisions and task outcomes as markdown notes in a CEO-editable vault; scoped retrieval feeds task prompts and meeting turns; org-wide lessons wait for CEO approval; the web has a Memory tab.
@@ -93,11 +95,25 @@ Deltas / limits from the spec:
 - The viewer role can read findings (consistent with the other read endpoints).
 - **"Mark fixed" is an unverified attestation:** any CEO/admin/manager can clear a critical/high finding at the qa/security stages (only `done` needs the CEO). The finding records `fixed_by` (user id, shown as a short id in the UI) and the action is audited, but nothing checks that the fix is real. Only the CEO can waive.
 
-## Test results (2026-11-10, Phase 9 final run)
+## Phase 10 - GitHub and merge approval (status)
+Verified by the GitHub merge-approval exit-criteria test, the PullRequestService/controller/client tests and the web PR panel tests (fake client or `Http::fake` only).
+Limits:
+- **GitHub REST paths are unverified against live GitHub.** No token or live repository has been used.
+- **Branch push is not automated:** agents and the API never push; the operator pushes the session branch (or a later phase adds it).
+- No webhooks, CI/status-check gating, auto-merge or GitHub App; token-based (`AICO_GITHUB_TOKEN`, optional `AICO_GITHUB_API_URL`).
+- Orphan PR when GitHub opens it but the local insert fails (audit `pr.open_unrecorded`; no auto-adopt).
+- PR and task row locks are held across the GitHub HTTP call (15 s timeout).
+- Every PR targets `default_branch`, which is always protected, so a direct merge is possible only after a retarget to an unprotected branch.
+- worker-manager does not yet consume `protected_branches`.
+- Phase 9 "mark fixed" can clear findings before an unprotected merge.
+- An ambiguous merge result (GitHub unreachable, no answer, 5xx) is recorded as `pr.merge.unknown`; use Refresh to confirm the real state.
+- No separate approvals screen: the CEO approves or rejects in the PR panel.
+
+## Test results (2026-11-10, Phase 10 run)
 | Suite | Result |
 |---|---|
-| `php artisan test` (apps/api) | 416/416 pass |
-| `pnpm -r test`: events 26/26, office-state 35/35 (real Redis), web 87/87, execution-engine 59/59 (+1 live test skipped), worker-manager 76/76 (real Redis) | pass |
+| `php artisan test` (apps/api) | 477/477 pass |
+| `pnpm -r test`: events 26/26, office-state 35/35 (real Redis), web 98/98, execution-engine 59/59 (+1 live test skipped), worker-manager 76/76 (real Redis) | pass |
 | `pnpm -r typecheck`, `pnpm -r build` | pass |
 | Offline SDK smoke: real `claude.exe` via `pathToClaudeCodeExecutable` with an empty config dir (logged out) -> `started`, then `finished failed/auth`, no cost event, no model call | verified |
 | Live Phase 5 scenario with scripted runner (see Completed), crash + recovery | verified |
@@ -116,7 +132,7 @@ Deltas / limits from the spec:
 - **Codex JSON event names** (`thread.started`, `item.completed`, `turn.completed`, ...) follow the Codex docs but were not seen from a real run (no Codex login); only the `--json`/`-C`/`-s` flags were confirmed with `codex exec --help`.
 - The default Claude Code login expires **2026-11-10**; the preflight refuses work inside 2 h of expiry.
 - The 3D scene has **not been visually inspected in a browser** (only build, unit tests and API data checks).
-- Plane, GitHub, Claude Agent SDK, OpenAI: not started.
+- GitHub against the real API (see Phase 10 limits). Plane live, OpenAI: not started.
 
 ## Bug found by live check and fixed
 Unauthenticated requests without `Accept: application/json` returned 500 (login-route redirect). Fixed with a regression test (`redirectGuestsTo(null)`).
