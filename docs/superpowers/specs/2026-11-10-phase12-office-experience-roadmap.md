@@ -14,15 +14,23 @@ This is a roadmap of five independent sub-projects, to be built one at a time, e
 - Agents never call the API back; the worker receives what it needs through the dispatch payload or files placed for it.
 - Uploaded content is untrusted data: never executed, never treated as instructions by agents, never served inline as HTML/SVG.
 
-## Recommended order and why
-| # | Sub-project | Why this position |
+## Order (decided by the user on 2026-11-10)
+| # | Sub-project | Note |
 |---|---|---|
-| 12a | **Attachments for tasks and meetings** | Closes a functional gap, backend-led, independent of the visual work, and agents benefit at once. |
-| 12b | **Design system and app shell** | Every later UI piece builds on tokens, components, navigation, toasts, command palette. |
-| 12c | **3D office: characters, movement, props, realism** | Largest visible change; needs the design system's quality switch and loading states. |
-| 12d | **Office interaction UI** | Needs 12c: employee side panel, filters, minimap, camera presets, activity feed. |
-| 12e | **Gap-fill from the comparison** | Smaller independent features, ranked below. |
+| 1 | **12c 3D office** (spec and plan: `2026-11-10-phase12c-3d-office-design.md`, plan of the same date) | User asked for this first. |
+| 2 | **11b Task Scheduler "service"** | User chose Task Scheduler: scripts that start the stack at logon with logs and restarts, plus a daily backup task. Install is user-run; nothing is registered by tests. |
+| 3 | **12f LLMs menu** | See below. |
+| 4 | 12a Attachments for tasks and meetings | |
+| 5 | 12b Design system and app shell | The 3D work uses minimal styling until this lands; the LLMs menu uses the existing look. |
+| 6 | 12d Office interaction UI | Builds on 12c. |
+| 7 | 12e Gap-fill | |
 
+## 12f LLMs menu (connections, status, connect, live test)
+**Goal:** one screen to see every model connection (execution profiles from `config/profiles.json`: Claude Code subscription, Codex, API-key gateways such as OmniRoute) with real status, fix what is not connected, and run a live test.
+- Status per profile from the worker-manager's existing preflight (logged in? login expiring? gateway reachable? key variable present?) with the reason text, never the secret.
+- Connect: guided steps per kind (run `claude auth login` for subscription profiles, set the named environment variable for API-key profiles, enter a gateway base URL), validated server-side; secrets are written only to the user's own env/profile store, never echoed, never stored in the database or sent to the browser.
+- Live test: a tool-less one-turn prompt through the profile (the existing `chat` task class), showing latency, model name and the reply, with cost recorded and a timeout; clearly labelled as a real call.
+- Needs an API read endpoint over the worker-manager preflight and a guarded test endpoint (CEO/admin only, rate-limited, audited). Design to be written when this sub-project starts; the exact secret-handling choice is the main thing to settle then.
 ## 12a Attachments (tasks and meetings)
 **Goal:** attach files when creating or editing a task or a meeting; agents working the task, or speaking in the meeting, can read them.
 - Data: `attachments` (id, attachable_type `task|meeting`, attachable_id, project_id, original_name, stored_name, mime, bytes, sha256, uploaded_by, created_at). Files under private storage, never web-served directly.
@@ -65,6 +73,4 @@ This is a roadmap of five independent sub-projects, to be built one at a time, e
 5. Deferred: external tool catalogue (MCP), voice, mobile app.
 
 ## Open questions for the user
-- Order: accept 12a, 12b, 12c, 12d, 12e, or put the 3D office first?
-- Windows service (11b): Task Scheduler (recommended) or a true service?
-- Phase 11 acceptance scenarios 1-14 and A-H: still not written down anywhere.
+- Phase 11 acceptance scenarios 1-14 and A-H are still not written down anywhere.
