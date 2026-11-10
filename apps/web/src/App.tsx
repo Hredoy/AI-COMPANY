@@ -2,6 +2,7 @@ import { useApp } from './store/app';
 import { Office } from './views/Office';
 import { CommandCenter } from './views/CommandCenter';
 import { TasksView } from './views/Tasks';
+import { PlaybooksView } from './views/Playbooks';
 import { ChatView } from './views/Chat';
 import { MeetingsView } from './views/Meetings';
 import { MemoryView } from './views/Memory';
@@ -28,6 +29,7 @@ function Signed({ user, view }: { user: NonNullable<ReturnType<typeof useApp.get
     <AppShell user={user}>
       {view === 'office' && <Office />}
       {view === 'tasks' && <TasksView canWrite={canWrite} role={user.role} />}
+      {view === 'playbooks' && <PlaybooksView canWrite={canWrite} />}
       {view === 'chat' && <ChatView canWrite={canWrite} />}
       {view === 'meetings' && <MeetingsView canWrite={canWrite} isCeo={user.role === 'ceo'} />}
       {view === 'memory' && <MemoryView isCeo={user.role === 'ceo'} />}

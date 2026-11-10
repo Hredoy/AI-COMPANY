@@ -114,6 +114,13 @@ Limits:
 - After an unknown-outcome merge that actually succeeded, the approval shows voided although the code merged.
 - Orphaned or closed PR: close it on GitHub, then Open PR again; Refresh does not pick up a reopened PR.
 
+## Phase 12e-2 - Playbooks (status)
+- A playbook is a saved, ordered list of 1-20 task blueprints (title, description, coding/qa, priority). `GET /api/v1/playbooks[/id]` for everyone signed in; create, delete and `POST /playbooks/{id}/instantiate {project_id}` for CEO, admin and manager. Names are unique ignoring case. Instantiating makes ordinary tasks in `created` state, in step order, each noting "step i of n" in its description; it is all-or-nothing and audited (`playbook.create/instantiate/delete`). Nothing is planned, assigned or dispatched, so the existing approval gates are untouched. Deleting a playbook keeps the tasks made from it.
+- Web: new "Playbooks" entry under Workspace; list with ordered steps, project picker + Start, and a create form (one step per line, `qa:` prefix for QA tasks).
+- Migration `2026_11_15_100000_create_playbooks_table` applied to the real database.
+- Tests: API `PlaybookTest` (5); web `Playbooks.test.tsx` (5). Suites: API 529, web 364.
+- Not built: dependencies between steps (tasks have no dependency model), editing a playbook (delete and recreate), per-step default assignee, not opened in a browser.
+
 ## Phase 12e-1 - Second Brain link graph (status)
 - `GET /api/v1/memory/graph` (any signed-in role, like the other memory reads) builds the Obsidian `[[wikilink]]` graph from indexed notes: links resolve by note title, case-insensitive; `[[Title|alias]]` and `[[Title#heading]]` work; code spans, fenced code and `![[embeds]]` are ignored; self links are dropped; rejected notes are left out; links to a title no note has come back as `unresolved` instead of vanishing. No migration (reads title/body already indexed).
 - Web: Memory tab has a List / Graph toggle. The graph is an SVG with a deterministic force layout (`memory/graphLayout.ts`), keyboard-reachable circles, status shown by ring style as well as colour, and a plain-text "Connections" list that repeats every link and every not-found link.
