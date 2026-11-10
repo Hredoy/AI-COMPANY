@@ -24,12 +24,16 @@ class HttpGitHubClient implements GitHubClient
             'title' => $title, 'head' => $head, 'base' => $base, 'body' => $body,
         ]));
 
+        $this->need($json, ['number', 'html_url']);
+
         return ['number' => (int) $json['number'], 'url' => (string) $json['html_url'], 'head_sha' => (string) ($json['head']['sha'] ?? '')];
     }
 
     public function getPullRequest(string $fullName, int $number): array
     {
         $json = $this->send(fn () => $this->request()->get($this->url($fullName, "pulls/{$number}")));
+
+        $this->need($json, ['state', 'html_url']);
 
         return [
             'state' => (string) $json['state'],
@@ -61,12 +65,30 @@ class HttpGitHubClient implements GitHubClient
         }
     }
 
+    /** @param array<string,mixed> $json @param list<string> $keys */
+    private function need(array $json, array $keys): void
+    {
+        foreach ($keys as $k) {
+            if (! isset($json[$k])) {
+                throw new GitHubError('Unexpected response from GitHub.', 502);
+            }
+        }
+    }
+
+    private function scrubToken(string $text): string
+    {
+        if ($this->token === '') {
+            return $text;
+        }
+
+        return str_replace([$this->token, rawurlencode($this->token), urlencode($this->token)], '[redacted]', $text);
+    }
+
     private function redact(string $text): string
     {
-        if ($this->token !== '') {
-            $text = str_replace($this->token, '[redacted]', $text);
-        }
+        $text = $this->scrubToken($text);
         [$text] = (new SecretScanner)->redact($text);
+        $text = $this->scrubToken($text);
 
         return $text;
     }

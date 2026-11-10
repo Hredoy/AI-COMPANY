@@ -1,0 +1,57 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\ProjectRepository;
+use App\Models\PullRequest;
+use App\Models\Task;
+use App\Services\GitHub\GitHubError;
+use App\Services\GitHub\GitHubUnavailable;
+use App\Services\GitHub\PullRequestRefused;
+use App\Services\GitHub\PullRequestService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class PullRequestController extends Controller
+{
+    public function __construct(private PullRequestService $prs)
+    {
+    }
+
+    public function index(Task $task): JsonResponse
+    {
+        return response()->json(['data' => PullRequest::where('task_id', $task->id)->orderByDesc('created_at')->limit(50)->get()->map->toApi()->values()]);
+    }
+
+    public function store(Request $request, Task $task): JsonResponse
+    {
+        $d = $request->validate(['repository_id' => ['nullable', 'uuid']]);
+        $repo = null;
+        if (! empty($d['repository_id'])) {
+            $repo = ProjectRepository::where('id', $d['repository_id'])->where('project_id', $task->project_id)->first();
+            if (! $repo) {
+                return response()->json(['error' => ['code' => 'validation_failed', 'message' => 'Repository does not belong to the task project.']], 422);
+            }
+        }
+
+        return $this->guard(fn () => response()->json(['data' => $this->prs->open($task, $repo, $request->user())->toApi()], 201));
+    }
+
+    public function refresh(PullRequest $pr): JsonResponse
+    {
+        return $this->guard(fn () => response()->json(['data' => $this->prs->refresh($pr)->toApi()]));
+    }
+
+    private function guard(\Closure $fn): JsonResponse
+    {
+        try {
+            return $fn();
+        } catch (PullRequestRefused $e) {
+            return response()->json(['error' => ['code' => $e->errorCode, 'message' => $e->getMessage()]], $e->httpStatus);
+        } catch (GitHubUnavailable) {
+            return response()->json(['error' => ['code' => 'github_unavailable', 'message' => 'GitHub is not configured.']], 503);
+        } catch (GitHubError $e) {
+            return response()->json(['error' => ['code' => 'github_error', 'message' => $e->getMessage()]], 502);
+        }
+    }
+}

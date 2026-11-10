@@ -80,6 +80,37 @@ class GitHubClientTest extends TestCase
         }
     }
 
+    public function test_2xx_missing_keys_throws_github_error(): void
+    {
+        Http::fake(['*' => Http::response(['foo' => 'bar'], 200)]);
+        $c = new HttpGitHubClient('https://api.github.com', 't');
+        foreach ([
+            fn () => $c->openPullRequest('o/r', 'h', 'b', 't', 'x'),
+            fn () => $c->getPullRequest('o/r', 1),
+        ] as $call) {
+            try {
+                $call();
+                $this->fail('expected GitHubError');
+            } catch (GitHubError) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function test_redacts_url_encoded_token_forms(): void
+    {
+        $tok = 'a b/c+d';
+        Http::fake(['*' => Http::response(['message' => 'x '.rawurlencode($tok).' y '.urlencode($tok).' z '.$tok], 422)]);
+        try {
+            (new HttpGitHubClient('https://api.github.com', $tok))->mergePullRequest('o/r', 7, 'abc');
+            $this->fail('expected GitHubError');
+        } catch (GitHubError $e) {
+            foreach ([$tok, rawurlencode($tok), urlencode($tok)] as $form) {
+                $this->assertStringNotContainsString($form, $e->getMessage());
+            }
+        }
+    }
+
     public function test_fake_records_and_guards_sha(): void
     {
         $f = new FakeGitHubClient;

@@ -7,6 +7,7 @@ use App\Http\Controllers\ChatController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\FindingController;
+use App\Http\Controllers\PullRequestController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\HireController;
 use App\Http\Controllers\InternalMeetingController;
@@ -75,6 +76,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/tasks', [TaskController::class, 'index']);
         Route::get('/tasks/{task}', [TaskController::class, 'show'])->whereUuid('task');
         Route::get('/tasks/{task}/findings', [FindingController::class, 'index'])->whereUuid('task');
+        Route::get('/tasks/{task}/pull-requests', [PullRequestController::class, 'index'])->whereUuid('task');
         Route::get('/office/layout', [OfficeController::class, 'layout']);
         Route::get('/office/roster', [OfficeController::class, 'roster']);
         Route::get('/employees', [EmployeeController::class, 'index']);
@@ -123,6 +125,8 @@ Route::prefix('v1')->group(function () {
             Route::post('/findings/{finding}/fix', [FindingController::class, 'fix'])->whereUuid('finding');
             Route::post('/tasks/{task}/review', [FindingController::class, 'review'])->whereUuid('task');
             Route::post('/tasks/{task}/advance', [TaskController::class, 'advance'])->whereUuid('task');
+            Route::post('/tasks/{task}/pull-requests', [PullRequestController::class, 'store'])->whereUuid('task');
+            Route::post('/pull-requests/{pr}/refresh', [PullRequestController::class, 'refresh'])->whereUuid('pr');
             Route::get('/sessions', [SessionController::class, 'index']);
             Route::get('/sessions/{session}/logs', [SessionController::class, 'logs']);
         });
