@@ -368,6 +368,72 @@ class PullRequestMergeTest extends TestCase
         $this->assertSame([], $this->merges());
     }
 
+    public function test_unavailable_during_merge_is_unknown_outcome_then_refresh_confirms(): void
+    {
+        $pr = $this->pr();
+        $id = $this->postJson("/api/v1/pull-requests/{$pr->id}/merge")->json('data.approval.id');
+        $gh = new class extends FakeGitHubClient
+        {
+            public bool $dropOnMerge = true;
+
+            public function mergePullRequest(string $fullName, int $number, string $sha): array
+            {
+                $this->calls[] = ['mergePullRequest', $fullName, $number, $sha];
+                if ($this->dropOnMerge) {
+                    throw new \App\Services\GitHub\GitHubUnavailable('connection timed out');
+                }
+
+                return parent::mergePullRequest($fullName, $number, $sha);
+            }
+        };
+        $this->gh = $gh;
+        $this->app->instance(GitHubClient::class, $gh);
+        $this->as('ceo');
+        $r = $this->postJson("/api/v1/approvals/$id/approve")->assertStatus(503)->assertJsonPath('error.code', 'github_unavailable');
+        $this->assertStringContainsString('Refresh', $r->json('error.message'));
+        $this->assertDatabaseHas('audit_logs', ['action' => 'pr.merge.unknown', 'outcome' => 'denied', 'subject_id' => $pr->id]);
+        $meta = json_decode((string) DB::table('audit_logs')->where('action', 'pr.merge.unknown')->value('meta'), true);
+        $this->assertSame('fakesha1', $meta['sha']);
+        $a = ApprovalRequest::find($id);
+        $this->assertSame('rejected', $a->status);
+        $this->assertSame('github_unavailable', $a->payload['void_reason']);
+        $this->assertSame('open', $pr->fresh()->status);
+        $this->postJson("/api/v1/approvals/$id/approve")->assertStatus(409);
+        // GitHub actually merged it: refresh records the real state.
+        $gh->merged = true;
+        $gh->state = 'closed';
+        $this->as('manager');
+        $this->postJson("/api/v1/pull-requests/{$pr->id}/refresh")->assertOk()->assertJsonPath('data.status', 'merged');
+    }
+
+    public function test_missing_github_base_is_refused(): void
+    {
+        $pr = $this->pr(false);
+        $this->gh->base = '';
+        $this->postJson("/api/v1/pull-requests/{$pr->id}/merge")->assertStatus(409)->assertJsonPath('error.code', 'base_unknown');
+        $pr2 = $this->pr();
+        $this->postJson("/api/v1/pull-requests/{$pr2->id}/merge")->assertStatus(409)->assertJsonPath('error.code', 'base_unknown');
+        $this->assertSame([], $this->merges());
+        $this->assertSame(0, ApprovalRequest::count());
+    }
+
+    public function test_approval_for_another_base_is_void(): void
+    {
+        $pr = $this->pr();
+        $ceo = User::factory()->create(['role' => 'ceo']);
+        $a = ApprovalRequest::create(['type' => 'pr_merge', 'status' => 'approved', 'decided_by' => $ceo->id, 'idempotency_key' => uniqid(),
+            'payload' => ['pr_id' => $pr->id, 'head_sha' => 'fakesha1', 'base' => 'develop']]);
+        try {
+            app(PullRequestService::class)->executeMerge($pr, $ceo, $a);
+            $this->fail('approval for another base accepted');
+        } catch (PullRequestRefused $e) {
+            $this->assertSame('base_changed', $e->errorCode);
+        }
+        $this->assertSame('base_changed', $a->fresh()->payload['void_reason']);
+        $this->assertSame('rejected', $a->fresh()->status);
+        $this->assertSame([], $this->merges());
+    }
+
     public function test_manager_cannot_approve_budget_or_memory_requests(): void
     {
         $budget = ApprovalRequest::create(['type' => 'budget_increase', 'status' => 'pending', 'payload' => ['project_id' => 'x', 'to' => 1]]);

@@ -70,8 +70,9 @@ class PullRequestController extends Controller
             return TaskController::conflict($e);
         } catch (PullRequestRefused $e) {
             return response()->json(['error' => ['code' => $e->errorCode, 'message' => $e->getMessage()]], $e->httpStatus);
-        } catch (GitHubUnavailable) {
-            return response()->json(['error' => ['code' => 'github_unavailable', 'message' => 'GitHub is not configured.']], 503);
+        } catch (GitHubUnavailable $e) {
+            // Messages of GitHubUnavailable are always our own constants (never upstream text).
+            return response()->json(['error' => ['code' => 'github_unavailable', 'message' => $e->getMessage() ?: 'GitHub is not configured.']], 503);
         } catch (GitHubError $e) {
             return response()->json(['error' => ['code' => 'github_error', 'message' => $e->getMessage()]], 502);
         }

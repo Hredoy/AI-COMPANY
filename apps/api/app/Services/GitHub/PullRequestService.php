@@ -184,9 +184,10 @@ class PullRequestService
      */
     public function executeMerge(PullRequest $pr, User $by, ?ApprovalRequest $approval): PullRequest
     {
+        $unknown = null;
         try {
             $failure = null;
-            $merged = DB::transaction(function () use ($pr, $by, $approval, &$failure) {
+            $merged = DB::transaction(function () use ($pr, $by, $approval, &$failure, &$unknown) {
                 $failure = null;
                 $row = PullRequest::whereKey($pr->id)->lockForUpdate()->firstOrFail();
                 $task = Task::whereKey($row->task_id)->lockForUpdate()->firstOrFail();
@@ -207,6 +208,13 @@ class PullRequestService
                         $this->void($appr, 'head_changed');
                         Audit::record('pr.merge', $row, 'denied', ['reason' => 'head_changed', 'approved' => $appr->payload['head_sha'] ?? null, 'recorded' => $row->head_sha], $by->id);
                         $failure = new PullRequestRefused('head_changed', 'The approval covers a different commit; the merge needs to be requested and approved again.');
+
+                        return null;
+                    }
+                    if (self::normaliseBranch($appr->payload['base'] ?? null) !== self::normaliseBranch($row->base_branch)) {
+                        $this->void($appr, 'base_changed');
+                        Audit::record('pr.merge', $row, 'denied', ['reason' => 'base_changed', 'approved' => $appr->payload['base'] ?? null, 'recorded' => $row->base_branch], $by->id);
+                        $failure = new PullRequestRefused('base_changed', 'The approval covers a different base branch; the merge needs to be requested and approved again.');
 
                         return null;
                     }
@@ -238,11 +246,16 @@ class PullRequestService
                     return null;
                 }
                 $row->update(['status' => 'merge_pending']);
+                $attempt = ['pr_id' => $row->id, 'number' => $row->number, 'sha' => $current, 'approval_id' => $appr?->id];
                 try {
                     $m = $this->github->mergePullRequest($repo->full_name, $row->number, $current);
                     if (! ($m['merged'] ?? false)) {
                         throw new GitHubError('GitHub did not merge the pull request.', 409);
                     }
+                } catch (GitHubUnavailable $e) {
+                    // GitHub may or may not have merged: roll back to open, record the unknown outcome after rollback.
+                    $unknown = $attempt;
+                    throw $e;
                 } catch (GitHubError $e) {
                     $row->update(['status' => 'open', 'merge_error' => $e->getMessage()]);
                     Audit::record('pr.merge', $row, 'denied', ['reason' => 'github_error', 'status' => $e->statusCode], $by->id);
@@ -264,6 +277,13 @@ class PullRequestService
         } catch (\Throwable $e) {
             if ($approval) {
                 $this->voidIfUnused($approval, $this->reasonFor($e));
+            }
+            if ($unknown !== null) {
+                // Written after the rollback so it survives; the PR row is back to open.
+                $message = 'GitHub did not answer the merge call; it may or may not have merged. Refresh the pull request to confirm the real state.';
+                PullRequest::whereKey($pr->id)->where('status', 'open')->update(['merge_error' => 'merge_unknown: '.$message]);
+                Audit::record('pr.merge.unknown', $pr, 'denied', $unknown + ['reason' => 'github_unavailable'], $by->id);
+                throw new GitHubUnavailable($message, 0, $e);
             }
             throw $e;
         }
@@ -336,7 +356,12 @@ class PullRequestService
     private function baseChanged(PullRequest $row, array $g, User $by): ?PullRequestRefused
     {
         $base = self::normaliseBranch($g['base'] ?? '');
-        if ($base === '' || $base === self::normaliseBranch($row->base_branch)) {
+        if ($base === '') {
+            Audit::record('pr.merge', $row, 'denied', ['reason' => 'base_unknown'], $by->id);
+
+            return new PullRequestRefused('base_unknown', 'GitHub did not report the base branch; the merge cannot be checked against branch protection.');
+        }
+        if ($base === self::normaliseBranch($row->base_branch)) {
             return null;
         }
         $from = $row->base_branch;
