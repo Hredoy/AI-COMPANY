@@ -6,6 +6,7 @@ import { parseTurnRequest } from './enqueue.js';
 import type { TurnRequest, TurnResult } from './turns.js';
 import type { PreflightResult, Profile } from '@aico/execution-engine';
 import { describeProfile, type ProfileView } from './profile-catalog.js';
+import type { ProfileTestResult } from './profile-test.js';
 
 export interface ControllerDeps {
   api: Pick<ApiClient, 'getRepository'>;
@@ -19,7 +20,12 @@ export interface ControllerDeps {
   preflight?: (p: Profile) => Promise<PreflightResult>;
   env?: Record<string, string | undefined>;
   now?: () => number;
+  /** Live test of one specific profile (the LLMs screen). */
+  tester?: { run: (p: Profile) => Promise<ProfileTestResult> };
 }
+
+/** The requested thing does not exist (HTTP 404). */
+export class NotFoundError extends Error {}
 
 /** What the local control API does; kept separate from HTTP so it can be tested without a socket. */
 export class Controller {
@@ -73,6 +79,13 @@ export class Controller {
       const l = live.get(p.id);
       return describeProfile(p, result, { active: l?.active ?? 0, coolingUntil: l?.coolingUntil ?? null }, this.d.env ?? {}, now);
     });
+  }
+
+  /** Runs the live test on exactly this profile (enabled or not). */
+  async testProfile(id: string): Promise<ProfileTestResult> {
+    const profile = (this.d.profiles ?? []).find((p) => p.id === id);
+    if (!profile || !this.d.tester) throw new NotFoundError('Unknown profile.');
+    return this.d.tester.run(profile);
   }
 
   pause(): void { this.d.dispatcher.pause(); }

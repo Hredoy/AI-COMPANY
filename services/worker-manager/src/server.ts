@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { ValidationError } from './enqueue.js';
 import { TurnError } from './turns.js';
-import type { Controller } from './controller.js';
+import { NotFoundError, type Controller } from './controller.js';
 
 const digest = (s: string) => createHash('sha256').update(s).digest();
 
@@ -39,6 +39,8 @@ export function createControlServer(o: { controller: Controller; key: string }):
     try {
       if (!authorised(req, o.key)) return send(res, 401, { error: 'unauthenticated' });
       const route = `${req.method} ${(req.url ?? '/').split('?')[0]}`;
+      const testRoute = /^POST \/profiles\/([A-Za-z0-9._-]{1,64})\/test$/.exec(route);
+      if (testRoute) return send(res, 200, await o.controller.testProfile(testRoute[1]!));
       switch (route) {
         case 'POST /jobs': {
           const out = await o.controller.submit(await readJson(req));
@@ -61,6 +63,7 @@ export function createControlServer(o: { controller: Controller; key: string }):
       }
     } catch (e) {
       if (e instanceof TurnError) return send(res, e.httpStatus, { error: 'turn_failed', reason: e.reason, message: e.message });
+      if (e instanceof NotFoundError) return send(res, 404, { error: 'not_found', message: e.message });
       if (e instanceof ValidationError) return send(res, 422, { error: 'validation_failed', message: e.message });
       if (e instanceof SyntaxError) return send(res, 400, { error: 'bad_json' });
       return send(res, 502, { error: 'upstream_failure', message: (e as Error).message });

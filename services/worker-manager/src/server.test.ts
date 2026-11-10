@@ -156,3 +156,41 @@ describe('GET /profiles', () => {
     expect(await res.json()).toEqual({ profiles: [] });
   });
 });
+
+describe('POST /profiles/:id/test', () => {
+  const profile = loadProfiles({ profiles: [{ id: 'p1', name: 'one', kind: 'claude-code', authMode: 'subscription', configDir: 'E:\one', allowedTaskClasses: ['chat'] }] })[0]!;
+  let srv: Server;
+  let url: string;
+  const start = async (run: (p: typeof profile) => Promise<unknown>) => {
+    const dispatcher = new Dispatcher(new Scheduler<SchedJob>({ profiles: [profile], limits: { global: 1, coding: 1, qa: 1 }, preflight: async () => ({ ok: true }) }));
+    const controller = new Controller({ profiles: [profile], tester: { run }, dispatcher, config: { worktreesRoot: 'E:\wt', limits: { global: 1, coding: 1, qa: 1 } } } as never);
+    srv = createControlServer({ controller, key: KEY });
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+    url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+  };
+  const post = (path: string, key: string | null = KEY) => fetch(url + path, { method: 'POST', headers: key ? { 'X-Internal-Key': key } : {} });
+  afterEach(async () => { await new Promise<void>((r) => { srv.closeAllConnections(); srv.close(() => r()); }); });
+
+  it('requires the internal key', async () => {
+    await start(async () => ({ ok: true }));
+    expect((await post('/profiles/p1/test', null)).status).toBe(401);
+  });
+  it('an unknown profile is a 404 and never reaches the tester', async () => {
+    let called = false;
+    await start(async () => { called = true; return {}; });
+    expect((await post('/profiles/nope/test')).status).toBe(404);
+    expect(called).toBe(false);
+  });
+  it('a known profile returns the test result', async () => {
+    await start(async (p) => ({ ok: true, text: 'ready', ms: 5, cents: 1, simulated: false, model: null, profile: p.id }));
+    const res = await post('/profiles/p1/test');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, text: 'ready', profile: 'p1' });
+  });
+  it('busy and cooling are 409 with a stable reason', async () => {
+    await start(async () => { throw new TurnError('Another test is running', 'busy', 409); });
+    const res = await post('/profiles/p1/test');
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: 'turn_failed', reason: 'busy' });
+  });
+});
