@@ -158,3 +158,49 @@ Describe 'Assert-BackupRestorable' {
         $msg.Contains($first.Name) | Should Be $true
     }
 }
+
+Describe 'Review fixes' {
+    It 'a failed backup leaves no bundle folder behind' {
+        $cfg = New-TestConfig
+        $cfg.DbName = 'no_such_database_xyz'
+        { New-Backup -Config $cfg } | Should Throw
+        @(Get-ChildItem $cfg.BackupRoot -Force -ErrorAction SilentlyContinue).Count | Should Be 0
+    }
+    It 'retention ignores folders that are not finished bundles' {
+        $root = Join-Path ([IO.Path]::GetTempPath()) ("aico ret " + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        foreach ($n in '20200101-000000', '20200102-000000', 'notabundle', '.partial-20200105-000000') {
+            New-Item -ItemType Directory -Path (Join-Path $root $n) -Force | Out-Null
+        }
+        Invoke-Retention -BackupRoot $root -Retain 1 -Keep ''
+        Test-Path (Join-Path $root 'notabundle') | Should Be $true
+        Test-Path (Join-Path $root '20200101-000000') | Should Be $false
+        Test-Path (Join-Path $root '20200102-000000') | Should Be $true
+    }
+    It 'round-trips vault names with brackets and hidden files in subfolders' {
+        $cfg = New-TestConfig
+        $sub = Join-Path $cfg.VaultPath 'sub dir'
+        New-Item -ItemType Directory -Path $sub | Out-Null
+        Set-Content -LiteralPath (Join-Path $sub 'Plan [draft].md') 'x'
+        $h = Join-Path $sub '.hidden.md'
+        Set-Content $h 'y'; (Get-Item $h -Force).Attributes = 'Hidden'
+        $b = New-Backup -Config $cfg
+        $vt = Join-Path ([IO.Path]::GetTempPath()) ("aico vt " + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        Remove-ScratchDb $cfg 'aico_restore_test'
+        try { Restore-Backup -Config $cfg -Bundle $b -TargetDatabase 'aico_restore_test' -VaultTarget $vt -Confirm }
+        finally { Remove-ScratchDb $cfg 'aico_restore_test' }
+        Test-Path -LiteralPath (Join-Path $vt 'sub dir\Plan [draft].md') | Should Be $true
+        Test-Path -LiteralPath (Join-Path $vt 'sub dir\.hidden.md') | Should Be $true
+    }
+    It 'refuses unsafe target database names' {
+        $cfg = New-TestConfig
+        $b = New-Backup -Config $cfg
+        foreach ($n in "aico_x`n", 'MyDb', '1abc', 'postgres', 'template1') {
+            { Restore-Backup -Config $cfg -Bundle $b -TargetDatabase $n -VaultTarget 'C:\nonexistent-aico-vt' -Confirm } | Should Throw
+        }
+    }
+    It 'Get-BackupConfig throws when DB settings are missing' {
+        $old = $env:AICO_ENV_FILE
+        $env:AICO_ENV_FILE = Join-Path ([IO.Path]::GetTempPath()) 'does-not-exist.env'
+        try { { Get-BackupConfig } | Should Throw } finally { $env:AICO_ENV_FILE = $old }
+    }
+}

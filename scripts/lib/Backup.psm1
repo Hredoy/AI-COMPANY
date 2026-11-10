@@ -1,24 +1,35 @@
 Set-StrictMode -Version 2
+# A module keeps its own preference scope: without this, errors from Compress-Archive, New-Item, etc. are not fatal.
+$ErrorActionPreference = 'Stop'
+
+$script:BundleName = '^\d{8}-\d{6}(-\d+)?$'
 
 $script:Excluded = @('.env', 'apps/api/.env', 'config/profiles.json')
 
 function Get-BackupConfig {
     $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-    $envFile = Join-Path $repo '.env'
+    $envFile = if ($env:AICO_ENV_FILE) { $env:AICO_ENV_FILE } else { Join-Path $repo '.env' }
     $vars = @{}
     if (Test-Path $envFile) {
         foreach ($line in Get-Content $envFile) {
-            if ($line -match '^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*)$') {
-                $vars[$Matches[1]] = $Matches[2].Trim().Trim('"').Trim("'")
+            if ($line -match '^\s*(?:export\s+)?([A-Z_][A-Z0-9_]*)\s*=\s*(.*)$') {
+                $v = $Matches[2].Trim()
+                if ($v -match '^"([^"]*)"') { $v = $Matches[1] }
+                elseif ($v -match "^'([^']*)'") { $v = $Matches[1] }
+                else { $v = ($v -replace '\s+#.*$', '').Trim() }
+                $vars[$Matches[1]] = $v
             }
         }
+    }
+    foreach ($need in 'DB_DATABASE', 'DB_USERNAME') {
+        if (-not $vars.ContainsKey($need) -or -not $vars[$need]) { throw "$need is not set in $envFile; refusing to continue." }
     }
     $vault = if ($env:AICO_VAULT_PATH) { $env:AICO_VAULT_PATH } else { Join-Path $repo 'vault' }
     [pscustomobject]@{
         RepoRoot   = $repo
         DbName     = $vars['DB_DATABASE']
         DbUser     = $vars['DB_USERNAME']
-        DbPassword = $vars['DB_PASSWORD']
+        DbPassword = if ($vars.ContainsKey('DB_PASSWORD')) { $vars['DB_PASSWORD'] } else { '' }
         VaultPath  = $vault
         BackupRoot = Join-Path $repo 'backups'
     }
@@ -63,7 +74,7 @@ function Invoke-Retention {
     param([string]$BackupRoot, [int]$Retain, [string]$Keep)
     if (-not (Test-Path $BackupRoot)) { return }
     $keepFull = if ($Keep) { [IO.Path]::GetFullPath($Keep).TrimEnd('\') } else { '' }
-    $dirs = @(Get-ChildItem -LiteralPath $BackupRoot -Directory | Sort-Object Name -Descending)
+    $dirs = @(Get-ChildItem -LiteralPath $BackupRoot -Directory | Where-Object { $_.Name -match $script:BundleName } | Sort-Object Name -Descending)
     $i = 0
     foreach ($d in $dirs) {
         $i++
@@ -76,30 +87,52 @@ function Invoke-Retention {
 function New-Backup {
     param([pscustomobject]$Config, [int]$Retain = 14)
     $stamp = (Get-Date).ToString('yyyyMMdd-HHmmss')
-    $bundle = Join-Path $Config.BackupRoot $stamp
+    $final = Join-Path $Config.BackupRoot $stamp
     $n = 0
-    while (Test-Path $bundle) { $n++; $bundle = Join-Path $Config.BackupRoot "$stamp-$n" }
+    while (Test-Path $final) { $n++; $final = Join-Path $Config.BackupRoot "$stamp-$n" }
+    # Built in a hidden partial folder and renamed only when complete, so a failed run never leaves a bundle-looking folder.
+    $bundle = Join-Path $Config.BackupRoot ('.partial-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $bundle -Force | Out-Null
+    try {
+        Write-BundleContents -Config $Config -Bundle $bundle
+        Move-Item -LiteralPath $bundle -Destination $final
+    }
+    catch {
+        if (Test-Path -LiteralPath $bundle) { Remove-Item -LiteralPath $bundle -Recurse -Force -ErrorAction SilentlyContinue }
+        throw
+    }
+    Invoke-Retention -BackupRoot $Config.BackupRoot -Retain $Retain -Keep $final
+    return $final
+}
+
+function Write-BundleContents {
+    param([pscustomobject]$Config, [string]$Bundle)
 
     # Database: dump inside the container (matching pg_dump version), copy out as a file.
-    $tmp = "/tmp/aico-backup-$([guid]::NewGuid().ToString('N')).dump"
-    Invoke-Compose $Config @('exec', '-T', 'postgres', 'pg_dump', '-Fc', '-U', $Config.DbUser, '-f', $tmp, $Config.DbName) | Out-Null
-    try {
-        Invoke-Compose $Config @('cp', "postgres:$tmp", (Join-Path $bundle 'db.dump')) | Out-Null
+    # Row counts are taken before and after the dump; if writers changed anything in between, try again.
+    $counts = $null
+    for ($attempt = 1; $attempt -le 3 -and $null -eq $counts; $attempt++) {
+        $before = Get-TableCounts $Config $Config.DbName
+        $tmp = "/tmp/aico-backup-$([guid]::NewGuid().ToString('N')).dump"
+        Invoke-Compose $Config @('exec', '-T', 'postgres', 'pg_dump', '-Fc', '-U', $Config.DbUser, '-f', $tmp, $Config.DbName) | Out-Null
+        try {
+            Invoke-Compose $Config @('cp', "postgres:$tmp", (Join-Path $Bundle 'db.dump')) | Out-Null
+        }
+        finally {
+            Invoke-Compose $Config @('exec', '-T', 'postgres', 'rm', '-f', $tmp) | Out-Null
+        }
+        $after = Get-TableCounts $Config $Config.DbName
+        if ($before.Count -eq $after.Count -and @(Compare-TableCounts -Expected $before -Actual $after).Count -eq 0) { $counts = $after }
     }
-    finally {
-        Invoke-Compose $Config @('exec', '-T', 'postgres', 'rm', '-f', $tmp) | Out-Null
-    }
+    if ($null -eq $counts) { throw 'The database kept changing during the dump (3 attempts). Pause the workers and try again.' }
 
-    # Vault: zip; an empty or missing vault yields a valid empty zip.
-    $zip = Join-Path $bundle 'vault.zip'
-    $items = @()
-    if (Test-Path -LiteralPath $Config.VaultPath) { $items = @(Get-ChildItem -LiteralPath $Config.VaultPath -Force) }
-    if ($items.Count -gt 0) {
-        Compress-Archive -Path ($items | ForEach-Object { $_.FullName }) -DestinationPath $zip -Force
+    # Vault: zip (handles brackets in names and hidden files); an empty or missing vault yields a valid empty zip.
+    $zip = Join-Path $Bundle 'vault.zip'
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    if ((Test-Path -LiteralPath $Config.VaultPath) -and @(Get-ChildItem -LiteralPath $Config.VaultPath -Force).Count -gt 0) {
+        [IO.Compression.ZipFile]::CreateFromDirectory($Config.VaultPath, $zip)
     }
     else {
-        Add-Type -AssemblyName System.IO.Compression.FileSystem
         [IO.Compression.ZipFile]::Open($zip, 'Create').Dispose()
         Write-Warning 'Vault is missing or empty; wrote an empty vault.zip.'
     }
@@ -108,20 +141,17 @@ function New-Backup {
     try { Push-Location $Config.RepoRoot; $commit = (& git rev-parse --short HEAD) } catch { } finally { Pop-Location }
 
     $files = foreach ($f in 'db.dump', 'vault.zip') {
-        $p = Join-Path $bundle $f
-        [ordered]@{ name = $f; bytes = (Get-Item -LiteralPath $p).Length; sha256 = (Get-Sha256 $p) }
+        $fp = Join-Path $Bundle $f
+        [ordered]@{ name = $f; bytes = (Get-Item -LiteralPath $fp).Length; sha256 = (Get-Sha256 $fp) }
     }
     $manifest = [ordered]@{
         created     = (Get-Date).ToUniversalTime().ToString('o')
         gitCommit   = "$commit"
         files       = @($files)
-        tableCounts = (Get-TableCounts $Config $Config.DbName)
+        tableCounts = $counts
         excluded    = $script:Excluded
     }
-    $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $bundle 'manifest.json') -Encoding UTF8
-
-    Invoke-Retention -BackupRoot $Config.BackupRoot -Retain $Retain -Keep $bundle
-    return $bundle
+    $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $Bundle 'manifest.json') -Encoding UTF8
 }
 
 function Test-Bundle {
@@ -155,7 +185,8 @@ function Restore-Backup {
         [switch]$OverwriteVault, [switch]$AllowLive, [switch]$Confirm
     )
     if (-not $Confirm) { throw 'Restore is guarded: pass -Confirm to proceed.' }
-    if ($TargetDatabase -notmatch '^[A-Za-z0-9_]+$') { throw "Invalid database name '$TargetDatabase'." }
+    if ($TargetDatabase -cnotmatch '\A[a-z_][a-z0-9_]*\z') { throw "Invalid database name '$TargetDatabase' (lowercase letters, digits, underscore; not starting with a digit)." }
+    if ($TargetDatabase -in 'postgres', 'template0', 'template1') { throw "Refusing to restore into system database '$TargetDatabase'." }
     if ($TargetDatabase -eq $Config.DbName -and -not $AllowLive) {
         throw "Refusing to restore over the live database '$TargetDatabase' (pass -AllowLive to override)."
     }
