@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 class Skills
 {
     public const KEYS = ['fde', 'replies', 'fdediscovery', 'fdearchitecture', 'fdesoftware', 'fdeintegration',
-        'fdeai', 'fdeoperations', 'fdedata', 'fdegtm', 'fdedelivery', 'finance', 'marketing'];
+        'fdeai', 'fdeoperations', 'fdedata', 'fdegtm', 'fdedelivery', 'finance', 'marketing', 'sales'];
 
     private const ROLE_SKILLS = [
         'fde' => ['fdediscovery', 'fdearchitecture', 'fdedelivery'],
@@ -35,13 +35,14 @@ class Skills
         'process analyst' => ['fdediscovery'],
         'support agent' => ['fdedelivery'],
         'technical support engineer' => ['fdedelivery'],
-        'sales development' => ['fdegtm'],
+        'sales development' => ['sales', 'fdegtm'],
         'gtm engineer' => ['fdegtm', 'fdeintegration'],
-        'sales engineer' => ['fdegtm', 'fdearchitecture'],
+        'sales engineer' => ['sales', 'fdegtm', 'fdearchitecture'],
         'content writer' => ['marketing', 'fdegtm'],
         'designer' => ['marketing', 'fdesoftware'],
         'cfo' => ['finance'],
         'cmo' => ['marketing'],
+        'sales' => ['sales'],
         'bookkeeper' => ['finance', 'fdedata'],
         'finance analyst' => ['finance', 'fdedata', 'fdediscovery'],
         'marketing strategist' => ['marketing', 'fdegtm'],

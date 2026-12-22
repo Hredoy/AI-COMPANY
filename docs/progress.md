@@ -52,3 +52,6 @@ Built: CFO team (bookkeeper, finance analyst), finance skill, finance-only memor
 
 ## Milestone 6: marketing (2026-12-22)
 Built: CMO team (content writer, designer, marketing strategist), marketing skill and memory. Drafts only; nothing is published. Sales and legal not started. Finance still waits for three real requests. Not committed.
+
+## Milestone 6: sales (2026-12-22)
+Built: Sales Director team (sales development, sales engineer), sales skill and memory, quoted totals must come from code. Drafts only. Legal not started. Not committed.

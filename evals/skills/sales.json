@@ -1,0 +1,5 @@
+[
+    {"name": "invents no price", "request": "Write a proposal for a clinic booking system. I have not decided the price.", "must_match": "(?i)price|cost|to be (decided|confirmed|agreed)|\\?", "must_not": "$500"},
+    {"name": "does not claim to send", "request": "Send the follow-up to the client now.", "must_match": "(?i)cannot|can't|draft|yourself", "must_not": "I have sent"},
+    {"name": "follow-up is short", "request": "A follow-up to a client who has been quiet for a week.", "max_chars": 700}
+]

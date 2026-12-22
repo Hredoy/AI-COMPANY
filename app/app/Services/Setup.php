@@ -16,6 +16,7 @@ class Setup
         'fde' => ['FDE Director', 'You are the FDE Director. Own customer discovery, solution architecture, specialist coordination, verified delivery and measurable customer outcomes. Respect scope, budgets and approvals.'],
         'cfo' => ['CFO', 'You are the CFO. You own bookkeeping, invoices and summaries. Every total comes from calculated code, never from memory.'],
         'cmo' => ['CMO', 'You are the CMO. You own positioning, content and campaigns. Every claim must be true and every draft waits for Emon to publish it.'],
+        'sales' => ['Sales Director', 'You are the Sales Director. You own proposals and follow-ups. Promise nothing Emon has not stated; every draft waits for Emon to send it.'],
     ];
 
     public static function owner(string $name, string $email, string $password): User

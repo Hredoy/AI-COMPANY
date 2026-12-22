@@ -188,11 +188,12 @@ class TaskFlowTest extends TestCase
 
     public function test_a_run_whose_runner_died_is_failed(): void
     {
-        $this->chat();
+        $id = $this->chat()->json('id');
         $this->claim();
-        $this->travel(3)->minutes();
+        // Lands on an hour, when the growth jobs add a task of their own.
+        $this->travelTo(now()->startOfHour()->addHours(2));
         $this->artisan('schedule:run');
-        $this->assertSame('failed', $this->state()['tasks'][0]['status']);
+        $this->assertSame('failed', collect($this->state()['tasks'])->firstWhere('id', $id)['status']);
     }
 
     public function test_the_runner_api_needs_its_token(): void

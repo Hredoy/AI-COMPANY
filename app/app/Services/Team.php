@@ -12,12 +12,13 @@ use App\Models\Task;
 /** A lead plans, specialists do one step each in order, the lead checks. Every turn is one queued run. */
 class Team
 {
-    public const LEADS = ['cto', 'coo', 'fde', 'cfo', 'cmo'];
+    public const LEADS = ['cto', 'coo', 'fde', 'cfo', 'cmo', 'sales'];
 
     /** A department lead may only use its own specialists, and gets its own memory. */
     public const DEPARTMENTS = [
         'cfo' => ['name' => 'finance', 'roles' => ['bookkeeper', 'finance analyst']],
         'cmo' => ['name' => 'marketing', 'roles' => ['content writer', 'designer', 'marketing strategist']],
+        'sales' => ['name' => 'sales', 'roles' => ['sales development', 'sales engineer']],
     ];
 
     public const ROLES = [
@@ -100,7 +101,7 @@ class Team
             $passed = ($data['passed'] ?? false) === true;
             $problems = trim(Gateway::clean($data['problems'] ?? '', 4000));
             // Not left to the model's word: finance work with figures needs a calculation that really ran.
-            if ($passed && $root->team === 'cfo' && preg_match('/\p{N}/u', $root->request) && ! self::calculated($root)) {
+            if ($passed && self::needsSums($root) && ! self::calculated($root)) {
                 [$passed, $problems] = [false, 'The totals were not calculated by code, so check them yourself.'];
             }
             $root->update(['status' => $passed ? 'done' : 'needs_info', 'result' => trim($text.($passed ? '' : "\n\nNot passed: $problems"))]);
@@ -146,6 +147,14 @@ class Team
         $task->update(['status' => $status]);
         $root->update(['status' => $status]);
         Task::where('parent_id', $root->id)->where('status', 'planned')->update(['status' => 'stopped']);
+    }
+
+    private static function needsSums(Task $root): bool
+    {
+        // Finance with any figure; sales when there are several priced parts to add up.
+        $figures = preg_match_all('/\p{N}[\p{N},.]*/u', $root->request);
+
+        return ($root->team === 'cfo' && $figures > 0) || ($root->team === 'sales' && $figures > 1 && preg_match('/total|price|quote|মোট|দাম/iu', $root->request));
     }
 
     private static function calculated(Task $root): bool
