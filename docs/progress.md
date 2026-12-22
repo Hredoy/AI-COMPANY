@@ -55,3 +55,6 @@ Built: CMO team (content writer, designer, marketing strategist), marketing skil
 
 ## Milestone 6: sales (2026-12-22)
 Built: Sales Director team (sales development, sales engineer), sales skill and memory, quoted totals must come from code. Drafts only. Legal not started. Not committed.
+
+## Milestone 6: legal (2026-12-22)
+Built: Legal and Compliance team (compliance researcher, legal researcher), legal skill and memory, a not-legal-advice line added by the app. All four departments are built; finance still waits for three real requests. A long contract in an uploaded document is only partly read (2,000 token limit): paste the clauses into the request. 

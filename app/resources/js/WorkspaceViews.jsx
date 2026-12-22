@@ -70,7 +70,7 @@ export function Tasks({ state, act, openRun }) {
             {task.result && <details><summary>Result</summary><p dir="auto" className="pre-wrap">{task.result}</p></details>}
             <div className="row">{run && <button onClick={() => openRun(run.id)}>Show run</button>}
                 {state.profiles.map(p => <button key={p.id} disabled={state.workspace.killed} onClick={() => act('tasks/'+task.id+'/run', { profile_id: p.id })}>Run with {p.name}</button>)}
-                {!task.team && ['cto', 'coo', 'fde', 'cfo', 'cmo', 'sales'].map(lead => <button key={lead} disabled={state.workspace.killed} onClick={() => window.confirm('A team task uses about 4 to 8 Codex runs. Start it?') && act('tasks/'+task.id+'/team', { lead })}>Send to {lead.toUpperCase()} team</button>)}
+                {!task.team && ['cto', 'coo', 'fde', 'cfo', 'cmo', 'sales', 'legal'].map(lead => <button key={lead} disabled={state.workspace.killed} onClick={() => window.confirm('A team task uses about 4 to 8 Codex runs. Start it?') && act('tasks/'+task.id+'/team', { lead })}>Send to {lead.toUpperCase()} team</button>)}
             </div>
         </article>;
     })}</div>;

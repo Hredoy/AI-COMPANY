@@ -12,13 +12,14 @@ use App\Models\Task;
 /** A lead plans, specialists do one step each in order, the lead checks. Every turn is one queued run. */
 class Team
 {
-    public const LEADS = ['cto', 'coo', 'fde', 'cfo', 'cmo', 'sales'];
+    public const LEADS = ['cto', 'coo', 'fde', 'cfo', 'cmo', 'sales', 'legal'];
 
     /** A department lead may only use its own specialists, and gets its own memory. */
     public const DEPARTMENTS = [
         'cfo' => ['name' => 'finance', 'roles' => ['bookkeeper', 'finance analyst']],
         'cmo' => ['name' => 'marketing', 'roles' => ['content writer', 'designer', 'marketing strategist']],
         'sales' => ['name' => 'sales', 'roles' => ['sales development', 'sales engineer']],
+        'legal' => ['name' => 'legal', 'roles' => ['compliance researcher', 'legal researcher']],
     ];
 
     public const ROLES = [
@@ -103,6 +104,9 @@ class Team
             // Not left to the model's word: finance work with figures needs a calculation that really ran.
             if ($passed && self::needsSums($root) && ! self::calculated($root)) {
                 [$passed, $problems] = [false, 'The totals were not calculated by code, so check them yourself.'];
+            }
+            if ($root->team === 'legal' && stripos($text, 'not legal advice') === false) {
+                $text .= "\n\nThis is not legal advice. Have a lawyer check anything that matters.";
             }
             $root->update(['status' => $passed ? 'done' : 'needs_info', 'result' => trim($text.($passed ? '' : "\n\nNot passed: $problems"))]);
             Message::create(['workspace_id' => $root->workspace_id, 'task_id' => $root->id, 'role' => 'jarvis', 'text' => $root->result]);

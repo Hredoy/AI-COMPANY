@@ -78,7 +78,7 @@ export default function Memory() {
             <form onSubmit={add} className="row">
                 <label>New memory<input name="content" required maxLength="500" dir="auto" /></label>
                 <label>Kind<select name="kind">{KINDS.map((k) => <option key={k}>{k}</option>)}</select></label>
-                <label>For<select name="department"><option value="">everyone</option><option value="finance">finance only</option><option value="marketing">marketing only</option><option value="sales">sales only</option></select></label>
+                <label>For<select name="department"><option value="">everyone</option><option value="finance">finance only</option><option value="marketing">marketing only</option><option value="sales">sales only</option><option value="legal">legal only</option></select></label>
                 <button>Add</button>
             </form>
             <div className="row">

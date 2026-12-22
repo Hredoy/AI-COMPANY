@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 class Skills
 {
     public const KEYS = ['fde', 'replies', 'fdediscovery', 'fdearchitecture', 'fdesoftware', 'fdeintegration',
-        'fdeai', 'fdeoperations', 'fdedata', 'fdegtm', 'fdedelivery', 'finance', 'marketing', 'sales'];
+        'fdeai', 'fdeoperations', 'fdedata', 'fdegtm', 'fdedelivery', 'finance', 'marketing', 'sales', 'legal'];
 
     private const ROLE_SKILLS = [
         'fde' => ['fdediscovery', 'fdearchitecture', 'fdedelivery'],
@@ -30,7 +30,7 @@ class Skills
         'data engineer' => ['fdedata'],
         'devops engineer' => ['fdeoperations', 'fdedelivery'],
         'security engineer' => ['fdeoperations'],
-        'compliance researcher' => ['fdediscovery', 'fdeoperations'],
+        'compliance researcher' => ['legal', 'fdediscovery', 'fdeoperations'],
         'QA and security reviewer' => ['fdeoperations', 'fdesoftware'],
         'process analyst' => ['fdediscovery'],
         'support agent' => ['fdedelivery'],
@@ -43,10 +43,11 @@ class Skills
         'cfo' => ['finance'],
         'cmo' => ['marketing'],
         'sales' => ['sales'],
+        'legal' => ['legal'],
         'bookkeeper' => ['finance', 'fdedata'],
         'finance analyst' => ['finance', 'fdedata', 'fdediscovery'],
         'marketing strategist' => ['marketing', 'fdegtm'],
-        'legal researcher' => ['fdediscovery', 'fdeoperations'],
+        'legal researcher' => ['legal', 'fdediscovery', 'fdeoperations'],
         'business analyst' => ['fdediscovery'],
     ];
 
