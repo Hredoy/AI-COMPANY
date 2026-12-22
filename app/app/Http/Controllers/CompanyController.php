@@ -9,7 +9,9 @@ use App\Models\RunProfile;
 use App\Models\Task;
 use App\Models\Workspace;
 use App\Services\Audit;
+use App\Services\Context;
 use App\Services\Jarvis;
+use App\Services\Memories;
 use App\Services\RunQueue;
 use App\Services\Speech;
 use Illuminate\Http\Request;
@@ -25,6 +27,7 @@ class CompanyController extends Controller
             'usage' => ['codex_today' => RunQueue::codexToday(), 'cap' => RunQueue::DAILY_CODEX_CAP],
             'profiles' => RunProfile::orderBy('id')->get(['id', 'name', 'provider', 'is_default']),
             'voice' => Speech::configured(),
+            'pending_memories' => Memories::pending()->count(),
             'messages' => Message::latest('id')->limit(50)->get(['id', 'role', 'source', 'text', 'speech_text', 'task_id'])->reverse()->values(),
             'tasks' => Task::latest('id')->limit(50)->get(),
             'runs' => Run::latest('id')->limit(30)->get([
@@ -82,7 +85,7 @@ class CompanyController extends Controller
                 'request' => $text,
             ]);
             Message::create(['workspace_id' => $task->workspace_id, 'task_id' => $task->id, 'role' => 'user', 'source' => $source, 'text' => $text]);
-            RunQueue::add($task, $profile, 'intake', Jarvis::prompt());
+            RunQueue::add($task, $profile, 'intake', Jarvis::prompt($task));
 
             return $task->fresh();
         });
@@ -103,7 +106,7 @@ class CompanyController extends Controller
             abort_if($profile->provider === 'claude' && $active->exists(), 409, 'The runner is busy. Try again when it is free.');
 
             $prompt = "Do this task and answer with the finished result as text.\n\nTask: {$task->request}\n"
-                ."Goal: {$task->goal}\nSuccess test: {$task->success_test}";
+                ."Goal: {$task->goal}\nSuccess test: {$task->success_test}\n\n".Context::memory($task->request);
 
             return response()->json(RunQueue::add($task, $profile, 'work', $prompt)->only('id', 'status'), 201);
         });

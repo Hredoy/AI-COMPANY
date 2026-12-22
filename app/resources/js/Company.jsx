@@ -1,22 +1,40 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api.js';
 import Login from './Login.jsx';
-import Terminal from './Terminal.jsx';
-import Voice from './Voice.jsx';
+import Memory from './Memory.jsx';
+import Icon from './Icon.jsx';
+import NeuralCore from './NeuralCore.jsx';
+import { Chat, Tasks, Runs, Settings } from './WorkspaceViews.jsx';
 
-export default function App() {
+const navigation = [
+    ['Overview', 'grid'], ['Chat', 'chat'], ['Tasks', 'tasks'], ['Runs', 'runs'],
+    ['Memory', 'memory'], ['Settings', 'settings'],
+];
+
+const disciplines = [
+    { name: 'Software engineering', skills: 'Architecture · Code · QA', icon: 'code', color: 'cyan', prompt: 'Help me with a software engineering task. ' },
+    { name: 'Marketing', skills: 'Campaigns · Growth', icon: 'marketing', color: 'violet', prompt: 'Help me develop a marketing plan for ' },
+    { name: 'Finance', skills: 'Budgets · Analysis', icon: 'finance', color: 'amber', prompt: 'Help me analyze the finances of ' },
+    { name: 'Business analysis', skills: 'Requirements · Strategy', icon: 'chart', color: 'blue', prompt: 'Help me analyze the business requirements for ' },
+    { name: 'Legal research', skills: 'Research · Contracts', icon: 'legal', color: 'rose', prompt: 'Help me research the legal considerations for ' },
+    { name: 'FDE orchestration', skills: 'Integration · Planning', icon: 'orbit', color: 'mint', prompt: 'Help me plan a forward deployed engineering workflow for ' },
+];
+
+export default function Company() {
     const [state, setState] = useState(null);
     const [signedOut, setSignedOut] = useState(false);
     const [error, setError] = useState('');
-    const [tab, setTab] = useState('Chat');
+    const [tab, setTab] = useState('Overview');
     const [runId, setRunId] = useState(null);
+    const [draft, setDraft] = useState('');
 
     const load = useCallback(async () => {
         try {
             setState(await api('state'));
             setSignedOut(false);
+            setError('');
         } catch (e) {
-            if (e.status === 401) setSignedOut(true);
+            if (e.status === 401) { setSignedOut(true); setState(null); }
             else setError(e.message);
         }
     }, []);
@@ -39,124 +57,98 @@ export default function App() {
         }
     };
 
+    const navigate = (name) => { setTab(name); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+    const command = (text = '') => { setDraft(text); navigate('Chat'); };
+    const openRun = (id) => { setRunId(id); navigate('Runs'); };
+
     if (signedOut) return <Login onDone={load} />;
-    if (!state) return <p>Loading… {error}</p>;
-
-    const { workspace, usage } = state;
-    const openRun = (id) => {
-        setRunId(id);
-        setTab('Runs');
-    };
+    if (!state) return <div className="boot-screen"><Icon name="orbit" size={36}/><p>{error || 'Connecting to workspace…'}</p></div>;
 
     return (
-        <main>
-            <header>
-                <strong>{workspace.name}</strong>
-                <nav>
-                    {['Chat', 'Tasks', 'Runs', 'Settings'].map((name) => (
-                        <button key={name} aria-current={tab === name ? 'page' : undefined} onClick={() => setTab(name)}>{name}</button>
-                    ))}
+        <div className="app-shell">
+            <aside className="sidebar">
+                <div className="brand"><div className="brand-mark"><Icon name="orbit" size={29}/></div><div><strong>JARVIS</strong><span>COMPANY OS</span></div></div>
+                <div className="workspace-switch"><div className="workspace-avatar">J</div><div><strong>{state.workspace.name}</strong><span>Private workspace</span></div></div>
+                <div className="nav-caption">WORKSPACE</div>
+                <nav className="side-nav" aria-label="Workspace navigation">
+                    {navigation.map(([name, icon]) => <button key={name} aria-current={tab === name ? 'page' : undefined} onClick={() => navigate(name)}><Icon name={icon}/><span>{name}</span>{name === 'Memory' && state.pending_memories > 0 && <b className="nav-count">{state.pending_memories}</b>}</button>)}
                 </nav>
-                <span>Codex today: {usage.codex_today}/{usage.cap}</span>
-                <button className="danger" onClick={() => act('kill', { on: !workspace.killed })}>
-                    {workspace.killed ? 'Release kill switch' : 'Kill switch'}
-                </button>
-                <button onClick={() => act('logout')}>Log out</button>
-            </header>
-            {workspace.killed && <p className="banner" role="alert">Kill switch is on. Nothing will run.</p>}
-            {workspace.paused_reason && (
-                <p className="banner" role="alert">{workspace.paused_reason} <button onClick={() => act('resume')}>Resume</button></p>
-            )}
-            {error && <p className="banner" role="alert">{error}</p>}
-
-            {tab === 'Chat' && <Chat state={state} act={act} reload={load} />}
-            {tab === 'Tasks' && <Tasks state={state} act={act} openRun={openRun} />}
-            {tab === 'Runs' && <Runs state={state} act={act} runId={runId} setRunId={setRunId} />}
-            {tab === 'Settings' && <Settings state={state} act={act} />}
-        </main>
+                <div className="sidebar-bottom">
+                    <div className="sidebar-status"><span className={'status-dot '+(state.workspace.killed || state.workspace.paused_reason ? 'warn' : '')}/>{state.workspace.killed ? 'Execution stopped' : state.workspace.paused_reason ? 'Queue paused' : 'Workspace online'}</div>
+                    <button className="logout" onClick={() => act('logout')}><Icon name="logout" size={18}/> Log out</button>
+                </div>
+            </aside>
+            <main className="main-area">
+                <div className="topbar">
+                    <div className="breadcrumb"><span>Workspace</span><span className="slash">/</span><strong>{tab}</strong></div>
+                    <div className="top-actions"><button className="mobile-logout" onClick={() => act('logout')} aria-label="Log out"><Icon name="logout" size={17}/></button><span className="live-indicator"><span className={'status-dot '+(state.workspace.killed ? 'warn' : '')}/>{state.workspace.killed ? 'Stopped' : 'Live workspace'}</span>
+                        <button className="stop-control" onClick={() => act('kill', { on: !state.workspace.killed })}><Icon name="stop" size={17}/>{state.workspace.killed ? 'Release stop' : 'Kill switch'}</button></div>
+                </div>
+                <div className="page-content">
+                    {state.workspace.killed && <p className="banner" role="alert">Kill switch is on. Nothing will run.</p>}
+                    {state.workspace.paused_reason && <p className="banner" role="alert">{state.workspace.paused_reason} <button onClick={() => act('resume')}>Resume</button></p>}
+                    {error && <p className="banner" role="alert">{error}</p>}
+                    {tab === 'Overview' && <Overview state={state} navigate={navigate} command={command} openRun={openRun}/>}
+                    {tab === 'Chat' && <><PageHeading eyebrow="COMMUNICATION" title="JARVIS console" subtitle="Send a request and follow the conversation."/><Chat state={state} act={act} reload={load} draft={draft} setDraft={setDraft}/></>}
+                    {tab === 'Tasks' && <><PageHeading eyebrow="EXECUTION" title="Task registry" subtitle="Review requests, results and available run profiles."/><div className="view-panel"><Tasks state={state} act={act} openRun={openRun}/></div></>}
+                    {tab === 'Runs' && <><PageHeading eyebrow="EXECUTION" title="Run monitor" subtitle="Inspect execution status and live output."/><div className="view-panel"><Runs state={state} act={act} runId={runId} setRunId={setRunId}/></div></>}
+                    {tab === 'Memory' && <><PageHeading eyebrow="KNOWLEDGE" title="Memory library" subtitle="Manage saved context and reference documents."/><div className="view-panel"><Memory/></div></>}
+                    {tab === 'Settings' && <><PageHeading eyebrow="CONFIGURATION" title="Workspace settings" subtitle="Configure the default execution profile."/><div className="view-panel"><Settings state={state} act={act}/></div></>}
+                </div>
+            </main>
+        </div>
     );
 }
 
-function Chat({ state, act, reload }) {
-    const [text, setText] = useState('');
-    const send = async (event) => {
-        event.preventDefault();
-        if (await act('chat', { text })) setText('');
-    };
+function PageHeading({ eyebrow, title, subtitle }) {
+    return <div className="page-heading"><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p>{subtitle}</p></div>;
+}
 
-    return (
-        <section>
-            <ol className="chat">
-                {state.messages.map((m) => (
-                    <li key={m.id} className={m.role}><b>{m.role === 'user' ? 'You' : 'JARVIS'}</b><p dir="auto">{m.text}</p></li>
-                ))}
-            </ol>
-            <Voice state={state} reload={reload} />
-            <form onSubmit={send}>
-                <label htmlFor="request">Tell JARVIS what you need</label>
-                <textarea id="request" rows="3" value={text} onChange={(e) => setText(e.target.value)} required maxLength="8000" />
-                <button>Send</button>
-            </form>
+function Overview({ state, navigate, command, openRun }) {
+    const active = state.runs.filter(r => ['queued', 'running'].includes(r.status));
+    const completed = state.tasks.filter(t => t.status === 'done').length;
+    const review = state.tasks.filter(t => t.status === 'needs_info').length;
+    const metrics = [
+        ['Active runs', active.length, 'runs', 'cyan', 'Queued or running'],
+        ['Tasks recorded', state.tasks.length, 'tasks', 'violet', 'Recent task window'],
+        ['Completed', completed, 'tasks', 'mint', 'Within recent tasks'],
+        ['Needs input', review + state.pending_memories, 'memory', 'amber', 'Tasks & memory review'],
+    ];
+    return <>
+        <PageHeading eyebrow="SYSTEM OVERVIEW" title="Command center" subtitle="Your AI workspace, execution activity and specialist workflows."/>
+        <section className="core-panel">
+            <div className="core-copy">
+                <div className="core-kicker"><span className="tiny-square"/> ORCHESTRATION INTERFACE</div>
+                <h2>JARVIS core</h2>
+                <p>Direct your workspace from a single console. Submit a request, track execution and review results.</p>
+                <button className="primary-button" onClick={() => command()} disabled={state.workspace.killed}><Icon name="bolt" size={18}/> New command <Icon name="arrow" size={17}/></button>
+            </div>
+            <div className="core-graphic"><NeuralCore/><span className="graphic-caption">CORE SCHEMATIC · 01</span></div>
         </section>
-    );
-}
-
-function Tasks({ state, act, openRun }) {
-    return (
-        <ul>
-            {state.tasks.map((task) => {
-                const run = state.runs.find((r) => r.task_id === task.id);
-                return (
-                    <li key={task.id}>
-                        <h3>{task.title} <small>{task.status}</small></h3>
-                        {task.goal && <p>Goal: {task.goal}<br />Success test: {task.success_test}<br />Priority: {task.priority}{task.deadline && `, due ${task.deadline}`}</p>}
-                        {task.result && <details><summary>Result</summary><p dir="auto">{task.result}</p></details>}
-                        {run && <button onClick={() => openRun(run.id)}>Show run</button>}
-                        {state.profiles.map((p) => (
-                            <button key={p.id} onClick={() => act(`tasks/${task.id}/run`, { profile_id: p.id })}>Run with {p.name}</button>
-                        ))}
-                    </li>
-                );
-            })}
-        </ul>
-    );
-}
-
-function Runs({ state, act, runId, setRunId }) {
-    const run = state.runs.find((r) => r.id === runId) ?? state.runs[0];
-    if (!run) return <p>No runs yet.</p>;
-
-    return (
-        <section>
-            <table>
-                <thead><tr><th>Run</th><th>Task</th><th>Profile</th><th>Status</th><th>Tokens in/out</th><th>Started</th></tr></thead>
-                <tbody>
-                    {state.runs.map((r) => (
-                        <tr key={r.id} aria-selected={r.id === run.id}>
-                            <td><button onClick={() => setRunId(r.id)}>#{r.id}</button></td>
-                            <td>{r.task_id}</td><td>{r.profile}</td><td>{r.status}</td>
-                            <td>{r.tokens_in ?? '-'}/{r.tokens_out ?? '-'}</td>
-                            <td>{r.started_at ? new Date(r.started_at).toLocaleString() : '-'}</td>
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
-            {['queued', 'running'].includes(run.status) && <button className="danger" onClick={() => act(`runs/${run.id}/stop`)}>Stop run #{run.id}</button>}
-            {run.error && <p className="banner">{run.error}</p>}
-            <Terminal key={run.id} run={run} />
+        <section className="metrics-grid" aria-label="Workspace metrics">
+            {metrics.map(([label, value, icon, color, note]) => <button className={'metric-card '+color} key={label} onClick={() => navigate(label === 'Active runs' ? 'Runs' : label === 'Needs input' && !review ? 'Memory' : 'Tasks')}>
+                <div className="metric-top"><span className="icon-tile"><Icon name={icon} size={19}/></span><Icon name="arrow" size={15} className="metric-arrow"/></div>
+                <strong>{value.toString().padStart(2, '0')}</strong><span className="metric-label">{label}</span><small>{note}</small>
+            </button>)}
         </section>
-    );
-}
-
-function Settings({ state, act }) {
-    return (
-        <fieldset>
-            <legend>Default profile for background work</legend>
-            {state.profiles.filter((p) => p.provider === 'codex').map((p) => (
-                <label key={p.id}>
-                    <input type="radio" name="default" checked={p.is_default} onChange={() => act(`profiles/${p.id}/default`)} /> {p.name}
-                </label>
-            ))}
-        </fieldset>
-    );
+        <div className="lower-grid">
+            <section className="panel activity-panel">
+                <div className="panel-heading"><div><div className="eyebrow">EXECUTION LOG</div><h2>Recent activity</h2></div><button className="text-button" onClick={() => navigate('Tasks')}>All tasks <Icon name="arrow" size={15}/></button></div>
+                {state.tasks.length ? <div className="activity-list">{state.tasks.slice(0, 5).map(t => {
+                    const run = state.runs.find(r => r.task_id === t.id);
+                    return <button className="activity-row" key={t.id} onClick={() => run ? openRun(run.id) : navigate('Tasks')}>
+                        <span className="activity-icon"><Icon name="tasks" size={18}/></span>
+                        <span className="activity-title"><strong>{t.title}</strong><small>Task #{t.id}{t.category ? ' · '+t.category : ''}</small></span>
+                        <span className={'status-pill '+String(t.status).replaceAll('_','-')}>{String(t.status).replaceAll('_',' ')}</span>
+                    </button>;
+                })}</div> : <div className="empty-state"><Icon name="tasks" size={25}/><p>No tasks recorded yet.</p><button className="text-button" onClick={() => command()}>Submit a command <Icon name="arrow" size={15}/></button></div>}
+            </section>
+            <section className="panel disciplines-panel">
+                <div className="panel-heading"><div><div className="eyebrow">CAPABILITY MAP</div><h2>Specialist domains</h2></div><Icon name="layers" className="muted-icon"/></div>
+                <p className="panel-description">Choose a domain to prepare a command.</p>
+                <div className="domain-grid">{disciplines.map(d => <button className={'domain '+d.color} key={d.name} onClick={() => command(d.prompt)}><span className="domain-icon"><Icon name={d.icon} size={19}/></span><span className="domain-copy"><strong>{d.name}</strong><small>{d.skills}</small></span></button>)}</div>
+            </section>
+        </div>
+        <div className="workspace-foot"><span><span className="status-dot"/> Workspace telemetry</span><span>Codex daily usage <b>{state.usage.codex_today} / {state.usage.cap}</b></span></div>
+    </>;
 }

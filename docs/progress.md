@@ -13,7 +13,9 @@ Postgres or Redis, browser run from sign-in to reply **with a stand-in for the m
 Not verified: a real Claude run (not signed in), Codex's read-only sandbox
 inside Docker, the real usage-limit message, the Claude button in the browser.
 
-**Next:** Emon confirmed voice works in Chrome (2026-12-22). Now the 20 commands in [voice-commands.md](../evals/voice-commands.md). Voice now uses browser speech (no key); Azure server code is kept, unused. 24 tests pass; the 20-command test is not done yet. Nothing since commit 6f745b5 is committed.
+**Next:** Milestone 3 is built (33 tests; memory screen checked in a browser). JARVIS proposals now wait for a Keep click (security review fix). Emon confirmed keeping a memory works. Emon writes the 30 questions in [memory-questions.md](../evals/memory-questions.md) and runs them over two days; not done yet. Not committed.
+
+**Milestone 2 is left open by Emon (2026-12-22):** voice works, but only line 1 and a greeting were voice-tested; see [voice-commands.md](../evals/voice-commands.md). The task list in JARVIS's prompt is added and tested (25 tests), not committed.
 
 ## Known limits
 - Live output shows the CLI's raw JSON lines.
@@ -22,7 +24,7 @@ inside Docker, the real usage-limit message, the Claude button in the browser.
 - `users` and `workspaces` have no row-level security (read before a workspace is known).
 
 ## Decisions
-- Start fresh; copy useful parts from the old app (`apps/`, `services/`, `packages/`). Delete nothing without asking.
+- Start fresh. Emon removed the old app files on purpose (2026-12-22); copy useful parts from git history (commit `38bd548`). The deletions are not committed yet.
 - Use the local n8n (compose project `E:\n8nDev\brand-ops`, 127.0.0.1:5678). Not used before Milestone 4.
 
 ## Open

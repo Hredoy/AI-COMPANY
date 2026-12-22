@@ -5,7 +5,7 @@ Banglish: speak it with the বাংলা button.
 
 | # | Kind | Say | Heard | Reply ok? |
 |---|---|---|---|---|
-| 1 | বাংলা | আজকে আমার কী কী কাজ আছে? | | |
+| 1 | বাংলা | আজকে আমার কী কী কাজ আছে? | আজকে আমার কি কি কাজ রয়েছে | Heard yes. Reply weak: JARVIS could not see the task list. Retried after the fix: heard "কি অবস্থা আজকে কি কাজ আছে", reply matched the task record |
 | 2 | বাংলা | ক্লায়েন্টকে দেরির জন্য একটা ক্ষমা চেয়ে মেসেজ লেখো | | |
 | 3 | বাংলা | এই সপ্তাহের কাজের একটা পরিকল্পনা বানাও | | |
 | 4 | বাংলা | লারাভেলে কিউ কী, সহজ করে বলো | | |
@@ -25,3 +25,5 @@ Banglish: speak it with the বাংলা button.
 | 18 | Banglish | Ajker top priority ki hobe bolo | | |
 | 19 | Banglish | Website er homepage er jonno kichu content dao | | |
 | 20 | Banglish | Kalke deadline, ki ki baki ache check korte bolo | | |
+
+Result so far (2026-12-22): line 1 tested by voice. Lines 2-7 were sent as one typed message, so they do not count as voice tests.

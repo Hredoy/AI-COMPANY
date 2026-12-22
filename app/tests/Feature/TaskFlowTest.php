@@ -72,6 +72,16 @@ class TaskFlowTest extends TestCase
         $this->getJson("/api/runs/{$job['id']}/events")->assertJsonPath('0.line', 'thinking');
     }
 
+    public function test_jarvis_is_given_the_other_tasks_and_their_status(): void
+    {
+        $this->chat('Write a welcome email');
+        $this->finish($this->claim(), ['ok' => true, 'output' => $this->answer()]);
+        $this->chat('What is on my list?');
+        $prompt = $this->claim()['prompt'];
+        $this->assertStringContainsString('- [done] Welcome email, normal priority', $prompt);
+        $this->assertStringNotContainsString('[queued] What is on my list?', $prompt);
+    }
+
     public function test_an_unsure_jarvis_asks_and_the_answer_continues_the_same_task(): void
     {
         $this->chat('do the thing');

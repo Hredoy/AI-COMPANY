@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CompanyController as Company;
+use App\Http\Controllers\MemoryController;
 use App\Http\Middleware\SetWorkspace;
 use Illuminate\Support\Facades\Route;
 
@@ -16,6 +17,16 @@ Route::prefix('api')->group(function () {
     Route::middleware(['auth', SetWorkspace::class])->group(function () {
         Route::post('logout', [AuthController::class, 'logout']);
         Route::get('state', [Company::class, 'state']);
+        Route::controller(MemoryController::class)->group(function () {
+            Route::get('memory', 'index');
+            Route::post('memory', 'store');
+            Route::post('memory/{memory}', 'correct')->whereNumber('memory');
+            Route::post('memory/{memory}/pin', 'pin');
+            Route::post('memory/{memory}/approve', 'approve');
+            Route::post('memory/{memory}/delete', 'destroy');
+            Route::post('documents', 'upload');
+            Route::post('documents/delete', 'removeDocument');
+        });
         Route::post('chat', [Company::class, 'chat']);
         Route::post('voice', [Company::class, 'voice']);
         Route::get('messages/{message}/speech', [Company::class, 'speech']);
