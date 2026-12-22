@@ -15,6 +15,9 @@ WORKDIR /var/www
 COPY app/composer.json app/composer.lock ./
 RUN composer install --no-dev --no-scripts --no-autoloader
 COPY app/ .
+COPY skills/ skills/
+# Shared with the sandbox: the web group may write requests and read results.
+RUN mkdir -p /jobs/in /jobs/out && chown -R root:www-data /jobs && chmod -R 2770 /jobs
 COPY --from=assets /app/public/build public/build
 RUN composer dump-autoload -o && chown -R www-data:www-data storage bootstrap/cache
 COPY docker/app/nginx.conf /etc/nginx/http.d/default.conf

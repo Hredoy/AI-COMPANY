@@ -17,6 +17,10 @@ return [
 
     'runner_token' => env('RUNNER_TOKEN'),
 
+    'sandbox_dir' => env('SANDBOX_DIR', '/jobs'),
+
+    'skills_dir' => env('SKILLS_DIR', base_path('skills')),
+
     'local_timezone' => env('APP_TIMEZONE_LOCAL', 'Asia/Dhaka'),
 
     /*

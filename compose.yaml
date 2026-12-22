@@ -26,7 +26,9 @@ x-app: &app
     SESSION_DRIVER: redis
     CACHE_STORE: redis
     QUEUE_CONNECTION: redis
+    REDIS_QUEUE_RETRY_AFTER: 360
     RUNNER_TOKEN: ${CO_RUNNER_TOKEN}
+    PIPER_TTS_URL: http://piper:5000
     AZURE_SPEECH_KEY: ${AZURE_SPEECH_KEY:-}
     AZURE_SPEECH_REGION: ${AZURE_SPEECH_REGION:-}
     AZURE_SPEECH_ENDPOINT: ${AZURE_SPEECH_ENDPOINT:-}
@@ -34,19 +36,37 @@ x-app: &app
 services:
   web:
     <<: *app
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      piper: { condition: service_healthy }
     command: sh -c 'su www-data -s /bin/sh -c "php artisan migrate --force" && php-fpm -D && exec nginx -g "daemon off;"'
     ports: ["127.0.0.1:18080:80"]
-    networks: [backend, runner]
+    volumes: [jobs:/jobs]
+    networks: [backend, runner, speech]
     healthcheck:
       # healthy only once migrations are done and nginx answers
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1/up"]
       interval: 5s
       retries: 30
 
+  piper:
+    build: { context: docker/piper }
+    restart: unless-stopped
+    networks: [speech]
+    environment:
+      PIPER_SPEAKER_ID: "0"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
   horizon:
     <<: *app
     user: www-data
     command: php artisan horizon
+    volumes: [jobs:/jobs]
 
   scheduler:
     <<: *app
@@ -78,6 +98,22 @@ services:
       RUNNER_TOKEN: ${CO_RUNNER_TOKEN}
       APP_URL: http://web
     volumes: [profiles:/profiles]
+
+  # Runs code proposed by agents. No network at all, no secrets, nothing but the job folder.
+  sandbox:
+    build: { context: docker/sandbox }
+    restart: unless-stopped
+    network_mode: none
+    init: true # reaps killed processes, which would otherwise use up the process limit
+    read_only: true
+    tmpfs: [/tmp:size=64m]
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 100
+    mem_limit: 256m
+    cpus: 1
+    volumes: [jobs:/jobs]
 
   postgres:
     image: pgvector/pgvector:pg16
@@ -128,8 +164,11 @@ services:
 networks:
   backend:
   runner:
+  speech:
+    internal: true
 
 volumes:
   pg:
   redis:
   profiles:
+  jobs:

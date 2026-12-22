@@ -7,6 +7,7 @@ use App\Models\Event;
 use App\Models\Message;
 use App\Models\Run;
 use App\Models\Task;
+use App\Models\WorkDocument;
 
 class Jarvis
 {
@@ -29,10 +30,12 @@ class Jarvis
         ];
         $properties['memories'] = ['type' => 'array', 'items' => $object($memory)];
 
+        $properties['actions'] = Gateway::schema();
+
         return $object($properties);
     }
 
-    public static function prompt(Task $current): string
+    public static function prompt(Task $current, ?string $speechLanguage = null): string
     {
         $instructions = Agent::where('key', 'jarvis')->value('instructions');
         // Newest first while fitting, so the oldest lines are the ones dropped.
@@ -41,12 +44,18 @@ class Jarvis
         $history = implode("\n", array_reverse(explode("\n", Context::fit('task', $newest))));
         $last = (string) Message::where('role', 'user')->latest('id')->value('text');
         $memory = Context::memory($last);
+        $skill = Skills::core();
+        $documents = WorkDocument::select('name')->distinct()->orderBy('name')->limit(30)->pluck('name')->implode(', ') ?: 'none';
+        $actions = Gateway::PROMPT;
         $spoken = Message::where('role', 'user')->latest('id')->value('source') === 'voice'
             ? "Emon spoke the last message. Speech recognition may have misheard words.\n        " : '';
+        $voiceLanguage = $speechLanguage === 'bn-BD'
+            ? 'Write speech_text in natural Bengali script, translating the spoken summary into Bengali even if the display answer is English.'
+            : ($speechLanguage === 'en-US' ? 'Write speech_text in English.' : '');
         $today = now(config('app.local_timezone'))->toDateString();
 
         // The task being handled is left out: it is the message itself.
-        $tasks = Task::whereKeyNot($current->id)->latest('id')->limit(20)->get()
+        $tasks = Task::whereNull('parent_id')->whereKeyNot($current->id)->latest('id')->limit(20)->get()
             ->map(fn (Task $t) => "- [{$t->status}] {$t->title}".($t->priority ? ", {$t->priority} priority" : '').($t->deadline ? ", due {$t->deadline}" : ''))
             ->implode("\n") ?: '- none';
 
@@ -54,10 +63,12 @@ class Jarvis
         $instructions
         Today is $today.
 
+        $skill
+
         {$spoken}Handle Emon's last message. Fill every field:
         - display_text: your answer, in the language Emon used. Do the work in it when it can be done as text.
         - speech_text: the same answer as it should be read aloud: short, plain sentences, no markdown, code or links.
-          For Bangla or Banglish, write it in Bangla script.
+          For Bangla or Banglish, write it in Bangla script. $voiceLanguage
         - title, goal, success_test, priority, category: describe the task.
         - deadline: only if Emon gave one, else null.
         - question: if you are not sure what Emon wants, ask one question here, else null.
@@ -66,7 +77,10 @@ class Jarvis
           keywords are search words for it in both English and Bangla. importance is 1 to 5. kind "identity" is
           for who Emon is and how to address them. replaces is the number of the saved memory this changes, else null.
           Use saved memories in your answer. If they do not say, say you do not know.
-        You cannot run commands, send, publish, buy or change anything. Never say that you did.
+        $actions
+
+        Work documents: $documents
+        You cannot run commands, send, publish, buy or change anything yourself. Never say that you did.
 
         $memory
 
@@ -113,6 +127,7 @@ class Jarvis
         if ($source_message = Message::where('task_id', $task->id)->where('role', 'user')->latest('id')->first()) {
             Memories::propose($data['memories'] ?? [], $source_message);
         }
+        Gateway::propose($data['actions'] ?? [], $task);
 
         $task->update([
             'title' => $field('title', 200) ?? $task->title,

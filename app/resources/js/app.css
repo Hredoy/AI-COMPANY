@@ -189,3 +189,69 @@ tr[aria-selected=true] { background: #19313c; }
 .domain-copy { min-width: 0; display: grid; gap: 2px; }
 .domain-copy small { color: var(--muted); font-size: 10px; line-height: 1.35; }
 .domain { min-height: 57px; }
+
+.console-panel { display: grid; gap: 0; }
+.history-scroll { max-height: min(48vh, 470px); overflow-y: auto; overscroll-behavior: contain; margin-top: 15px; padding-right: 5px; scrollbar-color: #38536b transparent; scrollbar-width: thin; }
+.history-scroll .chat { margin: 8px 0; gap: 8px; }
+.chat .message-bubble { max-width: 90%; padding: 9px 12px; margin: 0; border-radius: 10px; }
+.message-author,.voice-heading,.voice-actions { display: flex; align-items: center; gap: 8px; }
+.message-author { font-size: 12px; color: #a7c6d4; }
+.message-avatar { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: #25424d; color: #8cf2e5; font-size: 10px; font-weight: 700; }
+.message-bubble.user .message-avatar { background: #305565; color: #d2f5ff; }
+.message-bubble p { font-size: 13px; line-height: 1.5; margin-top: 5px; overflow-wrap: anywhere; }
+.history-archive { border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; background: #101c2b; }
+summary { cursor: pointer; }
+.history-archive > summary,.message-expand > summary { color: #8fcdd0; font-size: 12px; }
+.history-archive > summary span { display: inline-block; padding: 1px 7px; margin-left: 4px; background: #24384b; border-radius: 10px; color: #b9d4e3; }
+.command-form { margin-top: 13px; padding-top: 13px; gap: 8px; }
+.command-form textarea { min-height: 70px; }
+.voice-controls { margin-top: 18px; padding: 12px; border: 1px solid var(--line); border-radius: 11px; background: #101d2c; display: grid; gap: 9px; }
+.voice-heading { color: #c6d8e8; }
+.voice-state { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--muted); font-size: 11px; }
+.voice-state .status-dot { background: #718297; box-shadow: none; }
+.voice-state.is-listening { color: #8beacb; }
+.voice-state.is-listening .status-dot { background: #65e5bd; box-shadow: 0 0 8px #65e5bd70; }
+.voice-actions { flex-wrap: wrap; }
+.voice-actions button { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.voice-actions button[aria-pressed] { touch-action: none; user-select: none; }
+.voice-enabled { border-color: #378d80; background: #173b35; color: #a1f5d9; }
+.voice-language { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.voice-language select { padding: 6px 8px; }
+.voice-note { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+
+.side-nav a { display: flex; align-items: center; gap: 12px; border: 1px solid transparent; border-radius: 8px; color: #a3b3c6; padding: 11px 12px; text-decoration: none; font-weight: 550; }
+.side-nav a:hover { background: #142334; }
+.side-nav a[aria-current] { background: linear-gradient(90deg,#173b46,#122733); color: #8af2e5; border-color: #25525b; box-shadow: inset 3px 0 #65e4d8; }
+.side-nav a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.jarvis-screen { display: grid; gap: 16px; }
+.jarvis-stage { min-height: 440px; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; overflow: hidden; border: 1px solid #285062; border-radius: 20px; background: radial-gradient(ellipse at 50% 42%,#17465888,transparent 54%),linear-gradient(150deg,#112435,#0c1725 75%); padding: 28px 18px; text-align: center; }
+.jarvis-stage::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .17; background-image: linear-gradient(#426f84 1px,transparent 1px),linear-gradient(90deg,#426f84 1px,transparent 1px); background-size: 32px 32px; mask-image: radial-gradient(ellipse,#000,transparent 78%); }
+.stage-caption { position: absolute; top: 19px; left: 21px; display: flex; align-items: center; gap: 8px; color: #82b6c0; font-size: 10px; letter-spacing: .15em; font-weight: 700; }
+.jarvis-orb { width: clamp(190px,27vw,300px); position: relative; margin-top: 5px; }
+.jarvis-orb .core-visual svg { max-height: none; }
+.jarvis-stage h1 { color: #e8fcff; font-size: clamp(25px,3vw,38px); font-weight: 650; letter-spacing: .24em; margin: 1px 0 6px .24em; line-height: 1.2; }
+.stage-status { display: flex; align-items: center; gap: 7px; color: #91e4d7; font-weight: 600; }
+.activity-muted .stage-status,.activity-stopped .stage-status { color: var(--muted); }
+.activity-muted .stage-status .status-dot,.activity-stopped .stage-status .status-dot { background: #74869b; box-shadow: none; }
+.jarvis-stage > p { color: var(--muted); font-size: 13px; margin-top: 6px; }
+.activity-listening .jarvis-orb { animation: listen-pulse 2s ease-in-out infinite; }
+.activity-speaking .jarvis-orb { animation: speak-pulse .65s ease-in-out infinite; }
+.activity-speaking .core-rotate { animation-duration: 12s; }
+.orb-wave { position: absolute; left: 30%; right: 30%; bottom: 6%; display: flex; align-items: center; justify-content: center; gap: 3px; height: 19px; }
+.orb-wave i { display: block; width: 2px; height: 3px; border-radius: 3px; background: #80f2e6; opacity: .5; }
+.activity-speaking .orb-wave i { animation: wave-bar .65s ease-in-out infinite alternate; animation-delay: calc(var(--bar) * -48ms); }
+@keyframes wave-bar { from { height: 3px; } to { height: calc(8px + mod(var(--bar), 5) * 3px); } }
+@keyframes listen-pulse { 50% { filter: drop-shadow(0 0 12px #4ce2d657); } }
+@keyframes speak-pulse { 50% { filter: drop-shadow(0 0 20px #4ce2d69c); } }
+.jarvis-response { border: 1px solid var(--line); border-radius: 14px; padding: 17px 20px; background: var(--surface); }
+.jarvis-response p { margin-top: 9px; color: #acbdd0; font-size: 13px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.voice-main { margin-top: 16px; }
+.voice-dock { position: fixed; right: 18px; bottom: 16px; z-index: 5; width: min(340px,calc(100vw - 32px)); margin: 0; background: #122131; box-shadow: 0 10px 36px #0008; }
+.dock-actions button { flex: 1; justify-content: center; }
+@media (max-width: 760px) {
+    .side-nav a { flex: none; padding: 8px; gap: 6px; font-size: 12px; }
+    .side-nav a svg { width: 16px; height: 16px; }
+    .jarvis-stage { min-height: 355px; }
+    .voice-dock { right: 10px; bottom: 10px; }
+}
+@media (prefers-reduced-motion: reduce) { .jarvis-orb,.orb-wave i { animation: none !important; } }

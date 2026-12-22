@@ -1,6 +1,6 @@
 # Progress
 
-_Updated 2026-12-22. Branch `company-v2`, not committed, not pushed._
+_Updated 2026-12-22. Branch `company-v2`, not pushed. Last commit `cc5a49e`._
 
 ## State
 Milestone 1 is built. Plan: [milestone-1.md](milestone-1.md). Use: [setup.md](setup.md).
@@ -13,7 +13,11 @@ Postgres or Redis, browser run from sign-in to reply **with a stand-in for the m
 Not verified: a real Claude run (not signed in), Codex's read-only sandbox
 inside Docker, the real usage-limit message, the Claude button in the browser.
 
-**Next:** Milestone 3 is built (33 tests; memory screen checked in a browser). JARVIS proposals now wait for a Keep click (security review fix). Emon confirmed keeping a memory works. Emon writes the 30 questions in [memory-questions.md](../evals/memory-questions.md) and runs them over two days; not done yet. Not committed.
+**Next:** Milestone 3 is built (33 tests; memory screen checked in a browser). JARVIS proposals now wait for a Keep click (security review fix). Emon confirmed keeping a memory works. Emon writes the 30 questions in [memory-questions.md](../evals/memory-questions.md) and runs them over two days; not done yet. Committed in `cc5a49e`.
+
+**Milestone 4** is built ([milestone-4.md](milestone-4.md)): gateway, approvals, sandbox, CTO/COO teams. All tests pass. Any JARVIS reply can be read aloud (Emon, 2026-12-22). No real team run yet. Not committed.
+
+**Milestone 5** plan ([milestone-5.md](milestone-5.md)) waits for approval.
 
 **Milestone 2 is left open by Emon (2026-12-22):** voice works, but only line 1 and a greeting were voice-tested; see [voice-commands.md](../evals/voice-commands.md). The task list in JARVIS's prompt is added and tested (25 tests), not committed.
 

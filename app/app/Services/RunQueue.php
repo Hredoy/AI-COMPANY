@@ -64,7 +64,11 @@ class RunQueue
                 $claimed = [
                     'workspace' => $workspace->id, 'id' => $run->id, 'provider' => $run->provider,
                     'profile' => $run->profile, 'prompt' => $run->prompt,
-                    'schema' => $run->kind === 'intake' ? Jarvis::schema() : null,
+                    'schema' => match ($run->kind) {
+                        'intake' => Jarvis::schema(),
+                        'plan', 'step', 'review' => Team::schema($run->kind),
+                        default => null,
+                    },
                 ];
             });
 

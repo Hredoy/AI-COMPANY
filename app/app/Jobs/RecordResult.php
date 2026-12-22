@@ -3,6 +3,9 @@
 namespace App\Jobs;
 
 use App\Models\Run;
+use App\Models\Task;
+use App\Services\Gateway;
+use App\Services\Team;
 use App\Services\Jarvis;
 use App\Services\Tenant;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -15,6 +18,9 @@ class RecordResult implements ShouldQueue
 
     public $tries = 3;
 
+    // Sandbox actions run here. retry_after in compose.yaml must stay above this.
+    public $timeout = 300;
+
     public function __construct(public int $workspaceId, public int $runId)
     {
         $this->afterCommit();
@@ -22,6 +28,21 @@ class RecordResult implements ShouldQueue
 
     public function handle(): void
     {
-        Tenant::run($this->workspaceId, fn () => DB::transaction(fn () => Jarvis::record(Run::findOrFail($this->runId))));
+        Tenant::run($this->workspaceId, function () {
+            $run = Run::findOrFail($this->runId);
+            $team = in_array($run->kind, ['plan', 'step', 'review'], true);
+            DB::transaction(function () use ($run, $team) {
+                // A retry after the recording committed must not record twice.
+                if (Run::lockForUpdate()->findOrFail($run->id)->recorded_at) {
+                    return;
+                }
+                $team ? Team::record($run, Task::findOrFail($run->task_id)) : Jarvis::record($run);
+                $run->update(['recorded_at' => now()]);
+            });
+            Gateway::runQueued($run->task_id);
+            if ($team) {
+                DB::transaction(fn () => Team::advance($run->fresh()));
+            }
+        });
     }
 }

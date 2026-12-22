@@ -29,8 +29,12 @@ Route::prefix('api')->group(function () {
         });
         Route::post('chat', [Company::class, 'chat']);
         Route::post('voice', [Company::class, 'voice']);
+        Route::post('voice/test', [Company::class, 'testSpeech']);
         Route::get('messages/{message}/speech', [Company::class, 'speech']);
         Route::post('tasks/{task}/run', [Company::class, 'run']);
+        Route::post('tasks/{task}/team', [Company::class, 'team']);
+        Route::post('actions/{action}/approve', [Company::class, 'approve']);
+        Route::post('actions/{action}/reject', [Company::class, 'reject']);
         Route::get('runs/{run}/events', [Company::class, 'events']);
         Route::post('runs/{run}/stop', [Company::class, 'stop']);
         Route::post('kill', [Company::class, 'kill']);
@@ -38,3 +42,5 @@ Route::prefix('api')->group(function () {
         Route::post('profiles/{profile}/default', [Company::class, 'makeDefault']);
     });
 });
+
+Route::view('/{page}', 'app')->where('page', 'jarvis|overview|chat|tasks|runs|memory|settings');

@@ -2,18 +2,22 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Action;
 use App\Models\Message;
 use App\Models\Run;
 use App\Models\RunEvent;
 use App\Models\RunProfile;
 use App\Models\Task;
+use App\Models\WorkDocument;
 use App\Models\Workspace;
 use App\Services\Audit;
 use App\Services\Context;
+use App\Services\Gateway;
 use App\Services\Jarvis;
 use App\Services\Memories;
 use App\Services\RunQueue;
 use App\Services\Speech;
+use App\Services\Team;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -27,7 +31,13 @@ class CompanyController extends Controller
             'usage' => ['codex_today' => RunQueue::codexToday(), 'cap' => RunQueue::DAILY_CODEX_CAP],
             'profiles' => RunProfile::orderBy('id')->get(['id', 'name', 'provider', 'is_default']),
             'voice' => Speech::configured(),
+            'piper_voice' => Speech::piperConfigured(),
+            'azure_voice' => Speech::azureConfigured(),
             'pending_memories' => Memories::pending()->count(),
+            // Everything waiting for a click, then the latest of the rest.
+            'actions' => Action::orderByRaw("status = 'waiting' desc")->orderByDesc('id')->limit(30)
+                ->get(['id', 'task_id', 'type', 'level', 'arguments', 'hash', 'reason', 'status', 'result', 'expires_at']),
+            'documents' => WorkDocument::latest('id')->limit(20)->get(['id', 'name', 'content']),
             'messages' => Message::latest('id')->limit(50)->get(['id', 'role', 'source', 'text', 'speech_text', 'task_id'])->reverse()->values(),
             'tasks' => Task::latest('id')->limit(50)->get(),
             'runs' => Run::latest('id')->limit(30)->get([
@@ -41,13 +51,14 @@ class CompanyController extends Controller
         $this->ensureNotKilled($request);
         $data = $request->validate(['text' => ['required', 'string', 'max:8000'], 'profile_id' => ['nullable', 'integer'],
             // Claiming "voice" only ever takes rights away: voice cannot approve.
-            'source' => ['nullable', 'in:typed,voice']]);
+            'source' => ['nullable', 'in:typed,voice'],
+            'speech_language' => ['nullable', 'in:bn-BD,en-US']]);
         $profile = isset($data['profile_id'])
             ? RunProfile::findOrFail($data['profile_id'])
             : RunProfile::where('is_default', true)->firstOrFail();
         abort_if($profile->provider !== 'codex', 422, 'Chat runs on a Codex profile. Start Claude from a task.');
 
-        return response()->json($this->submit($profile, $data['text'], $data['source'] ?? 'typed'), 201);
+        return response()->json($this->submit($profile, $data['text'], $data['source'] ?? 'typed', $data['speech_language'] ?? null), 201);
     }
 
     /** Push-to-talk: the recording is turned into text, then handled like a message. */
@@ -62,30 +73,39 @@ class CompanyController extends Controller
         abort_unless(str_starts_with($wav, 'RIFF'), 422, 'Expected a WAV recording.');
         $profile = RunProfile::where('is_default', true)->firstOrFail();
         $text = Speech::transcribe($wav, $data['language']);
-        $this->submit($profile, $text, 'voice');
+        $this->submit($profile, $text, 'voice', $data['language'] === 'en-US' ? 'en-US' : 'bn-BD');
 
         return response()->json(['transcript' => $text], 201);
     }
 
-    /** Only replies to spoken commands are read aloud. */
+    public function testSpeech(Request $request)
+    {
+        $this->ensureNotKilled($request);
+        $language = $request->validate(['language' => ['required', Rule::in(['bn-BD', 'en-US'])]])['language'];
+        $text = $language === 'bn-BD' ? 'আমি জারভিস। আমি প্রস্তুত।' : 'I am JARVIS. I am ready.';
+
+        return response(Speech::synthesize($text), 200, ['Content-Type' => Speech::mimeType($text)]);
+    }
     public function speech(Request $request, int $message)
     {
         $this->ensureNotKilled($request);
-        $message = Message::where('role', 'jarvis')->where('source', 'voice')->findOrFail($message);
+        $message = Message::where('role', 'jarvis')->findOrFail($message);
 
-        return response(Speech::synthesize($message->speech_text ?: $message->text), 200, ['Content-Type' => 'audio/mpeg']);
+        $text = $message->speech_text ?: $message->text;
+
+        return response(Speech::synthesize($text), 200, ['Content-Type' => Speech::mimeType($text)]);
     }
 
-    private function submit(RunProfile $profile, string $text, string $source): Task
+    private function submit(RunProfile $profile, string $text, string $source, ?string $speechLanguage = null): Task
     {
-        return DB::transaction(function () use ($profile, $text, $source) {
-            $task = Task::latest('id')->where('status', 'needs_info')->first() ?? Task::create([
+        return DB::transaction(function () use ($profile, $text, $source, $speechLanguage) {
+            $task = Task::latest('id')->whereNull('team')->where('status', 'needs_info')->first() ?? Task::create([
                 'workspace_id' => $profile->workspace_id,
                 'title' => mb_strimwidth($text, 0, 80, '…'),
                 'request' => $text,
             ]);
             Message::create(['workspace_id' => $task->workspace_id, 'task_id' => $task->id, 'role' => 'user', 'source' => $source, 'text' => $text]);
-            RunQueue::add($task, $profile, 'intake', Jarvis::prompt($task));
+            RunQueue::add($task, $profile, 'intake', Jarvis::prompt($task, $speechLanguage));
 
             return $task->fresh();
         });
@@ -103,6 +123,7 @@ class CompanyController extends Controller
             DB::select('select pg_advisory_xact_lock(1)');
             $active = Run::whereIn('status', ['queued', 'running']);
             abort_if((clone $active)->where('task_id', $task->id)->exists(), 409, 'This task already has a run.');
+            abort_if($task->parent_id !== null || ($task->team && in_array($task->status, ['queued', 'running'], true)), 409, 'A team is working on this task.');
             abort_if($profile->provider === 'claude' && $active->exists(), 409, 'The runner is busy. Try again when it is free.');
 
             $prompt = "Do this task and answer with the finished result as text.\n\nTask: {$task->request}\n"
@@ -110,6 +131,37 @@ class CompanyController extends Controller
 
             return response()->json(RunQueue::add($task, $profile, 'work', $prompt)->only('id', 'status'), 201);
         });
+    }
+
+    /** Sends a task to the CTO or COO team. Only a click starts one, because it uses several runs. */
+    public function team(Request $request, int $task)
+    {
+        $this->ensureNotKilled($request);
+        $lead = $request->validate(['lead' => ['required', Rule::in(Team::LEADS)]])['lead'];
+        $task = Task::whereNull('parent_id')->findOrFail($task);
+
+        return DB::transaction(function () use ($task, $lead) {
+            DB::select('select pg_advisory_xact_lock(1)');
+            abort_if($task->team !== null, 409, 'This task already has a team.');
+            abort_if(Run::where('task_id', $task->id)->whereIn('status', ['queued', 'running'])->exists(), 409, 'This task already has a run.');
+            $profile = RunProfile::where('is_default', true)->firstOrFail();
+
+            return response()->json(Team::start($task, $lead, $profile)->only('id', 'status'), 201);
+        });
+    }
+
+    public function approve(Request $request, int $action)
+    {
+        $hash = $request->validate(['hash' => ['required', 'string', 'size:64']])['hash'];
+
+        return Gateway::approve($action, $hash)->only('id', 'status', 'result');
+    }
+
+    public function reject(int $action)
+    {
+        Gateway::reject($action);
+
+        return ['ok' => true];
     }
 
     public function events(Request $request, int $run)
@@ -125,7 +177,12 @@ class CompanyController extends Controller
         $run = Run::findOrFail($run);
         if ($run->status === 'queued') {
             $run->update(['status' => 'stopped', 'finished_at' => now()]);
-            Task::whereKey($run->task_id)->update(['status' => 'stopped']);
+            $task = Task::findOrFail($run->task_id);
+            if ($task->team) {
+                Team::halt($task, $task->parent_id ? Task::findOrFail($task->parent_id) : $task, 'stopped');
+            } else {
+                $task->update(['status' => 'stopped']);
+            }
         } elseif ($run->status === 'running') {
             $run->update(['stop_requested' => true]);
         }

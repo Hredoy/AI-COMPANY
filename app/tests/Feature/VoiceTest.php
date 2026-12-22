@@ -16,6 +16,8 @@ class VoiceTest extends TestCase
     {
         parent::setUp();
         config(['services.azure_speech' => ['key' => 'k', 'region' => 'southeastasia', 'endpoint' => null]]);
+        // These tests cover the Azure path; a local Piper service would answer Bangla instead.
+        config(['services.piper_speech.url' => null]);
         Http::preventStrayRequests();
         $this->actingAs($this->owner());
     }
@@ -70,12 +72,16 @@ class VoiceTest extends TestCase
         $this->postJson('/api/chat', ['text' => 'x', 'source' => 'admin'])->assertUnprocessable();
     }
 
-    public function test_a_typed_message_is_not_read_aloud(): void
+    public function test_a_typed_reply_can_also_be_read_aloud(): void
     {
+        $this->azure();
         $this->postJson('/api/chat', ['text' => 'hi'])->assertCreated();
         $this->answer();
         $reply = $this->getJson('/api/state')->json('messages.1.id');
-        $this->getJson("/api/messages/$reply/speech")->assertNotFound();
+        $this->get("/api/messages/$reply/speech")->assertOk()->assertHeader('Content-Type', 'audio/mpeg');
+        // Emon's own message is not a reply.
+        $mine = $this->getJson('/api/state')->json('messages.0.id');
+        $this->getJson("/api/messages/$mine/speech")->assertNotFound();
     }
 
     public function test_silence_wrong_language_or_missing_key_creates_no_task(): void
