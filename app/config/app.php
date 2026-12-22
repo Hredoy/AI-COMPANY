@@ -21,6 +21,8 @@ return [
 
     'skills_dir' => env('SKILLS_DIR', base_path('skills')),
 
+    'evals_dir' => env('EVALS_DIR', base_path('evals')),
+
     'local_timezone' => env('APP_TIMEZONE_LOCAL', 'Asia/Dhaka'),
 
     /*

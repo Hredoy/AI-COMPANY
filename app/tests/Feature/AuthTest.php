@@ -50,6 +50,15 @@ class AuthTest extends TestCase
         $this->postJson('/api/otp', ['otp' => $totp->getCurrentOtp($secret)])->assertStatus(429);
     }
 
+    public function test_every_screen_address_serves_the_app(): void
+    {
+        $this->withoutVite();
+        foreach (['/', '/overview', '/skills', '/approvals', '/memory', '/runs'] as $path) {
+            $this->get($path)->assertOk()->assertViewIs('app');
+        }
+        $this->get('/nothing')->assertNotFound();
+    }
+
     public function test_the_password_step_expires(): void
     {
         $user = $this->owner();

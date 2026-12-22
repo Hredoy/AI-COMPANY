@@ -22,7 +22,7 @@ class MemoryController extends Controller
             'pending' => Memories::pending()->orderBy('id')->get()->map(fn (Memory $m) => [
                 'id' => $m->id, 'content' => $m->content, 'kind' => $m->kind,
                 'said' => Message::find($m->source_message_id)?->text,
-                'replaces' => Memory::find($m->replaces_id)?->content,
+                'replaces' => Memory::whereIn('id', array_filter([$m->replaces_id, $m->merges_id]))->orderBy('id')->pluck('content')->implode(' | ') ?: null,
             ]),
             'memories' => ($request->boolean('old') ? Memory::whereNotNull('approved_at') : Memories::current())
                 ->when($search !== '', fn ($q) => $q->whereRaw("(content || ' ' || coalesce(keywords, '')) ilike ?", ['%'.addcslashes($search, '%_\\').'%']))

@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CompanyController as Company;
 use App\Http\Controllers\MemoryController;
+use App\Http\Controllers\SkillController;
 use App\Http\Middleware\SetWorkspace;
 use Illuminate\Support\Facades\Route;
 
@@ -27,6 +28,13 @@ Route::prefix('api')->group(function () {
             Route::post('documents', 'upload');
             Route::post('documents/delete', 'removeDocument');
         });
+        Route::controller(SkillController::class)->group(function () {
+            Route::get('skills', 'index');
+            Route::post('skills/{skill}/versions', 'store')->whereAlpha('skill');
+            Route::post('skills/{skill}/rollback', 'rollback')->whereAlpha('skill');
+            Route::post('skill-versions/{version}/test', 'test');
+            Route::post('skill-versions/{version}/approve', 'approve');
+        });
         Route::post('chat', [Company::class, 'chat']);
         Route::post('voice', [Company::class, 'voice']);
         Route::post('voice/test', [Company::class, 'testSpeech']);
@@ -43,4 +51,4 @@ Route::prefix('api')->group(function () {
     });
 });
 
-Route::view('/{page}', 'app')->where('page', 'jarvis|overview|chat|tasks|runs|memory|settings');
+Route::view('/{page}', 'app')->where('page', 'jarvis|overview|chat|tasks|runs|approvals|skills|memory|settings');

@@ -140,7 +140,7 @@ class Team
 
     private static function brief(string $lead, Task $root): string
     {
-        return Agent::where('key', $lead)->value('instructions')."\n\n".Skills::core()."\n\n"
+        return Agent::where('key', $lead)->value('instructions')."\n\n".Skills::prompt()."\n\n"
             ."Task: {$root->request}\nGoal: {$root->goal}\nSuccess test: {$root->success_test}\n\n".Context::memory($root->request);
     }
 }

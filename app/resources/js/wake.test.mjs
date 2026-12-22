@@ -4,9 +4,21 @@ import { findWake, WakeCapture } from './wake.js';
 
 test('only standalone wake words activate', () => {
     assert.ok(findWake('Hey JARVIS, check sales'));
+    assert.ok(findWake('Jar vis, check sales'));
+    assert.ok(findWake('Jervis, check sales'));
     assert.ok(findWake('\u099c\u09be\u09b0\u09ad\u09bf\u09b8, hello'));
     assert.equal(findWake('jarvison is here'), null);
     assert.equal(findWake('please check sales'), null);
+});
+
+test('manual activation accepts the next command without a wake word', () => {
+    const capture = new WakeCapture();
+    capture.activate();
+    capture.beginSession();
+    capture.update('check sales');
+    assert.equal(capture.command, 'check sales');
+    capture.reset();
+    assert.equal(capture.active, false);
 });
 
 test('interim results are revised without duplication', () => {

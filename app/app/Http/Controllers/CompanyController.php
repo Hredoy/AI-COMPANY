@@ -13,6 +13,7 @@ use App\Models\Workspace;
 use App\Services\Audit;
 use App\Services\Context;
 use App\Services\Gateway;
+use App\Services\Growth;
 use App\Services\Jarvis;
 use App\Services\Memories;
 use App\Services\RunQueue;
@@ -178,7 +179,9 @@ class CompanyController extends Controller
         if ($run->status === 'queued') {
             $run->update(['status' => 'stopped', 'finished_at' => now()]);
             $task = Task::findOrFail($run->task_id);
-            if ($task->team) {
+            if ($task->team === 'growth') {
+                Growth::record($run, $task);
+            } elseif ($task->team) {
                 Team::halt($task, $task->parent_id ? Task::findOrFail($task->parent_id) : $task, 'stopped');
             } else {
                 $task->update(['status' => 'stopped']);

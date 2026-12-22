@@ -4,9 +4,38 @@
 // open the job folder, signal this loop or change anything outside /tmp.
 const AS_NOBODY = ['setpriv', '--reuid=65534', '--regid=65534', '--clear-groups', '--no-new-privs'];
 
+/** Processes of "nobody" that are still alive (zombies are dead and only wait to be reaped). */
+function survivors(): int
+{
+    $alive = 0;
+    foreach (glob('/proc/[0-9]*/status') as $file) {
+        $status = (string) @file_get_contents($file);
+        $alive += preg_match('/^Uid:\s+65534\s/m', $status) && ! preg_match('/^State:\s+Z/m', $status);
+    }
+
+    return $alive;
+}
+
+/**
+ * Kills every process of the job. Only our effective uid becomes "nobody": real and saved stay root,
+ * so the job can neither stop nor kill this loop while it does so.
+ */
 function kill_job(): void
 {
-    proc_close(proc_open([...AS_NOBODY, 'sh', '-c', 'kill -9 -1 2>/dev/null'], [], $pipes));
+    for ($try = 0; $try < 50; $try++) {
+        if (! posix_seteuid(65534)) {
+            break;
+        }
+        posix_kill(-1, 9);
+        posix_seteuid(0);
+        usleep(20000);
+        if (! survivors()) {
+            return;
+        }
+    }
+    // Something would not die: restart the whole container (compose brings it back).
+    fwrite(STDERR, "could not clear the last job, restarting\n");
+    exit(1);
 }
 
 /**
@@ -37,7 +66,7 @@ function sh(array $command, string $cwd = '/'): array
 function clean(): void
 {
     kill_job();
-    sh([...AS_NOBODY, 'sh', '-c', 'chmod -R u+rwx /tmp/* /tmp/.* /dev/shm/* 2>/dev/null; find /tmp /dev/shm -mindepth 1 -delete 2>/dev/null']);
+    sh([...AS_NOBODY, 'sh', '-c', 'chmod -R u+rwx /tmp/* /tmp/.* /dev/shm/* 2>/dev/null; find /tmp /dev/shm /dev/mqueue -mindepth 1 -delete 2>/dev/null; ipcrm --all 2>/dev/null']);
 }
 
 $run = ['php' => ['php'], 'python' => ['python3'], 'node' => ['node']];

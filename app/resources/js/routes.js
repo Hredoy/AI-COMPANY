@@ -1,4 +1,4 @@
-export const pages = ['Jarvis', 'Overview', 'Chat', 'Tasks', 'Runs', 'Memory', 'Settings'];
+export const pages = ['Jarvis', 'Overview', 'Chat', 'Tasks', 'Runs', 'Approvals', 'Skills', 'Memory', 'Settings'];
 
 export function pageUrl(page, runId = null) {
     const path = page === 'Jarvis' ? '/' : '/'+page.toLowerCase();

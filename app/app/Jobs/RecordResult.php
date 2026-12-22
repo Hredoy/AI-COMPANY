@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Models\Run;
 use App\Models\Task;
 use App\Services\Gateway;
+use App\Services\Growth;
 use App\Services\Team;
 use App\Services\Jarvis;
 use App\Services\Tenant;
@@ -31,12 +32,17 @@ class RecordResult implements ShouldQueue
         Tenant::run($this->workspaceId, function () {
             $run = Run::findOrFail($this->runId);
             $team = in_array($run->kind, ['plan', 'step', 'review'], true);
-            DB::transaction(function () use ($run, $team) {
+            $growth = in_array($run->kind, ['nightly', 'weekly', 'eval'], true);
+            DB::transaction(function () use ($run, $team, $growth) {
                 // A retry after the recording committed must not record twice.
                 if (Run::lockForUpdate()->findOrFail($run->id)->recorded_at) {
                     return;
                 }
-                $team ? Team::record($run, Task::findOrFail($run->task_id)) : Jarvis::record($run);
+                match (true) {
+                    $team => Team::record($run, Task::findOrFail($run->task_id)),
+                    $growth => Growth::record($run, Task::findOrFail($run->task_id)),
+                    default => Jarvis::record($run),
+                };
                 $run->update(['recorded_at' => now()]);
             });
             Gateway::runQueued($run->task_id);

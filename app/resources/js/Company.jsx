@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from './api.js';
 import Approvals from './Approvals.jsx';
 import Login from './Login.jsx';
+import Skills from './Skills.jsx';
 import Memory from './Memory.jsx';
 import Icon from './Icon.jsx';
 import NeuralCore from './NeuralCore.jsx';
@@ -11,7 +12,7 @@ import { pageUrl, readRoute } from './routes.js';
 import { Chat, Tasks, Runs, Settings } from './WorkspaceViews.jsx';
 
 const navigation = [
-    ['Jarvis', 'orbit'], ['Overview', 'grid'], ['Chat', 'chat'], ['Tasks', 'tasks'], ['Runs', 'runs'], ['Approvals', 'layers'],
+    ['Jarvis', 'orbit'], ['Overview', 'grid'], ['Chat', 'chat'], ['Tasks', 'tasks'], ['Runs', 'runs'], ['Approvals', 'layers'], ['Skills', 'bolt'],
     ['Memory', 'memory'], ['Settings', 'settings'],
 ];
 
@@ -31,6 +32,7 @@ export default function Company() {
     const [route, setRoute] = useState(() => readRoute(window.location));
     const { page: tab, runId } = route;
     const [voiceActivity, setVoiceActivity] = useState('idle');
+    const [voiceHeard, setVoiceHeard] = useState('');
     const [draft, setDraft] = useState('');
 
     const load = useCallback(async () => {
@@ -108,15 +110,16 @@ export default function Company() {
                     {state.workspace.killed && <p className="banner" role="alert">Kill switch is on. Nothing will run.</p>}
                     {state.workspace.paused_reason && <p className="banner" role="alert">{state.workspace.paused_reason} <button onClick={() => act('resume')}>Resume</button></p>}
                     {error && <p className="banner" role="alert">{error}</p>}
-                    {tab === 'Jarvis' && <JarvisScreen activity={voiceActivity} state={state} openChat={() => navigate('Chat')}/>}
+                    {tab === 'Jarvis' && <JarvisScreen activity={voiceActivity} heard={voiceHeard} state={state} openChat={() => navigate('Chat')}/>}
                     {tab === 'Overview' && <Overview state={state} navigate={navigate} command={command} openRun={openRun}/>}
                     {tab === 'Chat' && <><PageHeading eyebrow="COMMUNICATION" title="JARVIS console" subtitle="Send a request and follow the conversation."/><Chat state={state} act={act} draft={draft} setDraft={setDraft}/></>}
                     {tab === 'Tasks' && <><PageHeading eyebrow="EXECUTION" title="Task registry" subtitle="Review requests, results and available run profiles."/><div className="view-panel"><Tasks state={state} act={act} openRun={openRun}/></div></>}
                     {tab === 'Runs' && <><PageHeading eyebrow="EXECUTION" title="Run monitor" subtitle="Inspect execution status and live output."/><div className="view-panel"><Runs state={state} act={act} runId={runId} setRunId={setRunId}/></div></>}
                     {tab === 'Approvals' && <><PageHeading eyebrow="PERMISSIONS" title="Approvals" subtitle="Review what agents propose before it happens."/><div className="view-panel"><Approvals state={state} act={act}/></div></>}
+                    {tab === 'Skills' && <><PageHeading eyebrow="GROWTH" title="Skills" subtitle="Versions of how your agents work. Nothing changes without a test and your click."/><div className="view-panel"><Skills state={state}/></div></>}
                     {tab === 'Memory' && <><PageHeading eyebrow="KNOWLEDGE" title="Memory library" subtitle="Manage saved context and reference documents."/><div className="view-panel"><Memory/></div></>}
                     {tab === 'Settings' && <><PageHeading eyebrow="CONFIGURATION" title="Workspace settings" subtitle="Configure the default execution profile."/><div className="view-panel"><Settings state={state} act={act}/></div></>}
-                    <Voice state={state} reload={load} onActivity={setVoiceActivity} compact={tab !== 'Jarvis'}/>
+                    <Voice state={state} reload={load} onActivity={setVoiceActivity} onHeard={setVoiceHeard} compact={tab !== 'Jarvis'}/>
                 </div>
             </main>
         </div>

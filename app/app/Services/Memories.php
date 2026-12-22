@@ -33,10 +33,30 @@ class Memories
     {
         DB::transaction(function () use ($proposal) {
             $replaces = $proposal->replaces_id ? self::current()->find($proposal->replaces_id) : null;
+            if ($proposal->merges_id) {
+                // Both halves must still be current, or the merged sentence could bring back old facts.
+                $other = self::current()->find($proposal->merges_id);
+                abort_unless($replaces && $other, 409, 'One of the merged memories changed. Discard this.');
+                self::supersede($other, $proposal);
+            }
             $proposal->update(['approved_at' => now(), 'pinned' => (bool) $replaces?->pinned]);
             self::supersede($replaces, $proposal);
             Audit::log('memory.approved', ['memory' => $proposal->id, 'replaces' => $replaces?->id]);
         });
+    }
+
+    /** A nightly suggestion to make one memory out of two. It waits for a click like any proposal. */
+    public static function proposeMerge(int $first, int $second, string $content): void
+    {
+        $pair = self::current()->whereKey([$first, $second])->orderBy('id')->get();
+        $waiting = self::pending()->whereIn('replaces_id', [$first, $second])->exists();
+        if (trim($content) === '' || $pair->count() !== 2 || $waiting) {
+            return;
+        }
+        Memory::create([
+            'workspace_id' => Tenant::id(), 'content' => trim($content), 'replaces_id' => $pair[0]->id, 'merges_id' => $pair[1]->id,
+            'kind' => $pair[0]->kind, 'importance' => $pair->max('importance'),
+        ]);
     }
 
     public static function pending(): Builder

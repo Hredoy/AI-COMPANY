@@ -6,15 +6,18 @@ import Icon from './Icon.jsx';
 
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
-export default function Voice({ state, reload, onActivity, compact = false }) {
+export default function Voice({ state, reload, onActivity, onHeard, compact = false }) {
     const [language, setLanguage] = useState(() => localStorage.getItem('speech-language') || 'bn-BD');
     const [enabled, setEnabled] = useState(false);
     const [listening, setListening] = useState(false);
     const [active, setActive] = useState(false);
     const [playing, setPlaying] = useState(false);
     const [expanded, setExpanded] = useState(false);
+    const [heard, setHeard] = useState('');
     const [speakerMuted, setSpeakerMuted] = useState(() => localStorage.getItem('jarvis-speaker-muted') === 'true');
-    const [status, setStatus] = useState('');
+    const [status, setStatus] = useState(() => !window.isSecureContext
+        ? 'Microphone requires HTTPS or localhost.'
+        : !Recognition ? 'Speech recognition is unavailable. Try Chrome or Edge.' : '');
     const session = useRef(null);
     const capture = useRef(new WakeCapture());
     const enabledRef = useRef(false);
@@ -24,6 +27,7 @@ export default function Voice({ state, reload, onActivity, compact = false }) {
     const killed = useRef(state.workspace.killed);
     const mounted = useRef(true);
     const restartTimer = useRef(null);
+    const startTimer = useRef(null);
     const flushTimer = useRef(null);
     const playback = useRef(0);
     const audioRef = useRef(null);
@@ -36,6 +40,7 @@ export default function Voice({ state, reload, onActivity, compact = false }) {
 
     function stopSession() {
         clearTimeout(restartTimer.current);
+        clearTimeout(startTimer.current);
         const current = session.current;
         session.current = null;
         if (current) {
@@ -51,6 +56,7 @@ export default function Voice({ state, reload, onActivity, compact = false }) {
         stopSession();
         clearTimeout(flushTimer.current);
         capture.current.reset();
+        if (mounted.current) setHeard('');
         if (mounted.current) setActive(false);
     }
 
@@ -88,8 +94,15 @@ export default function Voice({ state, reload, onActivity, compact = false }) {
         current.continuous = true;
         current.interimResults = true;
         capture.current.beginSession();
+        current.onstart = () => {
+            if (session.current !== current) return;
+            clearTimeout(startTimer.current);
+            setListening(true);
+            if (!capture.current.active) setStatus('Microphone connected. Say JARVIS.');
+        };
         current.onresult = event => {
             const transcript = Array.from(event.results, result => result[0].transcript.trim()).join(' ');
+            setHeard(transcript.slice(-180));
             const { activated, changed } = capture.current.update(transcript);
             if (!capture.current.active || (!activated && !changed)) return;
             setActive(true);
@@ -105,6 +118,7 @@ export default function Voice({ state, reload, onActivity, compact = false }) {
             }, capture.current.command.trim() ? 2200 : 10000);
         };
         current.onerror = event => {
+            clearTimeout(startTimer.current);
             if (event.error === 'no-speech' || event.error === 'aborted') return;
             setMic(false);
             cancelRecognition();
@@ -114,6 +128,7 @@ export default function Voice({ state, reload, onActivity, compact = false }) {
         };
         current.onend = () => {
             if (session.current !== current) return;
+            clearTimeout(startTimer.current);
             session.current = null;
             setListening(false);
             scheduleStart();
@@ -121,8 +136,13 @@ export default function Voice({ state, reload, onActivity, compact = false }) {
         session.current = current;
         try {
             current.start();
-            setListening(true);
-            if (!capture.current.active) setStatus('Waiting for JARVIS.');
+            if (!capture.current.active) setStatus('Starting microphone…');
+            startTimer.current = setTimeout(() => {
+                if (session.current !== current) return;
+                setMic(false);
+                cancelRecognition();
+                setStatus('Speech service did not start. Check microphone permissions and browser connectivity, then enable the mic again.');
+            }, 10000);
         } catch {
             session.current = null;
             setMic(false);
@@ -131,18 +151,47 @@ export default function Voice({ state, reload, onActivity, compact = false }) {
         }
     }
 
-    function toggleMic() {
+    async function toggleMic() {
         if (enabledRef.current) {
             localStorage.setItem('jarvis-mic-enabled', 'false');
             setMic(false);
             cancelRecognition();
             setStatus('Microphone muted.');
         } else {
+            if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia || !Recognition) {
+                setStatus('Microphone needs HTTPS or localhost and a browser with speech recognition.');
+                return;
+            }
             localStorage.setItem('jarvis-mic-enabled', 'true');
             setMic(true);
-            if (speaking.current) setStatus('Listening resumes after the reply.');
-            else startRecognition();
+            setStatus('Requesting microphone permission…');
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                stream.getTracks().forEach(track => track.stop());
+                if (!enabledRef.current || !mounted.current || killed.current) return;
+                if (speaking.current) setStatus('Listening resumes after the reply.');
+                else startRecognition();
+            } catch (error) {
+                if (!enabledRef.current || !mounted.current) return;
+                setMic(false);
+                setStatus(error.name === 'NotAllowedError'
+                    ? 'Microphone permission denied. Allow it in browser site settings.'
+                    : 'Microphone unavailable ('+error.name+'). Check your audio input device.');
+            }
         }
+    }
+
+    function activateCommand() {
+        if (!enabledRef.current || speaking.current || killed.current) return;
+        cancelRecognition();
+        capture.current.activate();
+        setActive(true);
+        setStatus('Command active. Speak now.');
+        flushTimer.current = setTimeout(() => {
+            if (capture.current.command.trim()) sendCommand();
+            else { cancelRecognition(); setStatus('Command timed out.'); scheduleStart(); }
+        }, 10000);
+        startRecognition();
     }
 
     function quiet() {
@@ -300,6 +349,10 @@ export default function Voice({ state, reload, onActivity, compact = false }) {
         onActivity?.(state.workspace.killed ? 'stopped' : playing ? 'speaking' : active ? 'listening' : listening ? 'waiting' : enabled ? 'ready' : 'muted');
     }, [onActivity, state.workspace.killed, playing, active, listening, enabled]);
 
+    useEffect(() => {
+        onHeard?.(heard);
+    }, [onHeard, heard]);
+
     function toggleSpeaker() {
         const next = !mutedRef.current;
         mutedRef.current = next;
@@ -317,7 +370,7 @@ export default function Voice({ state, reload, onActivity, compact = false }) {
         scheduleStart();
     }
 
-    return <section className={'voice-controls '+(compact ? 'voice-dock' : 'voice-main')} aria-label="Voice controls">
+    return <section id="jarvis-voice-controls" className={'voice-controls '+(compact ? 'voice-dock' : 'voice-main')} aria-label="Voice controls">
         <div className="voice-heading"><Icon name="mic" size={17}/><strong>JARVIS voice</strong>
             <span className={'voice-state '+(listening ? 'is-listening' : '')}><span className="status-dot"/>
                 {playing ? 'Speaking' : active ? 'Command active' : listening ? 'Wake word ready' : enabled ? 'Reconnecting' : 'Mic muted'}
@@ -327,6 +380,7 @@ export default function Voice({ state, reload, onActivity, compact = false }) {
             <button type="button" disabled={!Recognition || state.workspace.killed} aria-pressed={enabled} onClick={toggleMic}>
                 <Icon name="mic" size={16}/>{enabled ? 'Mute mic' : 'Enable mic'}
             </button>
+            {enabled && <button type="button" disabled={playing || active || !listening} onClick={activateCommand}>Start command</button>}
             <button type="button" onClick={toggleSpeaker} aria-pressed={speakerMuted}>{speakerMuted ? 'Unmute JARVIS' : 'Mute JARVIS'}</button>
             {compact && <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>{expanded ? 'Less' : 'Options'}</button>}
         </div>
@@ -342,7 +396,8 @@ export default function Voice({ state, reload, onActivity, compact = false }) {
             <p className="voice-note">Say JARVIS, then your command. A 2.2 second pause sends it. The browser may use an online speech service.</p>
             {!Recognition && <p className="voice-note">Speech recognition is unavailable. Try Chrome or Edge.</p>}\
             <p className="voice-note">{state.piper_voice ? 'Bengali voice uses local Piper.' : state.azure_voice ? 'Voice uses Azure Speech.' : 'Voice uses your browser or installed system voice.'}</p>
-            {status && <p className="voice-note" role="status" dir="auto">{status}</p>}
         </>}
+        {status && <p className="voice-note" role="status" dir="auto">{status}</p>}
+        {heard && (!compact || expanded) && <p className="voice-note" dir="auto">Heard: {heard}</p>}
     </section>;
 }

@@ -44,7 +44,7 @@ class Jarvis
         $history = implode("\n", array_reverse(explode("\n", Context::fit('task', $newest))));
         $last = (string) Message::where('role', 'user')->latest('id')->value('text');
         $memory = Context::memory($last);
-        $skill = Skills::core();
+        $skill = Skills::prompt();
         $documents = WorkDocument::select('name')->distinct()->orderBy('name')->limit(30)->pluck('name')->implode(', ') ?: 'none';
         $actions = Gateway::PROMPT;
         $spoken = Message::where('role', 'user')->latest('id')->value('source') === 'voice'

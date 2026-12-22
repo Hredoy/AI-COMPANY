@@ -17,7 +17,7 @@ inside Docker, the real usage-limit message, the Claude button in the browser.
 
 **Milestone 4** is built ([milestone-4.md](milestone-4.md)): gateway, approvals, sandbox, CTO/COO teams. All tests pass. Any JARVIS reply can be read aloud (Emon, 2026-12-22). No real team run yet. Not committed.
 
-**Milestone 5** plan ([milestone-5.md](milestone-5.md)) waits for approval.
+**Milestone 5** ([milestone-5.md](milestone-5.md)) is built: versioned skills, skill tests, nightly and weekly jobs, Skills screen. Not committed. Still to do: one real skill improved and rolled back with Emon (needs 6 Codex runs); the new job formats are untried with the real model.
 
 **Milestone 2 is left open by Emon (2026-12-22):** voice works, but only line 1 and a greeting were voice-tested; see [voice-commands.md](../evals/voice-commands.md). The task list in JARVIS's prompt is added and tested (25 tests), not committed.
 

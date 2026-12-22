@@ -15,7 +15,7 @@ class RunQueue
 
     private const LIMIT_ERROR = '/usage limit|rate limit|too many requests|\b429\b|quota/i';
 
-    public static function add(Task $task, RunProfile $profile, string $kind, string $prompt): Run
+    public static function add(Task $task, RunProfile $profile, string $kind, string $prompt, ?array $meta = null): Run
     {
         $task->update(['status' => 'queued']);
         Audit::log('run.queued', ['task' => $task->id, 'profile' => $profile->name]);
@@ -23,6 +23,7 @@ class RunQueue
         return Run::create([
             'workspace_id' => $task->workspace_id, 'task_id' => $task->id, 'kind' => $kind,
             'provider' => $profile->provider, 'profile' => $profile->name, 'prompt' => $prompt,
+            'meta' => $meta === null ? null : json_encode($meta),
         ]);
     }
 
@@ -67,6 +68,7 @@ class RunQueue
                     'schema' => match ($run->kind) {
                         'intake' => Jarvis::schema(),
                         'plan', 'step', 'review' => Team::schema($run->kind),
+                        'nightly', 'weekly', 'eval' => Growth::schema($run->kind),
                         default => null,
                     },
                 ];
