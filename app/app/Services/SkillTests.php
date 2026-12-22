@@ -35,7 +35,7 @@ class SkillTests
         foreach (['old' => $old, 'new' => $new] as $side => $version) {
             foreach ($cases as $i => $case) {
                 RunQueue::add($task, $profile, 'eval', "Follow this skill.\n\n{$version->content}\n\nRequest: {$case['request']}",
-                    ['version' => $new->id, 'against' => $old->id, 'side' => $side, 'case' => $i]);
+                    ['version' => $new->id, 'against' => $old->id, 'side' => $side, 'case' => $i] + ($new->skill === 'replies' ? ['model' => 'chat'] : []));
             }
         }
     }

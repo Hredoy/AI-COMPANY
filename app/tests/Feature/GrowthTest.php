@@ -69,6 +69,10 @@ class GrowthTest extends TestCase
         $this->assertSame($original, $this->skill()['active']);
 
         $this->postJson("/api/skill-versions/{$version['id']}/test")->assertOk();
+        // A replies skill is tested on the chat model.
+        $job = $this->runner('claim')->json();
+        $this->assertSame('gpt-6-luna', $job['model']);
+        $this->runner("w/{$job['workspace']}/runs/{$job['id']}/finish", ['ok' => true, 'output' => json_encode(['answer' => $this->improves($job['prompt'])], JSON_UNESCAPED_UNICODE)]);
         $this->answerRuns(fn ($p) => $this->improves($p));
         $this->assertSame('passed', $this->skill()['versions'][0]['test_status']);
         $this->assertSame($original, $this->skill()['active']); // passing is not approving

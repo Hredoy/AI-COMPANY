@@ -117,7 +117,7 @@ class RunQueue
                     'workspace' => $workspace->id, 'id' => $run->id, 'provider' => $run->provider,
                     'profile' => $run->profile, 'prompt' => $run->prompt,
                     'image' => $run->kind === 'computer' ? Cache::get("computer:image:{$run->id}") : null,
-                    'model' => $run->kind === 'intake' && $run->provider === 'codex' ? (config('app.codex_chat_model') ?: null) : null,
+                    'model' => ($run->kind === 'intake' || (json_decode((string) $run->meta, true)['model'] ?? null) === 'chat') && $run->provider === 'codex' ? (config('app.codex_chat_model') ?: null) : null,
                     'schema' => match ($run->kind) {
                         'intake' => Jarvis::schema(),
                         'computer' => Computer::schema(),

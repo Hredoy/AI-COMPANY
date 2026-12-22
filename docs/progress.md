@@ -61,3 +61,8 @@ Built: Legal and Compliance team (compliance researcher, legal researcher), lega
 
 ## Milestone 3 test (2026-12-22)
 Passed with sample facts: 30/30, no outdated answer, run in a throwaway copy. Real facts and a large memory are not tested.
+
+## Milestone 5 real test (2026-12-22)
+Shorter `replies` version 3 passed on the chat model (fixes 1 case, breaks none; version 2 withdrawn for answering English in Bangla). Waits for Emon to click Approve, then Roll back.
+
+Milestone 5 passed (2026-12-22): Emon approved `replies` version 3 on screen; the rollback was run from the server on request (no rollback request from the screen reached the app, cause unknown). Version 1 is active.
