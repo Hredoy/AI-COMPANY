@@ -68,6 +68,8 @@ class MemoryController extends Controller
             while ($older = Memory::whereIn('superseded_by', $ids)->whereNotIn('id', $ids)->pluck('id')->all()) {
                 $ids = [...$ids, ...$older];
             }
+            // A waiting proposal built on a deleted memory would bring its text back.
+            Memories::pending()->where(fn ($q) => $q->whereIn('replaces_id', $ids)->orWhereIn('merges_id', $ids))->delete();
             Memory::whereIn('id', $ids)->delete();
             Audit::log('memory.deleted', ['memories' => $ids]);
         });

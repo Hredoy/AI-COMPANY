@@ -126,11 +126,27 @@ class GrowthTest extends TestCase
             'merges' => [['first' => $a->id, 'second' => $b->id, 'content' => 'Rate is 25 dollars an hour']],
         ])])->assertOk();
 
+        $this->assertSame(0, Tenant::run($this->workspace, fn () => \App\Models\Event::where('content', 'like', '%Talked about rates%')->count()));
+
         $memory = $this->getJson('/api/memory')->json();
         $this->assertCount(2, $memory['memories']); // nothing merged yet
         $this->assertSame('Rate is 25 dollars | Hourly price: 25 USD', $memory['pending'][0]['replaces']);
         $this->postJson("/api/memory/{$memory['pending'][0]['id']}/approve")->assertOk();
         $this->assertSame(['Rate is 25 dollars an hour'], array_column($this->getJson('/api/memory')->json('memories'), 'content'));
+    }
+
+    public function test_deleting_a_memory_drops_the_merge_proposals_that_hold_its_text(): void
+    {
+        [$a, $b] = Tenant::run($this->workspace, function () {
+            $pair = [Memories::save(['kind' => 'fact', 'content' => 'Client pin is 1234']), Memories::save(['kind' => 'fact', 'content' => 'Client is Rahim'])];
+            Memories::proposeMerge($pair[0]->id, $pair[1]->id, 'Client Rahim has pin 1234');
+
+            return $pair;
+        });
+        foreach ([$a, $b] as $deleted) {
+            $this->postJson("/api/memory/{$deleted->id}/delete")->assertOk();
+            $this->assertSame([], $this->getJson('/api/memory')->json('pending'));
+        }
     }
 
     public function test_the_weekly_job_can_only_propose_a_version(): void

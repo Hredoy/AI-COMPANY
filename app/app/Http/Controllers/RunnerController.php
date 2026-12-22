@@ -9,12 +9,14 @@ use App\Services\RunQueue;
 use App\Services\Tenant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Cache;
 
 class RunnerController extends Controller
 {
     public function claim()
     {
         $job = RunQueue::claim();
+        Cache::put('runner:last-seen', now()->timestamp, 120);
 
         return $job ? response()->json($job) : response()->noContent();
     }
@@ -22,6 +24,7 @@ class RunnerController extends Controller
     /** Also the heartbeat: the reply tells the runner whether to stop. */
     public function events(Request $request, int $workspace, int $run)
     {
+        Cache::put('runner:last-seen', now()->timestamp, 120);
         $data = $request->validate(['lines' => ['present', 'array', 'max:500'], 'lines.*' => ['nullable', 'string']]);
 
         return Tenant::run($workspace, function () use ($data, $workspace, $run) {

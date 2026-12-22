@@ -17,6 +17,9 @@ return [
 
     'runner_token' => env('RUNNER_TOKEN'),
 
+    // Codex runs allowed per day; 0 means no cap. A usage limit from Codex still pauses the queue.
+    'codex_daily_cap' => env('CODEX_DAILY_CAP', 0),
+
     'sandbox_dir' => env('SANDBOX_DIR', '/jobs'),
 
     'skills_dir' => env('SKILLS_DIR', base_path('skills')),

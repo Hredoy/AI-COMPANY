@@ -8,10 +8,10 @@ use App\Models\RunProfile;
 use App\Models\Task;
 use App\Models\Workspace;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Cache;
 
 class RunQueue
 {
-    public const DAILY_CODEX_CAP = 20;
 
     private const LIMIT_ERROR = '/usage limit|rate limit|too many requests|\b429\b|quota/i';
 
@@ -27,10 +27,61 @@ class RunQueue
         ]);
     }
 
+    /** The daily cap on Codex runs, or null for none. Emon removed it on 2026-12-22. */
+    public static function dailyCap(): ?int
+    {
+        return (int) config('app.codex_daily_cap') ?: null;
+    }
+
+    public static function capReached(): bool
+    {
+        return self::dailyCap() !== null && self::codexToday() >= self::dailyCap();
+    }
+
     public static function codexToday(): int
     {
         return Run::where('provider', 'codex')
             ->where('started_at', '>=', now(config('app.local_timezone'))->startOfDay()->utc())->count();
+    }
+
+    /** Explain the current queue without changing or resuming any work. */
+    public static function health(Workspace $workspace): array
+    {
+        $seen = Cache::get('runner:last-seen');
+        $online = is_numeric($seen) && now()->timestamp - (int) $seen <= 15;
+        $queued = Run::where('status', 'queued')->count();
+        $blockedCodex = $workspace->paused_reason || self::capReached();
+        $eligible = Run::where('status', 'queued')
+            ->when($blockedCodex, fn ($q) => $q->where('provider', '!=', 'codex'))->exists();
+
+        $busy = false;
+        $stale = false;
+        if ($eligible) {
+            Tenant::eachWorkspace(function () use (&$busy, &$stale) {
+                if (Run::where('status', 'running')->exists()) {
+                    $busy = true;
+                    $stale = $stale || Run::where('status', 'running')
+                        ->where('heartbeat_at', '<', now()->subMinutes(2))->exists();
+                }
+            });
+        }
+
+        [$reason, $detail] = match (true) {
+            $queued === 0 => ['idle', 'No queued runs in this workspace.'],
+            (bool) $workspace->killed => ['stopped', 'The kill switch is on. Release it when you are ready.'],
+            ! $eligible && (bool) $workspace->paused_reason => ['paused', $workspace->paused_reason],
+            ! $eligible => ['daily_limit', 'The daily Codex run cap has been reached.'],
+            ! $online => ['runner_unresponsive', 'No recent runner heartbeat. Check the runner and web container logs.'],
+            $busy && $stale => ['stale_run', 'A running job has a stale heartbeat. Check the scheduler and runner logs.'],
+            $busy => ['busy', 'Another run is using the single execution slot.'],
+            default => ['ready', 'A queued run is eligible for the runner.'],
+        };
+
+        return [
+            'queued' => $queued, 'runner_online' => $online,
+            'runner_last_seen' => is_numeric($seen) ? date(DATE_ATOM, (int) $seen) : null,
+            'reason' => $reason, 'detail' => $detail,
+        ];
     }
 
     /** Hands the oldest queued run to the runner. One run at a time across everything. */
@@ -53,7 +104,7 @@ class RunQueue
                 if ($claimed || $workspace->killed) {
                     return;
                 }
-                $codexBlocked = $workspace->paused_reason || self::codexToday() >= self::DAILY_CODEX_CAP;
+                $codexBlocked = $workspace->paused_reason || self::capReached();
                 $run = Run::where('status', 'queued')
                     ->when($codexBlocked, fn ($q) => $q->where('provider', '!=', 'codex'))
                     ->orderBy('id')->first();

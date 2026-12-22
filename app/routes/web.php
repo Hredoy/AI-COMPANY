@@ -18,6 +18,7 @@ Route::prefix('api')->group(function () {
     Route::middleware(['auth', SetWorkspace::class])->group(function () {
         Route::post('logout', [AuthController::class, 'logout']);
         Route::get('state', [Company::class, 'state']);
+        Route::get('queue/health', [Company::class, 'queueHealth']);
         Route::controller(MemoryController::class)->group(function () {
             Route::get('memory', 'index');
             Route::post('memory', 'store');

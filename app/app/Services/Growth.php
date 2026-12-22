@@ -123,9 +123,7 @@ class Growth
                 Memories::proposeMerge($m['first'], $m['second'], Gateway::clean($m['content'] ?? '', 500));
             }
         }
-        if ($summary !== '') {
-            Event::create(['workspace_id' => $task->workspace_id, 'content' => "Daily summary: $summary"]);
-        }
+        // Shown on the task only. As an event it would reach every later prompt with nobody having read it.
         $task->update(['status' => 'done', 'result' => trim($summary."\n\n".implode("\n", $notes))]);
     }
 }

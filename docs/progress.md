@@ -17,7 +17,9 @@ inside Docker, the real usage-limit message, the Claude button in the browser.
 
 **Milestone 4** is built ([milestone-4.md](milestone-4.md)): gateway, approvals, sandbox, CTO/COO teams. All tests pass. Any JARVIS reply can be read aloud (Emon, 2026-12-22). No real team run yet. Not committed.
 
-**Milestone 5** ([milestone-5.md](milestone-5.md)) is built: versioned skills, skill tests, nightly and weekly jobs, Skills screen. Not committed. Still to do: one real skill improved and rolled back with Emon (needs 6 Codex runs); the new job formats are untried with the real model.
+**Milestone 5** ([milestone-5.md](milestone-5.md)) is built: versioned skills, skill tests, nightly and weekly jobs, Skills screen. Committed in `6c7fe2b`. Still to do: one real skill improved and rolled back with Emon (needs 6 Codex runs); the new job formats are untried with the real model.
+
+**Milestone 6** plan ([milestone-6.md](milestone-6.md)) waits for the first department.
 
 **Milestone 2 is left open by Emon (2026-12-22):** voice works, but only line 1 and a greeting were voice-tested; see [voice-commands.md](../evals/voice-commands.md). The task list in JARVIS's prompt is added and tested (25 tests), not committed.
 
@@ -38,6 +40,6 @@ inside Docker, the real usage-limit message, the Claude button in the browser.
 
 ## Spec (from Emon)
 Laravel 13, React, PostgreSQL (pgvector, pg_trgm), Redis, Horizon, Docker Compose, n8n; Windows + WSL2.
-Codex CLI for background jobs, Claude Code one run per click; isolated runner, no DB access, one job at a time; named profiles, never auto-switched, no employer accounts; cap 20 Codex runs a day.
+Codex CLI for background jobs, Claude Code one run per click; isolated runner, no DB access, one job at a time; named profiles, never auto-switched, no employer accounts; no daily cap on Codex runs (was 20; Emon removed it 2026-12-22, set CO_CODEX_DAILY_CAP to restore).
 Agents: JARVIS, CTO, COO first. Permission levels L0 to L4; approvals are clicks bound to exact arguments; kill switch; RLS on every business table; 127.0.0.1 only; 2FA; encrypted nightly backups.
 Milestones: 1 foundation, 2 voice, 3 memory, 4 workforce, 5 growth, 6 departments, 7 clients. Stop and report after each. No push.

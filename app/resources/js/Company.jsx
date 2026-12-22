@@ -8,6 +8,7 @@ import Icon from './Icon.jsx';
 import NeuralCore from './NeuralCore.jsx';
 import Voice from './Voice.jsx';
 import JarvisScreen from './JarvisScreen.jsx';
+import QueueHealth from './QueueHealth.jsx';
 import { pageUrl, readRoute } from './routes.js';
 import { Chat, Tasks, Runs, Settings } from './WorkspaceViews.jsx';
 
@@ -114,7 +115,7 @@ export default function Company() {
                     {tab === 'Overview' && <Overview state={state} navigate={navigate} command={command} openRun={openRun}/>}
                     {tab === 'Chat' && <><PageHeading eyebrow="COMMUNICATION" title="JARVIS console" subtitle="Send a request and follow the conversation."/><Chat state={state} act={act} draft={draft} setDraft={setDraft}/></>}
                     {tab === 'Tasks' && <><PageHeading eyebrow="EXECUTION" title="Task registry" subtitle="Review requests, results and available run profiles."/><div className="view-panel"><Tasks state={state} act={act} openRun={openRun}/></div></>}
-                    {tab === 'Runs' && <><PageHeading eyebrow="EXECUTION" title="Run monitor" subtitle="Inspect execution status and live output."/><div className="view-panel"><Runs state={state} act={act} runId={runId} setRunId={setRunId}/></div></>}
+                    {tab === 'Runs' && <><PageHeading eyebrow="EXECUTION" title="Run monitor" subtitle="Inspect execution status and live output."/><QueueHealth/><div className="view-panel"><Runs state={state} act={act} runId={runId} setRunId={setRunId}/></div></>}
                     {tab === 'Approvals' && <><PageHeading eyebrow="PERMISSIONS" title="Approvals" subtitle="Review what agents propose before it happens."/><div className="view-panel"><Approvals state={state} act={act}/></div></>}
                     {tab === 'Skills' && <><PageHeading eyebrow="GROWTH" title="Skills" subtitle="Versions of how your agents work. Nothing changes without a test and your click."/><div className="view-panel"><Skills state={state}/></div></>}
                     {tab === 'Memory' && <><PageHeading eyebrow="KNOWLEDGE" title="Memory library" subtitle="Manage saved context and reference documents."/><div className="view-panel"><Memory/></div></>}
@@ -175,6 +176,6 @@ function Overview({ state, navigate, command, openRun }) {
                 <div className="domain-grid">{disciplines.map(d => <button className={'domain '+d.color} key={d.name} onClick={() => command(d.prompt)}><span className="domain-icon"><Icon name={d.icon} size={19}/></span><span className="domain-copy"><strong>{d.name}</strong><small>{d.skills}</small></span></button>)}</div>
             </section>
         </div>
-        <div className="workspace-foot"><span><span className="status-dot"/> Workspace telemetry</span><span>Codex daily usage <b>{state.usage.codex_today} / {state.usage.cap}</b></span></div>
+        <div className="workspace-foot"><span><span className="status-dot"/> Workspace telemetry</span><span>Codex runs today <b>{state.usage.codex_today}{state.usage.cap ? ` / ${state.usage.cap}` : ''}</b></span></div>
     </>;
 }

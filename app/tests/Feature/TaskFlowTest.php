@@ -51,6 +51,20 @@ class TaskFlowTest extends TestCase
         return $this->getJson('/api/state')->assertOk()->json();
     }
 
+    public function test_queue_health_reports_runner_heartbeat_and_waiting_work(): void
+    {
+        $this->chat()->assertCreated();
+        $this->getJson('/api/queue/health')
+            ->assertOk()->assertJsonPath('reason', 'runner_unresponsive')
+            ->assertJsonPath('queued', 1);
+
+        $this->runner('claim')->assertOk();
+        $this->chat('Write another email')->assertCreated();
+        $this->getJson('/api/queue/health')
+            ->assertOk()->assertJsonPath('runner_online', true)
+            ->assertJsonPath('reason', 'busy');
+    }
+
     public function test_a_typed_request_becomes_a_task_runs_and_is_logged(): void
     {
         $this->chat()->assertCreated();
@@ -125,19 +139,20 @@ class TaskFlowTest extends TestCase
         $this->runner('claim')->assertNoContent();
     }
 
-    public function test_only_20_codex_runs_start_in_a_day(): void
+    public function test_a_daily_cap_holds_codex_runs_only_when_one_is_set(): void
     {
+        config(['app.codex_daily_cap' => 20]);
         $this->chat();
         Tenant::run($this->user->workspace_id, function () {
             $task = Task::first();
-            foreach (range(1, RunQueue::DAILY_CODEX_CAP) as $i) {
+            foreach (range(1, 20) as $i) {
                 Run::create(['workspace_id' => $task->workspace_id, 'task_id' => $task->id, 'kind' => 'work',
                     'provider' => 'codex', 'profile' => 'codex', 'prompt' => 'x', 'status' => 'done', 'started_at' => now()]);
             }
         });
         $this->runner('claim')->assertNoContent();
 
-        $this->travel(1)->days();
+        config(['app.codex_daily_cap' => 0]);
         $this->claim();
     }
 

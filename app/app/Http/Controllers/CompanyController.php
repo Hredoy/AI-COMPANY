@@ -25,11 +25,16 @@ use Illuminate\Validation\Rule;
 
 class CompanyController extends Controller
 {
+    public function queueHealth(Request $request)
+    {
+        return RunQueue::health($this->workspace($request));
+    }
+
     public function state(Request $request)
     {
         return [
             'workspace' => $this->workspace($request)->only('name', 'killed', 'paused_reason'),
-            'usage' => ['codex_today' => RunQueue::codexToday(), 'cap' => RunQueue::DAILY_CODEX_CAP],
+            'usage' => ['codex_today' => RunQueue::codexToday(), 'cap' => RunQueue::dailyCap()],
             'profiles' => RunProfile::orderBy('id')->get(['id', 'name', 'provider', 'is_default']),
             'voice' => Speech::configured(),
             'piper_voice' => Speech::piperConfigured(),
