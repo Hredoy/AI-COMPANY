@@ -1,0 +1,27 @@
+<?php
+
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CompanyController as Company;
+use App\Http\Middleware\SetWorkspace;
+use Illuminate\Support\Facades\Route;
+
+Route::view('/', 'app')->name('login');
+
+Route::prefix('api')->group(function () {
+    Route::middleware('throttle:10,1')->group(function () {
+        Route::post('login', [AuthController::class, 'login']);
+        Route::post('otp', [AuthController::class, 'otp']);
+    });
+
+    Route::middleware(['auth', SetWorkspace::class])->group(function () {
+        Route::post('logout', [AuthController::class, 'logout']);
+        Route::get('state', [Company::class, 'state']);
+        Route::post('chat', [Company::class, 'chat']);
+        Route::post('tasks/{task}/run', [Company::class, 'run']);
+        Route::get('runs/{run}/events', [Company::class, 'events']);
+        Route::post('runs/{run}/stop', [Company::class, 'stop']);
+        Route::post('kill', [Company::class, 'kill']);
+        Route::post('resume', [Company::class, 'resume']);
+        Route::post('profiles/{profile}/default', [Company::class, 'makeDefault']);
+    });
+});

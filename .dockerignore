@@ -1,0 +1,9 @@
+*
+!app
+!docker
+app/vendor
+app/node_modules
+app/public/build
+app/.env
+app/storage/logs/*
+app/bootstrap/cache/*.php

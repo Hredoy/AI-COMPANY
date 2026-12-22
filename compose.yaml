@@ -1,0 +1,132 @@
+name: company
+
+x-app: &app
+  image: company-app
+  build: { context: ., dockerfile: docker/app/Dockerfile, target: prod }
+  restart: unless-stopped
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+  networks: [backend]
+  environment: &env
+    APP_NAME: Company
+    APP_ENV: production
+    APP_KEY: ${CO_APP_KEY}
+    APP_URL: http://127.0.0.1:18080
+    APP_TIMEZONE_LOCAL: Asia/Dhaka
+    LOG_CHANNEL: stderr
+    DB_CONNECTION: pgsql
+    DB_HOST: postgres
+    DB_DATABASE: company
+    DB_USERNAME: company_app
+    DB_PASSWORD: ${CO_DB_PASSWORD}
+    REDIS_CLIENT: predis
+    REDIS_HOST: redis
+    REDIS_PASSWORD: ${CO_REDIS_PASSWORD}
+    SESSION_DRIVER: redis
+    CACHE_STORE: redis
+    QUEUE_CONNECTION: redis
+    RUNNER_TOKEN: ${CO_RUNNER_TOKEN}
+
+services:
+  web:
+    <<: *app
+    command: sh -c 'su www-data -s /bin/sh -c "php artisan migrate --force" && php-fpm -D && exec nginx -g "daemon off;"'
+    ports: ["127.0.0.1:18080:80"]
+    networks: [backend, runner]
+    healthcheck:
+      # healthy only once migrations are done and nginx answers
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/up"]
+      interval: 5s
+      retries: 30
+
+  horizon:
+    <<: *app
+    user: www-data
+    command: php artisan horizon
+
+  scheduler:
+    <<: *app
+    user: www-data
+    command: php artisan schedule:work
+
+  test:
+    <<: *app
+    image: company-test
+    build: { context: ., dockerfile: docker/app/Dockerfile, target: test }
+    profiles: [test]
+    restart: "no"
+    command: php artisan test
+    environment:
+      <<: *env
+      APP_ENV: testing
+      DB_DATABASE: company_test
+      SESSION_DRIVER: array
+      CACHE_STORE: array
+      QUEUE_CONNECTION: sync
+
+  runner:
+    build: { context: docker/runner }
+    restart: unless-stopped
+    depends_on:
+      web: { condition: service_healthy }
+    networks: [runner]
+    environment:
+      RUNNER_TOKEN: ${CO_RUNNER_TOKEN}
+      APP_URL: http://web
+    volumes: [profiles:/profiles]
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    networks: [backend]
+    environment:
+      POSTGRES_PASSWORD: ${CO_PG_SUPER_PASSWORD}
+      APP_DB_PASSWORD: ${CO_DB_PASSWORD}
+    volumes:
+      - pg:/var/lib/postgresql/data
+      - ./docker/postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    healthcheck:
+      # over TCP: the temporary server used during first init listens on the socket only
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    networks: [backend]
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    environment:
+      REDIS_PASSWORD: ${CO_REDIS_PASSWORD}
+    volumes: [redis:/data]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep PONG"]
+      interval: 5s
+      retries: 20
+
+  backup:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    networks: [backend]
+    depends_on:
+      web: { condition: service_healthy }
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${CO_PG_SUPER_PASSWORD}
+      BACKUP_KEY: ${CO_BACKUP_KEY}
+      TZ: Asia/Dhaka
+    entrypoint: ["bash", "-c", "while true; do /scripts/backup.sh; sleep 86400; done"]
+    volumes:
+      - ./docker/backup:/scripts:ro
+      - ./backups/company:/backups
+
+networks:
+  backend:
+  runner:
+
+volumes:
+  pg:
+  redis:
+  profiles:

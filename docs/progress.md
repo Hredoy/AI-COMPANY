@@ -1,0 +1,37 @@
+# Progress
+
+_Updated 2026-12-22. Branch `company-v2`, not committed, not pushed._
+
+## State
+Milestone 1 is built. Plan: [milestone-1.md](milestone-1.md). Use: [setup.md](setup.md).
+
+Real Codex run through the app on 2026-12-22: done in 13 s, 10834 tokens in, 90 out.
+
+Verified: 17 app tests (92 assertions), runner checks, restore test, runner cannot reach
+Postgres or Redis, browser run from sign-in to reply **with a stand-in for the model**.
+
+Not verified: a real Claude run (not signed in), Codex's read-only sandbox
+inside Docker, the real usage-limit message, the Claude button in the browser.
+
+**Next:** Emon types one request in the app, reviews Milestone 1. Then Milestone 2 (voice).
+
+## Known limits
+- Live output shows the CLI's raw JSON lines.
+- CTO and COO are records only.
+- The runner can reach the internet and other services this PC exposes to Docker (n8n).
+- `users` and `workspaces` have no row-level security (read before a workspace is known).
+
+## Decisions
+- Start fresh; copy useful parts from the old app (`apps/`, `services/`, `packages/`). Delete nothing without asking.
+- Use the local n8n (compose project `E:\n8nDev\brand-ops`, 127.0.0.1:5678). Not used before Milestone 4.
+
+## Open
+- Three office jobs: needed before Milestone 4.
+- The n8n stack runs internet tunnels; check what they expose before connecting.
+- Is "CODERSTUFF" (old app's design reference) an employer? Until answered, copy no branding or design.
+
+## Spec (from Emon)
+Laravel 13, React, PostgreSQL (pgvector, pg_trgm), Redis, Horizon, Docker Compose, n8n; Windows + WSL2.
+Codex CLI for background jobs, Claude Code one run per click; isolated runner, no DB access, one job at a time; named profiles, never auto-switched, no employer accounts; cap 20 Codex runs a day.
+Agents: JARVIS, CTO, COO first. Permission levels L0 to L4; approvals are clicks bound to exact arguments; kill switch; RLS on every business table; 127.0.0.1 only; 2FA; encrypted nightly backups.
+Milestones: 1 foundation, 2 voice, 3 memory, 4 workforce, 5 growth, 6 departments, 7 clients. Stop and report after each. No push.

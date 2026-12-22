@@ -1,0 +1,17 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Foundation\Auth\User as Authenticatable;
+
+class User extends Authenticatable
+{
+    protected $guarded = [];
+
+    protected $hidden = ['password', 'remember_token', 'mfa_secret'];
+
+    protected function casts(): array
+    {
+        return ['password' => 'hashed', 'mfa_secret' => 'encrypted', 'mfa_enabled' => 'boolean'];
+    }
+}

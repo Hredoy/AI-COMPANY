@@ -1,0 +1,14 @@
+:root { color-scheme: light dark; }
+body { font: 15px/1.5 system-ui, sans-serif; max-width: 60rem; margin: 0 auto; padding: 1rem; }
+header, nav { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+header { justify-content: space-between; }
+[aria-current], [aria-selected='true'] { font-weight: 700; }
+button, input, textarea { font: inherit; padding: .3rem .7rem; }
+textarea { width: 100%; box-sizing: border-box; }
+.login, label { display: grid; gap: .4rem; }
+.login { max-width: 22rem; margin: 10vh auto; gap: 1rem; }
+.danger { background: #b3261e; color: #fff; }
+.banner { border: 1px solid #b3261e; padding: .5rem; }
+.chat p, li p { white-space: pre-wrap; margin-top: 0; }
+table { width: 100%; text-align: left; }
+.terminal { background: #111; color: #ddd; padding: 1rem; max-height: 28rem; overflow: auto; white-space: pre-wrap; }
