@@ -25,7 +25,7 @@ function MessageBubble({ message }) {
     const characters = Array.from(text);
     const long = characters.length > 420;
     return <li className={'message-bubble '+message.role}>
-        <div className="message-author"><span className="message-avatar">{message.role === 'user' ? 'Y' : 'J'}</span><b>{message.role === 'user' ? 'You' : 'JARVIS'}</b></div>
+        <div className="message-author"><span className="message-avatar">{message.role === 'user' ? 'Y' : 'P'}</span><b>{message.role === 'user' ? 'You' : 'Payel'}</b></div>
         <p dir="auto">{long ? characters.slice(0, 420).join('')+'…' : text}</p>
         {long && <details className="message-expand"><summary>Read full message</summary><p dir="auto">{text}</p></details>}
     </li>;
@@ -40,7 +40,7 @@ function ChatHistory({ messages }) {
     useEffect(() => {
         if (viewport.current && atBottom.current) viewport.current.scrollTop = viewport.current.scrollHeight;
     }, [lastId]);
-    if (!messages.length) return <div className="empty-state"><Icon name="orbit" size={30}/><p>Start a conversation with JARVIS.</p></div>;
+    if (!messages.length) return <div className="empty-state"><Icon name="orbit" size={30}/><p>Start a conversation with Payel.</p></div>;
     return <div className="history-scroll" ref={viewport} onScroll={e => {
         const el = e.currentTarget;
         atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;

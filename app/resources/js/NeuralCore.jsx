@@ -8,7 +8,7 @@ export default function NeuralCore() {
         return [150 + Math.cos(a) * r, 150 + Math.sin(a) * r];
     });
     return (
-        <div className="core-visual" aria-label="Illustration of the JARVIS orchestration core">
+        <div className="core-visual" aria-label="Illustration of the Payel orchestration core">
             <svg viewBox="0 0 300 300" role="img" aria-hidden="true">
                 <defs>
                     <radialGradient id="coreGlow"><stop stopColor="#7df9f0" stopOpacity=".65"/><stop offset=".4" stopColor="#22c8db" stopOpacity=".18"/><stop offset="1" stopColor="#22c8db" stopOpacity="0"/></radialGradient>

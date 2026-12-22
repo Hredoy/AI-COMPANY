@@ -1,4 +1,4 @@
-const wakePattern = /(?:^|[^\p{L}\p{M}\p{N}])(?:jar[\s-]*vis(?:h|s)?|jervis|\u099c\u09be\u09b0\u09ad\u09bf\u09b8|\u099c\u09be\u09b0\u09cd\u09ad\u09bf\u09b8|\u099c\u09be\u09b0\u09ad\u09c0\u09b8|\u099c\u09be\u09b0\u09cd\u09ad\u09c0\u09b8|\u099c\u09be\u09b0\u09ad\u09bf\u099c|\u099c\u09be\u09b0\u09cd\u09ad\u09bf\u099c|\u099c\u09be\u09b0\u09ad\u09bf\u09b6|\u099c\u09be\u09b0\u09cd\u09ad\u09bf\u09b6)(?=$|[^\p{L}\p{M}\p{N}])/iu;
+const wakePattern = /(?:^|[^\p{L}\p{M}\p{N}])(?:pa[\s-]*yel|payal|paayel|pael|\u09aa\u09be\u09af\u09bc\u09c7\u09b2|\u09aa\u09be\u09af\u09c7\u09b2|\u09aa\u09be\u09af\u09bc\u09b2)(?=$|[^\p{L}\p{M}\p{N}])/iu;
 
 export function findWake(text) {
     const match = wakePattern.exec(text.normalize('NFC'));

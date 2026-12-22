@@ -52,4 +52,4 @@ Route::prefix('api')->group(function () {
     });
 });
 
-Route::view('/{page}', 'app')->where('page', 'jarvis|overview|chat|tasks|runs|approvals|skills|memory|settings');
+Route::view('/{page}', 'app')->where('page', 'payel|overview|chat|tasks|runs|approvals|skills|memory|settings');

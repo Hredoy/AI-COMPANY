@@ -1,7 +1,7 @@
 # 30 memory questions (Milestone 3 test)
 
 Done when at least 27 are right and none uses an out-of-date answer. Write these with real facts
-about you and your work. First tell JARVIS the facts, then ask the questions in a new message.
+about you and your work. First tell Payel the facts, then ask the questions in a new message.
 Rows 26 to 30 test changes: tell the fact, later tell the new value, then ask.
 
 | # | Fact you tell first | Question | Right answer | Got it? |

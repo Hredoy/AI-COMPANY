@@ -59,7 +59,7 @@ export default function Memory() {
             {data.pending.length > 0 && (
                 <>
                     <h2>Waiting for your OK</h2>
-                    <p>JARVIS proposed these. They are not used until you keep them.</p>
+                    <p>Payel proposed these. They are not used until you keep them.</p>
                     <ul>
                         {data.pending.map((m) => (
                             <li key={m.id}>

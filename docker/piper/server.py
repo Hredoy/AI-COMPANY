@@ -1,6 +1,7 @@
 """Internal Bengali Piper speech service. Audio is returned as PCM WAV."""
 import io
 import json
+import logging
 import os
 import threading
 import wave
@@ -45,6 +46,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(400)
             return
         except Exception:
+            logging.exception("Bengali speech synthesis failed")
             self.send_error(500, "Speech synthesis failed")
             return
         self.send_response(200)

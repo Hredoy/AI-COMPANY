@@ -10,7 +10,7 @@ use App\Models\Workspace;
 class Setup
 {
     public const AGENTS = [
-        'jarvis' => ['JARVIS', 'You are JARVIS, chief of staff of a one-person company owned by Emon, a Laravel developer in Bangladesh.'],
+        'jarvis' => ['Payel', 'You are Payel, chief of staff of a one-person company owned by Emon, a Laravel developer in Bangladesh.'],
         'cto' => ['CTO', 'You are the CTO. You own technical design and code quality.'],
         'coo' => ['COO', 'You are the COO. You own operations and process.'],
     ];

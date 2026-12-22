@@ -40,7 +40,7 @@ class Jarvis
         $instructions = Agent::where('key', 'jarvis')->value('instructions');
         // Newest first while fitting, so the oldest lines are the ones dropped.
         $newest = Message::latest('id')->limit(10)->get()
-            ->map(fn (Message $m) => ($m->role === 'user' ? 'Emon' : 'JARVIS').': '.$m->text);
+            ->map(fn (Message $m) => ($m->role === 'user' ? 'Emon' : 'Payel').': '.$m->text);
         $history = implode("\n", array_reverse(explode("\n", Context::fit('task', $newest))));
         $last = (string) Message::where('role', 'user')->latest('id')->value('text');
         $memory = Context::memory($last);
@@ -50,7 +50,7 @@ class Jarvis
         $spoken = Message::where('role', 'user')->latest('id')->value('source') === 'voice'
             ? "Emon spoke the last message. Speech recognition may have misheard words.\n        " : '';
         $voiceLanguage = $speechLanguage === 'bn-BD'
-            ? 'Write speech_text in natural Bengali script, translating the spoken summary into Bengali even if the display answer is English.'
+            ? 'IMPORTANT: speech_text MUST be written in Bengali Unicode script. Translate the complete spoken answer into natural Bangla even when the request or display_text is English. Never use Roman Banglish for speech_text. Include any question in Bengali in speech_text.'
             : ($speechLanguage === 'en-US' ? 'Write speech_text in English.' : '');
         $today = now(config('app.local_timezone'))->toDateString();
 

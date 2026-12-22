@@ -88,7 +88,7 @@ class CompanyController extends Controller
     {
         $this->ensureNotKilled($request);
         $language = $request->validate(['language' => ['required', Rule::in(['bn-BD', 'en-US'])]])['language'];
-        $text = $language === 'bn-BD' ? 'আমি জারভিস। আমি প্রস্তুত।' : 'I am JARVIS. I am ready.';
+        $text = $language === 'bn-BD' ? 'আমি পায়েল। আমি প্রস্তুত।' : 'I am Payel. I am ready.';
 
         return response(Speech::synthesize($text), 200, ['Content-Type' => Speech::mimeType($text)]);
     }
@@ -98,6 +98,9 @@ class CompanyController extends Controller
         $message = Message::where('role', 'jarvis')->findOrFail($message);
 
         $text = $message->speech_text ?: $message->text;
+        if (! preg_match('/\\p{Bengali}/u', $text) && preg_match('/\\p{Bengali}/u', $message->text)) {
+            $text = $message->text;
+        }
 
         return response(Speech::synthesize($text), 200, ['Content-Type' => Speech::mimeType($text)]);
     }

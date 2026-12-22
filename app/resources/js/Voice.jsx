@@ -6,6 +6,19 @@ import Icon from './Icon.jsx';
 
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
+// A short silent WAV lets the browser unlock the same player used for replies.
+function silentWav() {
+    const bytes = new Uint8Array(2044);
+    const view = new DataView(bytes.buffer);
+    const tag = (offset, value) => [...value].forEach((c, i) => bytes[offset + i] = c.charCodeAt(0));
+    tag(0, 'RIFF'); view.setUint32(4, bytes.length - 8, true); tag(8, 'WAVE');
+    tag(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true); view.setUint32(24, 8000, true);
+    view.setUint32(28, 16000, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+    tag(36, 'data'); view.setUint32(40, bytes.length - 44, true);
+    return 'data:audio/wav;base64,' + btoa(String.fromCharCode(...bytes));
+}
+
 export default function Voice({ state, reload, onActivity, onHeard, compact = false }) {
     const [language, setLanguage] = useState(() => localStorage.getItem('speech-language') || 'bn-BD');
     const [enabled, setEnabled] = useState(false);
@@ -31,6 +44,8 @@ export default function Voice({ state, reload, onActivity, onHeard, compact = fa
     const flushTimer = useRef(null);
     const playback = useRef(0);
     const audioRef = useRef(null);
+    const player = useRef(null);
+    const audioUnlocked = useRef(false);
     const reloadRef = useRef(reload);
     const reply = [...state.messages].reverse().find(m => m.role === 'jarvis');
     const spoken = useRef(reply?.id ?? 0);
@@ -81,7 +96,7 @@ export default function Voice({ state, reload, onActivity, onHeard, compact = fa
         try {
             await api('chat', { text, source: 'voice', speech_language: languageRef.current === 'en-US' ? 'en-US' : 'bn-BD' });
             await reloadRef.current();
-            if (mounted.current && !capture.current.active) setStatus('Command sent. Waiting for JARVIS.');
+            if (mounted.current && !capture.current.active) setStatus('Command sent. Waiting for Payel.');
         } catch (e) {
             if (mounted.current) setStatus(e.message+' · '+text);
         }
@@ -98,7 +113,7 @@ export default function Voice({ state, reload, onActivity, onHeard, compact = fa
             if (session.current !== current) return;
             clearTimeout(startTimer.current);
             setListening(true);
-            if (!capture.current.active) setStatus('Microphone connected. Say JARVIS.');
+            if (!capture.current.active) setStatus('Microphone connected. Say Payel.');
         };
         current.onresult = event => {
             const transcript = Array.from(event.results, result => result[0].transcript.trim()).join(' ');
@@ -112,7 +127,7 @@ export default function Voice({ state, reload, onActivity, onHeard, compact = fa
                 if (capture.current.command.trim()) sendCommand();
                 else {
                     cancelRecognition();
-                    setStatus('Wake word timed out. Say JARVIS again.');
+                    setStatus('Wake word timed out. Say Payel again.');
                     scheduleStart();
                 }
             }, capture.current.command.trim() ? 2200 : 10000);
@@ -199,6 +214,7 @@ export default function Voice({ state, reload, onActivity, onHeard, compact = fa
         if (audioRef.current) {
             const { audio, url } = audioRef.current;
             audioRef.current = null;
+            audio.onended = audio.onerror = null;
             audio.pause();
             URL.revokeObjectURL(url);
         }
@@ -211,7 +227,9 @@ export default function Voice({ state, reload, onActivity, onHeard, compact = fa
     async function play(message) {
         if (!message) return;
         quiet();
-        const text = message.speech_text || message.text;
+        const spokenText = message.speech_text || message.text;
+        const text = !/\p{Script=Bengali}/u.test(spokenText) && /\p{Script=Bengali}/u.test(message.text)
+            ? message.text : spokenText;
 
         speaking.current = true;
         cancelRecognition();
@@ -239,11 +257,16 @@ export default function Voice({ state, reload, onActivity, onHeard, compact = fa
                         body: JSON.stringify({ language })
                     })
                     : await fetch('/api/messages/'+message.id+'/speech');
-                if (!res.ok) throw new Error('Speech service unavailable');
+                if (!res.ok) {
+                    const error = await res.json().catch(() => ({}));
+                    throw new Error(error.message || 'Speech service failed ('+res.status+').');
+                }
                 const blob = await res.blob();
                 if (id !== playback.current || !mounted.current) return;
                 const url = URL.createObjectURL(blob);
-                const audio = new Audio(url);
+                const audio = player.current || (player.current = new Audio());
+                audio.src = url;
+                audio.volume = 1;
                 audioRef.current = { audio, url };
                 audio.onended = finish;
                 audio.onerror = () => {
@@ -253,15 +276,21 @@ export default function Voice({ state, reload, onActivity, onHeard, compact = fa
                 await audio.play();
                 if (id === playback.current) setStatus('Speaking reply.');
                 return;
-            } catch {
+            } catch (error) {
                 if (id !== playback.current || !mounted.current) return;
                 if (audioRef.current) {
+                    audioRef.current.audio.onended = audioRef.current.audio.onerror = null;
                     audioRef.current.audio.pause();
                     URL.revokeObjectURL(audioRef.current.url);
                     audioRef.current = null;
                 }
+                if (error.name === 'NotAllowedError') {
+                    setStatus('Browser blocked audio. Press Play last reply to allow playback.');
+                    finish();
+                    return;
+                }
                 if (bengali && state.piper_voice) {
-                    setStatus('Local Bengali voice or playback failed. Check the Piper service and try Test voice.');
+                    setStatus('Bengali voice failed: '+error.message+' Try Test voice.');
                     finish();
                     return;
                 }
@@ -322,6 +351,17 @@ export default function Voice({ state, reload, onActivity, onHeard, compact = fa
     useEffect(() => {
         mounted.current = true;
         window.speechSynthesis?.getVoices();
+        const unlock = () => {
+            if (audioUnlocked.current || speaking.current) return;
+            const audio = player.current || (player.current = new Audio());
+            audio.src = silentWav();
+            audio.play().then(() => {
+                audioUnlocked.current = true;
+                if (!speaking.current) audio.pause();
+            }).catch(() => {});
+        };
+        window.addEventListener('pointerdown', unlock, true);
+        window.addEventListener('keydown', unlock, true);
         let valid = true;
         if (Recognition && navigator.permissions?.query && localStorage.getItem('jarvis-mic-enabled') !== 'false') {
             navigator.permissions.query({ name: 'microphone' }).then(permission => {
@@ -331,6 +371,8 @@ export default function Voice({ state, reload, onActivity, onHeard, compact = fa
             }).catch(() => {});
         }
         return () => {
+            window.removeEventListener('pointerdown', unlock, true);
+            window.removeEventListener('keydown', unlock, true);
             valid = false;
             mounted.current = false;
             enabledRef.current = false;
@@ -371,7 +413,7 @@ export default function Voice({ state, reload, onActivity, onHeard, compact = fa
     }
 
     return <section id="jarvis-voice-controls" className={'voice-controls '+(compact ? 'voice-dock' : 'voice-main')} aria-label="Voice controls">
-        <div className="voice-heading"><Icon name="mic" size={17}/><strong>JARVIS voice</strong>
+        <div className="voice-heading"><Icon name="mic" size={17}/><strong>Payel voice</strong>
             <span className={'voice-state '+(listening ? 'is-listening' : '')}><span className="status-dot"/>
                 {playing ? 'Speaking' : active ? 'Command active' : listening ? 'Wake word ready' : enabled ? 'Reconnecting' : 'Mic muted'}
             </span>
@@ -381,7 +423,7 @@ export default function Voice({ state, reload, onActivity, onHeard, compact = fa
                 <Icon name="mic" size={16}/>{enabled ? 'Mute mic' : 'Enable mic'}
             </button>
             {enabled && <button type="button" disabled={playing || active || !listening} onClick={activateCommand}>Start command</button>}
-            <button type="button" onClick={toggleSpeaker} aria-pressed={speakerMuted}>{speakerMuted ? 'Unmute JARVIS' : 'Mute JARVIS'}</button>
+            <button type="button" onClick={toggleSpeaker} aria-pressed={speakerMuted}>{speakerMuted ? 'Unmute Payel' : 'Mute Payel'}</button>
             {compact && <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>{expanded ? 'Less' : 'Options'}</button>}
         </div>
         {(!compact || expanded) && <>
@@ -389,11 +431,11 @@ export default function Voice({ state, reload, onActivity, onHeard, compact = fa
                 <label className="voice-language">Language<select value={language} onChange={changeLanguage}>
                     <option value="bn-BD">{'\u09ac\u09be\u0982\u09b2\u09be / Banglish'}</option><option value="en-US">English</option>
                 </select></label>
-                <button type="button" disabled={state.workspace.killed} onClick={() => play({ test: true, text: language === 'bn-BD' ? '\u0986\u09ae\u09bf \u099c\u09be\u09b0\u09ad\u09bf\u09b8\u0964 \u0986\u09ae\u09bf \u09aa\u09cd\u09b0\u09b8\u09cd\u09a4\u09c1\u09a4\u0964' : 'I am JARVIS. I am ready.' })}>Test voice</button>
+                <button type="button" disabled={state.workspace.killed} onClick={() => play({ test: true, text: language === 'bn-BD' ? '\u0986\u09ae\u09bf \u09aa\u09be\u09af\u09bc\u09c7\u09b2\u0964 \u0986\u09ae\u09bf \u09aa\u09cd\u09b0\u09b8\u09cd\u09a4\u09c1\u09a4\u0964' : 'I am Payel. I am ready.' })}>Test voice</button>
                 {reply && !playing && <button type="button" onClick={() => play(reply)}>Play last reply</button>}
                 {playing && <button type="button" onClick={quiet}>Stop audio</button>}
             </div>
-            <p className="voice-note">Say JARVIS, then your command. A 2.2 second pause sends it. The browser may use an online speech service.</p>
+            <p className="voice-note">Say Payel, then your command. A 2.2 second pause sends it. The browser may use an online speech service.</p>
             {!Recognition && <p className="voice-note">Speech recognition is unavailable. Try Chrome or Edge.</p>}\
             <p className="voice-note">{state.piper_voice ? 'Bengali voice uses local Piper.' : state.azure_voice ? 'Voice uses Azure Speech.' : 'Voice uses your browser or installed system voice.'}</p>
         </>}
