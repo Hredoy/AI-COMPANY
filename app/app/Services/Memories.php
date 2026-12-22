@@ -14,7 +14,7 @@ class Memories
 {
     public const KINDS = ['identity', 'fact', 'preference'];
 
-    public const DEPARTMENTS = ['finance'];
+    public const DEPARTMENTS = ['finance', 'marketing'];
 
     private const STOP_WORDS = ['the', 'and', 'for', 'what', 'who', 'how', 'when', 'where', 'which', 'are', 'you', 'can', 'our', 'was', 'does', 'with', 'this', 'that', 'আমার', 'আমি', 'কি', 'কী', 'এই', 'একটা'];
 

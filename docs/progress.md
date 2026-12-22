@@ -49,3 +49,6 @@ Built: `helper/helper.py`, Computer screen, `/helper` API. One real step on a te
 
 ## Milestone 6: finance (2026-12-22)
 Built: CFO team (bookkeeper, finance analyst), finance skill, finance-only memory, totals must come from code. One real made-up invoice was correct (2700 taka). Done when three of Emon's own requests are right. Marketing, sales and legal not started. Not committed.
+
+## Milestone 6: marketing (2026-12-22)
+Built: CMO team (content writer, designer, marketing strategist), marketing skill and memory. Drafts only; nothing is published. Sales and legal not started. Finance still waits for three real requests. Not committed.

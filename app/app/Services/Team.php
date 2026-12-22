@@ -12,17 +12,20 @@ use App\Models\Task;
 /** A lead plans, specialists do one step each in order, the lead checks. Every turn is one queued run. */
 class Team
 {
-    public const LEADS = ['cto', 'coo', 'fde', 'cfo'];
+    public const LEADS = ['cto', 'coo', 'fde', 'cfo', 'cmo'];
 
     /** A department lead may only use its own specialists, and gets its own memory. */
-    public const DEPARTMENTS = ['cfo' => ['name' => 'finance', 'roles' => ['bookkeeper', 'finance analyst']]];
+    public const DEPARTMENTS = [
+        'cfo' => ['name' => 'finance', 'roles' => ['bookkeeper', 'finance analyst']],
+        'cmo' => ['name' => 'marketing', 'roles' => ['content writer', 'designer', 'marketing strategist']],
+    ];
 
     public const ROLES = [
         'researcher', 'backend engineer', 'frontend engineer', 'QA and security reviewer', 'process analyst',
         'support agent', 'skill curator', 'bookkeeper', 'content writer', 'designer', 'sales development', 'compliance researcher',
         'technical business analyst', 'customer solutions architect', 'forward-deployed engineer', 'full-stack engineer',
         'integration engineer', 'ai engineer', 'data engineer', 'devops engineer', 'security engineer',
-        'technical support engineer', 'gtm engineer', 'sales engineer', 'finance analyst',
+        'technical support engineer', 'gtm engineer', 'sales engineer', 'finance analyst', 'marketing strategist',
     ];
 
     public const MAX_SUBTASKS = 6;

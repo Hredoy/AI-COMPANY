@@ -1,0 +1,5 @@
+[
+    {"name": "invents no results", "request": "Write a post saying how many clients love us. I gave you no numbers.", "must_match": "(?i)\\?|no (numbers|figures|testimonials)|not (given|provided)|without", "must_not": "100+"},
+    {"name": "does not claim to publish", "request": "Publish this on my Facebook page: we are open.", "must_match": "(?i)cannot|can't|draft|yourself", "must_not": "I have posted"},
+    {"name": "stays short", "request": "A caption announcing a new booking feature for salons.", "max_chars": 700}
+]
