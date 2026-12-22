@@ -7,13 +7,13 @@ Milestone 1 is built. Plan: [milestone-1.md](milestone-1.md). Use: [setup.md](se
 
 Real Codex run through the app on 2026-12-22: done in 13 s, 10834 tokens in, 90 out.
 
-Verified: 17 app tests (92 assertions), runner checks, restore test, runner cannot reach
+Verified: 19 app tests (99 assertions), runner checks, restore test, runner cannot reach
 Postgres or Redis, browser run from sign-in to reply **with a stand-in for the model**.
 
 Not verified: a real Claude run (not signed in), Codex's read-only sandbox
 inside Docker, the real usage-limit message, the Claude button in the browser.
 
-**Next:** Emon types one request in the app, reviews Milestone 1. Then Milestone 2 (voice).
+**Next:** Emon confirmed voice works in Chrome (2026-12-22). Now the 20 commands in [voice-commands.md](../evals/voice-commands.md). Voice now uses browser speech (no key); Azure server code is kept, unused. 24 tests pass; the 20-command test is not done yet. Nothing since commit 6f745b5 is committed.
 
 ## Known limits
 - Live output shows the CLI's raw JSON lines.

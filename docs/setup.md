@@ -24,3 +24,11 @@ A backup is written when the `backup` container starts and every 24 hours after 
 
 Compose warns about two config files because the old `docker-compose.yml` is still here.
 It uses `compose.yaml`.
+
+## Voice
+
+Open the app in **Google Chrome**, pick a language on the Chat screen and hold "Hold to talk".
+No key or account. Chrome sends the audio to Google to recognise it. Spoken replies use the voices
+your browser and Windows have; without a Bangla voice, Bangla replies stay as text.
+
+The server also has an unused Azure Speech path (`AZURE_SPEECH_*`), kept for later.

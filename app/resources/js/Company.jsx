@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from './api.js';
 import Login from './Login.jsx';
 import Terminal from './Terminal.jsx';
+import Voice from './Voice.jsx';
 
 export default function App() {
     const [state, setState] = useState(null);
@@ -68,7 +69,7 @@ export default function App() {
             )}
             {error && <p className="banner" role="alert">{error}</p>}
 
-            {tab === 'Chat' && <Chat state={state} act={act} />}
+            {tab === 'Chat' && <Chat state={state} act={act} reload={load} />}
             {tab === 'Tasks' && <Tasks state={state} act={act} openRun={openRun} />}
             {tab === 'Runs' && <Runs state={state} act={act} runId={runId} setRunId={setRunId} />}
             {tab === 'Settings' && <Settings state={state} act={act} />}
@@ -76,7 +77,7 @@ export default function App() {
     );
 }
 
-function Chat({ state, act }) {
+function Chat({ state, act, reload }) {
     const [text, setText] = useState('');
     const send = async (event) => {
         event.preventDefault();
@@ -90,6 +91,7 @@ function Chat({ state, act }) {
                     <li key={m.id} className={m.role}><b>{m.role === 'user' ? 'You' : 'JARVIS'}</b><p dir="auto">{m.text}</p></li>
                 ))}
             </ol>
+            <Voice state={state} reload={reload} />
             <form onSubmit={send}>
                 <label htmlFor="request">Tell JARVIS what you need</label>
                 <textarea id="request" rows="3" value={text} onChange={(e) => setText(e.target.value)} required maxLength="8000" />

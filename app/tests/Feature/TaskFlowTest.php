@@ -41,7 +41,7 @@ class TaskFlowTest extends TestCase
     private function answer(array $over = []): string
     {
         return json_encode($over + [
-            'reply' => 'Here it is.', 'title' => 'Welcome email', 'goal' => 'Greet', 'success_test' => 'One draft',
+            'display_text' => 'Here it is.', 'speech_text' => 'Here it is.', 'title' => 'Welcome email', 'goal' => 'Greet', 'success_test' => 'One draft',
             'priority' => 'normal', 'deadline' => null, 'category' => 'writing', 'question' => null,
         ]);
     }

@@ -11,8 +11,10 @@ use App\Models\Workspace;
 use App\Services\Audit;
 use App\Services\Jarvis;
 use App\Services\RunQueue;
+use App\Services\Speech;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class CompanyController extends Controller
 {
@@ -22,7 +24,8 @@ class CompanyController extends Controller
             'workspace' => $this->workspace($request)->only('name', 'killed', 'paused_reason'),
             'usage' => ['codex_today' => RunQueue::codexToday(), 'cap' => RunQueue::DAILY_CODEX_CAP],
             'profiles' => RunProfile::orderBy('id')->get(['id', 'name', 'provider', 'is_default']),
-            'messages' => Message::latest('id')->limit(50)->get(['id', 'role', 'text', 'task_id'])->reverse()->values(),
+            'voice' => Speech::configured(),
+            'messages' => Message::latest('id')->limit(50)->get(['id', 'role', 'source', 'text', 'speech_text', 'task_id'])->reverse()->values(),
             'tasks' => Task::latest('id')->limit(50)->get(),
             'runs' => Run::latest('id')->limit(30)->get([
                 'id', 'task_id', 'profile', 'provider', 'status', 'error', 'tokens_in', 'tokens_out', 'started_at', 'finished_at',
@@ -33,22 +36,55 @@ class CompanyController extends Controller
     public function chat(Request $request)
     {
         $this->ensureNotKilled($request);
-        $data = $request->validate(['text' => ['required', 'string', 'max:8000'], 'profile_id' => ['nullable', 'integer']]);
+        $data = $request->validate(['text' => ['required', 'string', 'max:8000'], 'profile_id' => ['nullable', 'integer'],
+            // Claiming "voice" only ever takes rights away: voice cannot approve.
+            'source' => ['nullable', 'in:typed,voice']]);
         $profile = isset($data['profile_id'])
             ? RunProfile::findOrFail($data['profile_id'])
             : RunProfile::where('is_default', true)->firstOrFail();
         abort_if($profile->provider !== 'codex', 422, 'Chat runs on a Codex profile. Start Claude from a task.');
 
-        return DB::transaction(function () use ($data, $profile) {
+        return response()->json($this->submit($profile, $data['text'], $data['source'] ?? 'typed'), 201);
+    }
+
+    /** Push-to-talk: the recording is turned into text, then handled like a message. */
+    public function voice(Request $request)
+    {
+        $this->ensureNotKilled($request);
+        $data = $request->validate([
+            'audio' => ['required', 'file', 'max:2048'],
+            'language' => ['required', Rule::in(Speech::LANGUAGES)],
+        ]);
+        $wav = $request->file('audio')->get();
+        abort_unless(str_starts_with($wav, 'RIFF'), 422, 'Expected a WAV recording.');
+        $profile = RunProfile::where('is_default', true)->firstOrFail();
+        $text = Speech::transcribe($wav, $data['language']);
+        $this->submit($profile, $text, 'voice');
+
+        return response()->json(['transcript' => $text], 201);
+    }
+
+    /** Only replies to spoken commands are read aloud. */
+    public function speech(Request $request, int $message)
+    {
+        $this->ensureNotKilled($request);
+        $message = Message::where('role', 'jarvis')->where('source', 'voice')->findOrFail($message);
+
+        return response(Speech::synthesize($message->speech_text ?: $message->text), 200, ['Content-Type' => 'audio/mpeg']);
+    }
+
+    private function submit(RunProfile $profile, string $text, string $source): Task
+    {
+        return DB::transaction(function () use ($profile, $text, $source) {
             $task = Task::latest('id')->where('status', 'needs_info')->first() ?? Task::create([
                 'workspace_id' => $profile->workspace_id,
-                'title' => mb_strimwidth($data['text'], 0, 80, '…'),
-                'request' => $data['text'],
+                'title' => mb_strimwidth($text, 0, 80, '…'),
+                'request' => $text,
             ]);
-            Message::create(['workspace_id' => $task->workspace_id, 'task_id' => $task->id, 'role' => 'user', 'text' => $data['text']]);
+            Message::create(['workspace_id' => $task->workspace_id, 'task_id' => $task->id, 'role' => 'user', 'source' => $source, 'text' => $text]);
             RunQueue::add($task, $profile, 'intake', Jarvis::prompt());
 
-            return response()->json($task->fresh(), 201);
+            return $task->fresh();
         });
     }
 

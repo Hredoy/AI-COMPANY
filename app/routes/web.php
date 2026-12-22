@@ -17,6 +17,8 @@ Route::prefix('api')->group(function () {
         Route::post('logout', [AuthController::class, 'logout']);
         Route::get('state', [Company::class, 'state']);
         Route::post('chat', [Company::class, 'chat']);
+        Route::post('voice', [Company::class, 'voice']);
+        Route::get('messages/{message}/speech', [Company::class, 'speech']);
         Route::post('tasks/{task}/run', [Company::class, 'run']);
         Route::get('runs/{run}/events', [Company::class, 'events']);
         Route::post('runs/{run}/stop', [Company::class, 'stop']);

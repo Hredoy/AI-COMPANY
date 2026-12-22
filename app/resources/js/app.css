@@ -12,3 +12,5 @@ textarea { width: 100%; box-sizing: border-box; }
 .chat p, li p { white-space: pre-wrap; margin-top: 0; }
 table { width: 100%; text-align: left; }
 .terminal { background: #111; color: #ddd; padding: 1rem; max-height: 28rem; overflow: auto; white-space: pre-wrap; }
+.voice { display: flex; gap: .75rem; align-items: end; flex-wrap: wrap; margin-bottom: 1rem; }
+.voice button { touch-action: none; user-select: none; }

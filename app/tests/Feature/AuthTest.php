@@ -34,6 +34,30 @@ class AuthTest extends TestCase
         $this->postJson('/api/otp', ['otp' => $code])->assertUnprocessable();
     }
 
+    public function test_five_wrong_codes_lock_the_account_even_with_the_right_one(): void
+    {
+        $user = $this->owner();
+        $login = ['email' => $user->email, 'password' => 'test-password-123'];
+        $secret = $this->postJson('/api/login', $login)->json('secret');
+        $totp = new Google2FA;
+        $wrong = $totp->getCurrentOtp($secret) === '000000' ? '111111' : '000000';
+
+        foreach (range(1, 5) as $i) {
+            // A new address each time: the limit must not depend on it.
+            $this->withServerVariables(['REMOTE_ADDR' => "10.0.0.$i"])
+                ->postJson('/api/otp', ['otp' => $wrong])->assertUnprocessable();
+        }
+        $this->postJson('/api/otp', ['otp' => $totp->getCurrentOtp($secret)])->assertStatus(429);
+    }
+
+    public function test_the_password_step_expires(): void
+    {
+        $user = $this->owner();
+        $secret = $this->postJson('/api/login', ['email' => $user->email, 'password' => 'test-password-123'])->json('secret');
+        $this->travel(6)->minutes();
+        $this->postJson('/api/otp', ['otp' => (new Google2FA)->getCurrentOtp($secret)])->assertUnauthorized();
+    }
+
     public function test_wrong_password_and_code_without_password_are_refused(): void
     {
         $this->owner();

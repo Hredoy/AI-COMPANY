@@ -18,6 +18,8 @@ COPY app/ .
 COPY --from=assets /app/public/build public/build
 RUN composer dump-autoload -o && chown -R www-data:www-data storage bootstrap/cache
 COPY docker/app/nginx.conf /etc/nginx/http.d/default.conf
+# The base image listens on every interface, so any container on a shared network could run PHP.
+RUN printf '[www]\nlisten = 127.0.0.1:9000\n' > /usr/local/etc/php-fpm.d/zzz-listen.conf
 
 FROM base AS test
 RUN composer install
