@@ -147,7 +147,7 @@ class Jarvis
         if ($source_message = Message::where('task_id', $task->id)->where('role', 'user')->latest('id')->first()) {
             Memories::propose($data['memories'] ?? [], $source_message);
         }
-        Gateway::propose($data['actions'] ?? [], $task);
+        Gateway::propose($data['actions'] ?? [], $task, fromChat: true);
 
         $task->update([
             'title' => $field('title', 200) ?? $task->title,

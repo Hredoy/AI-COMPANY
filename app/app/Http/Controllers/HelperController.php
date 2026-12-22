@@ -60,6 +60,7 @@ class HelperController extends Controller
 
             return [
                 'killed' => (bool) Workspace::findOrFail($workspace)->killed,
+                'ended' => in_array(Task::findOrFail($run->task_id)->status, ['done', 'stopped', 'failed', 'needs_info'], true),
                 'status' => $run->status,
                 'error' => $run->error,
                 'proposal' => $run->status === 'done' ? json_decode((string) $run->output, true) : null,

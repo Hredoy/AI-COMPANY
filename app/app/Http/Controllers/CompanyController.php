@@ -117,7 +117,7 @@ class CompanyController extends Controller
     {
         $this->ensureNotKilled($request);
 
-        return response()->json(Computer::create($request->validate(['goal' => ['required', 'string', 'max:2000']])['goal'])->only('id'), 201);
+        return response()->json(Computer::create($request->validate(['goal' => ['required', 'string', 'max:'.Computer::MAX_GOAL]])['goal'])->only('id'), 201);
     }
 
     public function computerStop(int $task)

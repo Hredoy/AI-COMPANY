@@ -1,4 +1,7 @@
-r"""Windows helper: does a task one step at a time, each step approved with a key on this PC.
+r"""Windows helper: does a task one step at a time.
+
+By default one F9 starts a task and its steps then run without asking (Emon's choice, 2026-12-22:
+wrong or tricked steps can lose or send things that cannot be undone). Run with --ask to approve every step.
 
 Run from the repository folder:  python helper\helper.py      (test the rules: --selftest)
 Uses only Python's standard library. F9 approve, F10 refuse, F12 stop.
@@ -34,6 +37,11 @@ BLOCKED_TITLES = (
     "command prompt",
 )
 PROGRAMS = {"notepad", "calc", "mspaint", "explorer", "chrome", "msedge", "code"}
+# These can run commands from a text box (address bar, command palette, terminal): no typing or keys in them.
+NO_TYPING = {"explorer.exe", "code.exe"}
+MAX_GOAL = 600
+# In automatic mode each step is shown this long first, so F12 can stop it.
+PAUSE_SECONDS = 1.5
 KEYS = {
     "ctrl": 0x11, "shift": 0x10, "alt": 0x12, "enter": 0x0D, "tab": 0x09, "esc": 0x1B, "space": 0x20,
     "backspace": 0x08, "up": 0x26, "down": 0x28, "left": 0x25, "right": 0x27, "home": 0x24, "end": 0x23,
@@ -51,7 +59,7 @@ def one_line(text, limit):
     return text if len(text) <= limit else text[:limit] + "…"
 
 
-def describe_step(number, title, step, explanation):
+def describe_step(number, title, step, explanation, ask=True):
     """What you approve comes first and in full; the model's own words come after it and are cut short."""
     lines = [f"Step {number} in “{one_line(title, 40)}”", f"DO: {step['action']}"]
     # Only what will really happen is shown as fact: a click has a place and no text.
@@ -59,7 +67,7 @@ def describe_step(number, title, step, explanation):
         lines.append("AT: the red ring")
     else:
         lines.append(f"EXACTLY: “{step.get('text') or ''}”")
-    lines += [f"Model says: {one_line(explanation, 200)}", "", "F9 do it   F10 refuse   F12 stop"]
+    lines += [f"Model says: {one_line(explanation, 200)}", "", "F9 do it   F10 refuse   F12 stop" if ask else "Doing it in a moment.   F12 stop"]
     return "\n".join(lines)
 
 
@@ -70,9 +78,11 @@ def blocked_window(title, program):
     return next((f"a window about '{word}' is off limits" for word in BLOCKED_TITLES if word in low), None)
 
 
-def blocked_step(step, width, height):
+def blocked_step(step, width, height, program=""):
     """Why this step must not be performed, or None."""
     action, text = step.get("action"), step.get("text") or ""
+    if action in ("type", "key") and program.lower() in NO_TYPING:
+        return f"typing and keys are not allowed in {program}"
     if action in ("click", "double_click", "right_click", "scroll"):
         x, y = step.get("x"), step.get("y")
         if not (isinstance(x, int) and isinstance(y, int) and 0 <= x < width and 0 <= y < height):
@@ -162,6 +172,25 @@ class Windows:
         rect = wintypes.RECT()
         self.user.GetWindowRect(handle, ctypes.byref(rect))
         return title.value, program, (rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top)
+
+    def owned_by(self, handle, owner):
+        """True only for a window that belongs to `owner`, such as its save dialog. Not another window of the same app."""
+        self.user.GetWindow.restype = ctypes.c_void_p
+        self.user.GetWindow.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+        for _ in range(10):
+            handle = self.user.GetWindow(handle, 4)  # GW_OWNER
+            if not handle:
+                return False
+            if handle == owner:
+                return True
+        return False
+
+    def top_at(self, x, y):
+        self.user.WindowFromPoint.restype = ctypes.c_void_p
+        self.user.WindowFromPoint.argtypes = [wintypes.POINT]
+        self.user.GetAncestor.restype = ctypes.c_void_p
+        self.user.GetAncestor.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+        return self.user.GetAncestor(self.user.WindowFromPoint(wintypes.POINT(x, y)), 2)
 
     def capture(self, rect):
         left, top, width, height = rect
@@ -267,38 +296,142 @@ def call(secret, path, body=None):
 
 
 # ---- the helper ----------------------------------------------------------------------------
-def main():
+# ---- Payel's own window and pointer --------------------------------------------------------
+BG, CARD, TEXT, MUTED, ACCENT, DANGER = "#120d24", "#1c1638", "#f1ecff", "#9d93c4", "#a78bfa", "#fb7185"
+
+
+class Look:
+    """A dark panel with its own title bar, and a violet pointer that glides to where Payel will act."""
+
+    def __init__(self, tkinter, windows, on_stop, hide_from_capture=True):
+        self.windows, self.moved, self.at = windows, False, None
+        root = self.root = tkinter.Tk()
+        root.title("Payel helper")
+        root.overrideredirect(True)
+        root.attributes("-topmost", True)
+        root.configure(bg=ACCENT)
+        frame = tkinter.Frame(root, bg=BG)
+        frame.pack(fill="both", expand=True, padx=2, pady=2)
+
+        bar = tkinter.Frame(frame, bg=CARD)
+        bar.pack(fill="x")
+        self.dot = tkinter.Label(bar, text="●", bg=CARD, fg=ACCENT, font=("Segoe UI", 12))
+        self.dot.pack(side="left", padx=(12, 6), pady=8)
+        title = tkinter.Label(bar, text="PAYEL  ·  desktop helper", bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 11))
+        title.pack(side="left")
+        close = tkinter.Label(bar, text="✕", bg=CARD, fg=MUTED, font=("Segoe UI", 11), cursor="hand2")
+        close.pack(side="right", padx=12)
+        close.bind("<Button-1>", lambda e: (on_stop(), root.after(300, root.destroy)))
+        for part in (bar, title, self.dot):
+            part.bind("<ButtonPress-1>", self._grab)
+            part.bind("<B1-Motion>", self._drag)
+
+        self.label = tkinter.Label(frame, wraplength=370, justify="left", anchor="nw", bg=BG, fg=TEXT, font=("Segoe UI", 11))
+        self.label.pack(fill="both", expand=True, padx=14, pady=(12, 8))
+        self.history = tkinter.Label(frame, wraplength=370, justify="left", anchor="nw", bg=BG, fg=MUTED, font=("Segoe UI", 9))
+        self.history.pack(fill="x", padx=14)
+        foot = tkinter.Frame(frame, bg=BG)
+        foot.pack(fill="x", padx=14, pady=(8, 12))
+        tkinter.Label(foot, text="F12 stops at any time", bg=BG, fg=MUTED, font=("Segoe UI", 9)).pack(side="left")
+        tkinter.Button(foot, text="Stop", command=on_stop, bg=DANGER, fg="#2a0710", activebackground=DANGER,
+                       relief="flat", padx=14, font=("Segoe UI Semibold", 9)).pack(side="right")
+
+        pointer = self.pointer = tkinter.Toplevel(root)
+        pointer.overrideredirect(True)
+        pointer.attributes("-topmost", True)
+        pointer.attributes("-transparentcolor", "#010203")
+        canvas = tkinter.Canvas(pointer, width=96, height=64, bg="#010203", highlightthickness=0)
+        canvas.create_polygon(2, 2, 34, 20, 20, 23, 14, 36, fill=ACCENT, outline="#ffffff", width=2)
+        canvas.create_rectangle(24, 34, 82, 56, fill=CARD, outline=ACCENT, width=2)
+        canvas.create_text(53, 45, text="Payel", fill=TEXT, font=("Segoe UI Semibold", 9))
+        canvas.pack()
+        pointer.withdraw()
+
+        # Neither window takes the focus; clicks pass through the pointer; neither appears in screenshots.
+        root.update()
+        for window, extra in ((root, 0), (pointer, 0x20)):
+            handle = windows.user.GetParent(window.winfo_id()) or window.winfo_id()
+            style = windows.user.GetWindowLongW(handle, -20)
+            windows.user.SetWindowLongW(handle, -20, style | 0x08000000 | 0x00000080 | extra)
+            if hide_from_capture:
+                windows.user.SetWindowDisplayAffinity(handle, 0x11)
+
+    def _grab(self, event):
+        self.offset = (event.x_root - self.root.winfo_x(), event.y_root - self.root.winfo_y())
+
+    def _drag(self, event):
+        self.moved = True
+        self.root.geometry(f"+{event.x_root - self.offset[0]}+{event.y_root - self.offset[1]}")
+
+    def fit(self):
+        self.root.update_idletasks()
+        height = max(200, self.root.winfo_reqheight())
+        place = "" if self.moved else f"+{self.root.winfo_screenwidth() - 420}+{max(0, self.root.winfo_screenheight() - height - 80)}"
+        self.root.geometry(f"400x{height}{place}")
+
+    def avoid(self, spot):
+        """Moves the panel aside if it covers the spot: screenshots leave it out, but a click would not."""
+        left, top = self.root.winfo_x(), self.root.winfo_y()
+        if left - 10 <= spot[0] <= left + self.root.winfo_width() + 10 and top - 10 <= spot[1] <= top + self.root.winfo_height() + 10:
+            across = 20 if spot[0] > self.root.winfo_screenwidth() // 2 else self.root.winfo_screenwidth() - 420
+            self.moved = True
+            self.root.geometry(f"+{across}+20" if spot[1] > self.root.winfo_screenheight() // 2 else f"+{across}+{self.root.winfo_screenheight() - self.root.winfo_height() - 80}")
+
+    def show(self, text, spot=None, history=()):
+        self.label.config(text=text)
+        self.history.config(text="\n".join(history[-4:]))
+        self.fit()
+        if spot:
+            self.avoid(spot)
+        if not spot:
+            self.pointer.withdraw()
+            self.at = None
+            return
+        if self.at is None:
+            here = wintypes.POINT()
+            self.windows.user.GetCursorPos(ctypes.byref(here))
+            self.at = (here.x, here.y)
+        self.pointer.deiconify()
+        self._glide(self.at, spot, 1)
+
+    def _glide(self, start, end, frame, frames=14):
+        ease = 1 - (1 - frame / frames) ** 3
+        x = int(start[0] + (end[0] - start[0]) * ease)
+        y = int(start[1] + (end[1] - start[1]) * ease)
+        self.at = (x, y)
+        self.pointer.geometry(f"96x64+{x - 2}+{y - 2}")
+        if frame < frames:
+            self.root.after(16, self._glide, start, end, frame + 1)
+
+
+def preview():
+    """Shows the window and pointer with sample text. Nothing is sent or performed."""
+    import tkinter
+
+    windows = Windows()
+    look = Look(tkinter, windows, lambda: None, hide_from_capture=False)
+    sample = describe_step(2, "Untitled - Notepad", {"action": "type", "text": "hello"}, "Writes the word you asked for.")
+    look.moved = True
+    look.root.geometry("+200+200")
+    look.show(sample, history=["✓ open notepad", "✓ click"])
+    look.root.update()
+    look.show(sample, (430, 290), ["✓ open notepad", "✓ click"])
+
+    def finish():
+        rect = windows.describe(windows.user.GetParent(look.root.winfo_id()) or look.root.winfo_id())[2]
+        if "--save" in sys.argv:
+            with open(sys.argv[sys.argv.index("--save") + 1], "wb") as out:
+                out.write(windows.capture(rect)[2])
+            look.root.destroy()
+
+    look.root.after(1500, finish)
+    look.root.mainloop()
+
+
+def main(ask=False):
     import tkinter
 
     windows, secret = Windows(), token()
-    root = tkinter.Tk()
-    root.title("Payel helper")
-    root.attributes("-topmost", True)
-    label = tkinter.Label(root, wraplength=355, justify="left", anchor="nw", font=("Segoe UI", 11))
-    label.pack(fill="both", expand=True, padx=10, pady=8)
-
-    def fit():
-        root.update_idletasks()
-        height = max(190, root.winfo_reqheight())
-        root.geometry(f"380x{height}+{root.winfo_screenwidth() - 400}+{max(0, root.winfo_screenheight() - height - 80)}")
-
-    marker = tkinter.Toplevel(root)
-    marker.overrideredirect(True)
-    marker.attributes("-topmost", True)
-    marker.attributes("-transparentcolor", "white")
-    ring = tkinter.Canvas(marker, width=44, height=44, bg="white", highlightthickness=0)
-    ring.create_oval(4, 4, 40, 40, outline="#ff2d2d", width=4)
-    ring.create_oval(20, 20, 24, 24, fill="#ff2d2d", outline="")
-    ring.pack()
-    marker.withdraw()
-
-    # Neither window takes the focus away from the one being worked in.
-    root.update()
-    for window in (root, marker):
-        handle = windows.user.GetParent(window.winfo_id()) or window.winfo_id()
-        style = windows.user.GetWindowLongW(handle, -20)
-        windows.user.SetWindowLongW(handle, -20, style | 0x08000000 | 0x00000080)
-
     ui, keys, waiting, stop = queue.Queue(), queue.Queue(), threading.Event(), threading.Event()
 
     def on_key(name):
@@ -311,19 +444,13 @@ def main():
             return True
         return False
 
+    look = Look(tkinter, windows, lambda: on_key("stop"))
+    root = look.root
     KeyWatch(windows, on_key)
-    tkinter.Button(root, text="Stop (F12)", command=lambda: on_key("stop")).pack(pady=(0, 8))
+    history = []
 
     def show(text, spot=None):
-        def apply():
-            label.config(text=text)
-            fit()
-            if spot:
-                marker.geometry(f"44x44+{spot[0] - 22}+{spot[1] - 22}")
-                marker.deiconify()
-            else:
-                marker.withdraw()
-        ui.put(apply)
+        ui.put(lambda: look.show(text, spot, list(history)))
 
     def decide():
         while not keys.empty():
@@ -340,7 +467,9 @@ def main():
     def run_task(task):
         base = f"w/{task['workspace']}"
         end = lambda status, note: call(secret, f"{base}/tasks/{task['id']}/end", {"status": status, "note": note[:2000]})
-        show(f"Task: {task['goal'][:300]}\n\nTo work inside a window, click it first. Then press F9 to start, F10 to decline.")
+        if len(task["goal"]) > MAX_GOAL:
+            return end("failed", "The task is too long to show in full. Send a shorter one.")
+        show(f"Task: {one_line(task['goal'], MAX_GOAL)}\n\nTo work inside a window, click it first. Then press F9 to start, F10 to decline." + ("" if ask else "\\n\\nAfter F9 it runs by itself. F12 stops it.") + "")
         if not decide():
             return end("stopped", "Declined on the PC.")
         target = windows.foreground()
@@ -351,20 +480,35 @@ def main():
             if stop.is_set():
                 raise Stopped
             if target is None:
-                title, rect = NO_WINDOW, None
+                title, program, rect = NO_WINDOW, "", None
                 width, height, image = 64, 64, png(64, 64, bytes([255]) * (64 * 64 * 4))
             else:
                 title, program, rect = windows.describe(target)
+                program_of_target = program
                 reason = blocked_window(title, program)
                 if reason or rect[2] < 50 or rect[3] < 50:
                     return end("failed", reason or "The window is gone or minimised.")
                 show(f"Step {number}: looking…")
                 time.sleep(0.4)  # let the marker disappear before the screenshot
+                front = windows.foreground()
+                if not ask and front != target:
+                    # A dialog belonging to the chosen window is followed; anything else still waits for you.
+                    other_title, other_program, other_rect = windows.describe(front)
+                    if (windows.owned_by(front, target) and other_program == program_of_target
+                            and not blocked_window(other_title, other_program)):
+                        target, rect = front, other_rect
+                        title, program = other_title, other_program
                 if windows.foreground() != target:
                     show(f"Step {number}: click the window you chose, then press F9.")
                     if not decide() or windows.foreground() != target:
                         return end("stopped", "The chosen window was not in front.")
+                before = windows.describe(target)
+                if blocked_window(before[0], before[1]) or before[2] != rect:
+                    return end("failed", "The window changed before the screenshot.")
+                title, program = before[0], before[1]
                 width, height, image = windows.capture(rect)
+                if windows.foreground() != target or windows.describe(target) != before:
+                    continue  # changed during the capture: the picture is thrown away
             run = call(secret, f"{base}/tasks/{task['id']}/step", {
                 "window": title, "width": width, "height": height, "image": base64.b64encode(image).decode()})["run"]
             show(f"Step {number}: thinking…")
@@ -382,10 +526,13 @@ def main():
                 time.sleep(1)
             step = answer["proposal"] or {}
             explanation = str(step.get("explanation", ""))
-            result = lambda outcome, note="": call(secret, f"{base}/steps/{run}/result", {"outcome": outcome, "note": note[:500]})
+            def result(outcome, note=""):
+                mark = "✓" if outcome == "done" else "✕"
+                history.append(one_line(f"{mark} {step.get('action')} {step.get('text') or ''} {note}", 60))
+                call(secret, f"{base}/steps/{run}/result", {"outcome": outcome, "note": note[:500]})
             if step.get("action") in ("done", "ask"):
                 return end("done" if step["action"] == "done" else "needs_info", explanation)
-            reason = blocked_step(step, width, height)
+            reason = blocked_step(step, width, height, program)
             if not reason and target is None and step["action"] != "open":
                 reason = "no window is open yet, so only opening a program is possible"
             if reason:
@@ -396,18 +543,32 @@ def main():
             spot = None
             if step["action"] in ("click", "double_click", "right_click", "scroll"):
                 spot = (rect[0] + step["x"] * rect[2] // width, rect[1] + step["y"] * rect[3] // height)
-            show(describe_step(number, title, step, explanation), spot)
-            if not decide():
-                result("rejected")
-                continue
+            around = None
+            if spot and step["action"] != "scroll":
+                around = (spot[0] - 30, spot[1] - 20, 60, 40)
+                seen = windows.capture(around)[2]
+            show(describe_step(number, title, step, explanation, ask), spot)
+            if ask:
+                if not decide():
+                    result("rejected")
+                    continue
+            elif stop.wait(PAUSE_SECONDS):
+                raise Stopped
             show(f"Step {number}: doing it…")
             time.sleep(0.2)
+            latest = call(secret, f"{base}/steps/{run}")
+            if stop.is_set() or latest["killed"] or latest.get("ended"):
+                raise Stopped
             # Look again: the window may have changed while you were reading. Opening needs no window.
             if step["action"] != "open":
                 now_title, now_program, now_rect = windows.describe(target)
-                if windows.foreground() != target or now_rect != rect or blocked_window(now_title, now_program):
+                if (windows.foreground() != target or (now_title, now_program, now_rect) != (title, program, rect)
+                        or blocked_window(now_title, now_program) or (around and windows.capture(around)[2] != seen)):
                     result("failed", "the window changed before the step")
                     continue
+            if spot and windows.top_at(*spot) != target:
+                result("failed", "another window covers that spot")
+                continue
             try:
                 windows.perform(step, spot)
                 result("done")
@@ -431,6 +592,7 @@ def main():
                     time.sleep(3)
                     continue
                 stop.clear()
+                history.clear()
                 try:
                     run_task(task)
                     show("Task finished. See the Computer screen.")
@@ -487,6 +649,11 @@ def selftest():
     assert blocked_step({"action": "open", "text": "cmd"}, 1, 1)
     assert blocked_step({"action": "open", "text": "notepad"}, 1, 1) is None
     assert blocked_step({"action": "format_disk"}, 1, 1)
+    for program in ("Explorer.EXE", "Code.exe"):
+        assert blocked_step({"action": "type", "text": "cmd"}, 1, 1, program)
+        assert blocked_step(key("enter"), 1, 1, program)
+        assert blocked_step(click(1, 1), 9, 9, program) is None
+    assert blocked_step({"action": "type", "text": "hi"}, 1, 1, "notepad.exe") is None
 
     def typed(text):
         return blocked_step({"action": "type", "text": text}, 1, 1)
@@ -498,6 +665,8 @@ def selftest():
     assert blocked_step({"action": "click", "x": 1, "y": 1, "text": "Cancel"}, 9, 9)
     clicked = describe_step(1, "T", {"action": "click", "text": "Cancel"}, "m")
     assert "AT: the red ring" in clicked and "Cancel" not in clicked
+    auto = describe_step(1, "T", {"action": "type", "text": "hi"}, "m", ask=False)
+    assert "F9" not in auto and "F12 stop" in auto
     assert "y" * 500 in shown and len(shown.splitlines()) == 6 and shown.index("y" * 500) < shown.index("Model says")
     image = png(2, 1, bytes([1, 2, 3, 0, 4, 5, 6, 0]))
     assert image.startswith(b"\x89PNG") and zlib.decompress(image[41:-16]) == bytes([0, 3, 2, 1, 6, 5, 4])
@@ -520,4 +689,9 @@ def selftest():
 
 
 if __name__ == "__main__":
-    selftest() if "--selftest" in sys.argv else main()
+    if "--selftest" in sys.argv:
+        selftest()
+    elif "--preview" in sys.argv:
+        preview()
+    else:
+        main(ask="--ask" in sys.argv)

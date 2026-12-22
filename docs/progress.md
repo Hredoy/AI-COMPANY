@@ -45,4 +45,4 @@ Agents: JARVIS, CTO, COO first. Permission levels L0 to L4; approvals are clicks
 Milestones: 1 foundation, 2 voice, 3 memory, 4 workforce, 5 growth, 6 departments, 7 clients. Stop and report after each. No push.
 
 ## Computer helper (2026-12-22)
-Built: `helper/helper.py`, Computer screen, `/helper` API. One real step on a test image was right. Emon confirmed Payel opened File Explorer through the helper. Clicking and typing on the desktop are not tried yet. Not committed.
+Built: `helper/helper.py`, Computer screen, `/helper` API. One real step on a test image was right. Emon confirmed it works, including automatic mode (2026-12-22), which he chose with the risk stated.

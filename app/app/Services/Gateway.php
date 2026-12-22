@@ -20,7 +20,7 @@ class Gateway
         'run_code' => ['level' => 1, 'arguments' => ['language' => 10, 'code' => 20000]],
         'delete_document' => ['level' => 4, 'arguments' => ['name' => 200]],
         // Only queues it: every step on the PC still needs a key press there.
-        'computer_task' => ['level' => 1, 'arguments' => ['content' => 2000]],
+        'computer_task' => ['level' => 1, 'arguments' => ['content' => 600], 'chat_only' => true],
     ];
 
     private const MAX_PER_ANSWER = 5;
@@ -55,7 +55,7 @@ class Gateway
     }
 
     /** Records proposals. Nothing is performed here: see runQueued() and approve(). */
-    public static function propose(mixed $proposals, Task $task): void
+    public static function propose(mixed $proposals, Task $task, bool $fromChat = false): void
     {
         if (! is_array($proposals)) {
             return;
@@ -64,7 +64,7 @@ class Gateway
             $type = is_array($proposal) && is_string($proposal['type'] ?? null) ? $proposal['type'] : '';
             $rule = self::CATALOG[$type] ?? null;
             $arguments = [];
-            $valid = (bool) $rule;
+            $valid = $rule && ($fromChat || empty($rule['chat_only']));
             foreach ($rule['arguments'] ?? [] as $key => $max) {
                 $value = $proposal[$key] ?? null;
                 $valid = $valid && is_string($value) && $value !== '' && mb_strlen($value) <= $max;

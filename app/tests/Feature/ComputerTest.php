@@ -89,4 +89,22 @@ class ComputerTest extends TestCase
         $reports = array_filter(array_column($this->getJson('/api/state')->json('messages'), 'text'), fn ($t) => str_contains($t, 'খোলা হয়েছে'));
         $this->assertSame(['পিসির কাজটা শেষ হয়েছে। খোলা হয়েছে'], array_values($reports));
     }
+
+    public function test_only_a_chat_turn_can_queue_pc_work_and_long_tasks_are_refused(): void
+    {
+        $this->postJson('/api/computer', ['goal' => str_repeat('a', 601)])->assertUnprocessable();
+
+        $task = $this->postJson('/api/chat', ['text' => 'plan it'])->json('id');
+        $finish = function (array $output) {
+            $job = $this->runner('claim')->assertOk()->json();
+            $this->runner("w/{$job['workspace']}/runs/{$job['id']}/finish", ['ok' => true, 'output' => json_encode($output)])->assertOk();
+        };
+        $finish(['display_text' => 'ok']);
+        $this->postJson("/api/tasks/$task/team", ['lead' => 'cto'])->assertCreated();
+        $finish(['summary' => 's', 'steps' => [['title' => 't', 'role' => 'researcher', 'instruction' => 'i']]]);
+        $finish(['result' => 'r', 'actions' => [['type' => 'computer_task', 'content' => 'open explorer', 'reason' => 'x']]]);
+
+        $this->helper('claim')->assertNoContent();
+        $this->assertSame('refused', collect($this->getJson('/api/state')->json('actions'))->firstWhere('type', 'computer_task')['status']);
+    }
 }

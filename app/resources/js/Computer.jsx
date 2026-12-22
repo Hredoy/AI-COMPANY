@@ -30,10 +30,10 @@ export default function Computer({ state }) {
         <section>
             {error && <p className="banner" role="alert">{error}</p>}
             <p role="status"><span className={'status-dot '+(state.helper_online ? '' : 'warn')}/> <b>Helper {state.helper_online ? 'online' : 'offline'}</b></p>
-            <p>Start the helper on this PC with <code>python helper\\helper.py</code>. It asks for a key press before every step:
-                F9 approve, F10 refuse, F12 stop.</p>
+            <p>Start the helper on this PC with <code>python helper\\helper.py</code>. Press F9 there to start a task;
+                it then runs by itself. F12 stops it.</p>
             <form onSubmit={async (e) => { e.preventDefault(); if (await act('computer', { goal })) setGoal(''); }}>
-                <label>What should it do?<textarea rows="3" maxLength="2000" required value={goal} onChange={(e) => setGoal(e.target.value)}/></label>
+                <label>What should it do?<textarea rows="3" maxLength="600" required value={goal} onChange={(e) => setGoal(e.target.value)}/></label>
                 <button className="primary-button" disabled={state.workspace.killed}>Send to the helper</button>
             </form>
             {tasks.map((t) => (

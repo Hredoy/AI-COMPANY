@@ -1,6 +1,6 @@
 # Computer helper
 
-Built 2026-12-22 with approve-each-step, Emon's choice. Asked by Emon on 2026-12-22: an agent on this PC that does what he says, with its own pointer
+Built 2026-12-22. Emon first chose approve-each-step, then **automatic everywhere**, accepting that things may be lost or sent and cannot be undone. `--ask` brings back per-step approval. Asked by Emon on 2026-12-22: an agent on this PC that does what he says, with its own pointer
 and a view of what it is doing. Project brief, section 9: a Windows helper outside Docker that
 proposes clicks, acts after approval, has a stop key, and never touches banking screens,
 password managers or permanent deletion.
@@ -47,11 +47,14 @@ of whatever is in the chosen window go to OpenAI.
 1. In PowerShell, in the repository folder: `python helper\helper.py` (nothing to install).
 2. Send a task from the **Computer** screen, or ask Payel to do something on the PC.
 3. To work inside a window, click it first; to open a program, just press **F9**.
-4. Each step: **F9** do it, **F10** refuse, **F12** stop.
+4. It then runs by itself, showing each step for a moment. **F12** stops it at any time.
+   With `python helper\helper.py --ask`, each step waits for **F9** (do it) or **F10** (refuse).
 
 The window shows the whole action before you approve it. Typed text cannot contain line breaks or hidden characters; Enter is always its own step.
 
+In File Explorer and VS Code it may only click: no typing or keys, since commands can be run from there.
+
 Keys pressed by software do not count. Terminals, password managers, banking and payment
 windows, this app itself and the Delete and Windows keys are blocked. The blocking is by window
-title and program name, so it can miss things: read each step before you press F9.
+title and program name, so it can miss things: watch it while it works, and keep private windows closed.
 If the helper runs as a normal user it cannot act in windows opened "as administrator".
