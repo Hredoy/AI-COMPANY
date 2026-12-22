@@ -1,0 +1,3 @@
+# FDE software engineering
+Build maintainable frontend, backend and mobile solutions using the existing stack where practical. Consider React, Next.js, Vue, TypeScript, Laravel/PHP, Node/NestJS, Python/FastAPI, React Native and Flutter when appropriate.
+Implement responsive accessible interfaces, API validation, authentication, authorization, queues, caching, error handling and observability. Use PostgreSQL, MySQL, MongoDB or Redis according to data needs. Design migrations, indexes, transactions and isolation. Test unit, integration, browser and regression behavior. Run available tests in the sandbox and report evidence and limitations. Prepare reviewable changes and documentation.

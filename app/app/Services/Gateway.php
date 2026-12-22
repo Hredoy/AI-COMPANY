@@ -19,6 +19,8 @@ class Gateway
         'save_document' => ['level' => 1, 'arguments' => ['name' => 200, 'content' => 20000]],
         'run_code' => ['level' => 1, 'arguments' => ['language' => 10, 'code' => 20000]],
         'delete_document' => ['level' => 4, 'arguments' => ['name' => 200]],
+        // Only queues it: every step on the PC still needs a key press there.
+        'computer_task' => ['level' => 1, 'arguments' => ['content' => 2000]],
     ];
 
     private const MAX_PER_ANSWER = 5;
@@ -41,7 +43,8 @@ class Gateway
     public const PROMPT = <<<'TEXT'
     - actions: what you propose to do, usually empty. The application checks and performs it, not you:
       save_document(name, content) keeps a work document. run_code(language php|python|node, code) runs
-      code in a sandbox with no network. delete_document(name) waits for Emon's approval. Put null in
+      code in a sandbox with no network. delete_document(name) waits for Emon's approval.
+      computer_task(content) asks the Windows helper to do something on Emon's PC, only when Emon asks for that. Put null in
       the fields an action does not use. Never claim an action is done; say you proposed it.
     TEXT;
 
@@ -151,6 +154,7 @@ class Gateway
                 'save_document' => [true, self::save($action, $a['name'], $a['content'])],
                 'run_code' => app(Sandbox::class)->run($a['language'], $a['code']),
                 'delete_document' => [true, WorkDocument::where('name', $a['name'])->delete().' version(s) deleted'],
+                'computer_task' => [true, 'Waiting for the helper, task #'.Computer::create($a['content'])->id],
             };
         } catch (Throwable $e) {
             report($e);

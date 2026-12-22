@@ -1,4 +1,4 @@
-export const pages = ['Payel', 'Overview', 'Chat', 'Tasks', 'Runs', 'Approvals', 'Skills', 'Memory', 'Settings'];
+export const pages = ['Payel', 'Overview', 'Chat', 'Tasks', 'Runs', 'Approvals', 'Specialists', 'Computer', 'Skills', 'Memory', 'Settings'];
 
 export function pageUrl(page, runId = null) {
     const path = page === 'Payel' ? '/' : '/'+page.toLowerCase();

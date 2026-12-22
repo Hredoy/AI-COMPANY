@@ -7,10 +7,12 @@ use App\Models\Message;
 use App\Models\Run;
 use App\Models\RunEvent;
 use App\Models\RunProfile;
+use App\Models\Specialist;
 use App\Models\Task;
 use App\Models\WorkDocument;
 use App\Models\Workspace;
 use App\Services\Audit;
+use App\Services\Computer;
 use App\Services\Context;
 use App\Services\Gateway;
 use App\Services\Growth;
@@ -18,6 +20,7 @@ use App\Services\Jarvis;
 use App\Services\Memories;
 use App\Services\RunQueue;
 use App\Services\Speech;
+use App\Services\Skills;
 use App\Services\Team;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -32,6 +35,22 @@ class CompanyController extends Controller
 
     public function state(Request $request)
     {
+        $specialists = Specialist::orderBy('name')->get();
+        $names = $specialists->pluck('name', 'id');
+        $messages = Message::latest('id')->limit(50)->get(['id', 'role', 'source', 'text', 'speech_text', 'task_id', 'specialist_id'])
+            ->reverse()->values()->map(function (Message $message) use ($names) {
+                $message->speaker = $names->get($message->specialist_id);
+
+                return $message;
+            });
+        $delegations = Run::where('kind', 'specialist')->latest('id')->limit(30)->get(['id', 'task_id', 'status', 'meta', 'created_at'])
+            ->map(function (Run $run) use ($names) {
+                $meta = json_decode((string) $run->meta, true) ?: [];
+
+                return ['id' => $run->id, 'task_id' => $run->task_id, 'status' => $run->status,
+                    'specialist_id' => $meta['specialist_id'] ?? null, 'name' => $names->get($meta['specialist_id'] ?? 0),
+                    'reason' => $meta['reason'] ?? '', 'created_at' => $run->created_at];
+            });
         return [
             'workspace' => $this->workspace($request)->only('name', 'killed', 'paused_reason'),
             'usage' => ['codex_today' => RunQueue::codexToday(), 'cap' => RunQueue::dailyCap()],
@@ -39,17 +58,77 @@ class CompanyController extends Controller
             'voice' => Speech::configured(),
             'piper_voice' => Speech::piperConfigured(),
             'azure_voice' => Speech::azureConfigured(),
+            'helper_online' => Computer::online(),
             'pending_memories' => Memories::pending()->count(),
             // Everything waiting for a click, then the latest of the rest.
             'actions' => Action::orderByRaw("status = 'waiting' desc")->orderByDesc('id')->limit(30)
                 ->get(['id', 'task_id', 'type', 'level', 'arguments', 'hash', 'reason', 'status', 'result', 'expires_at']),
             'documents' => WorkDocument::latest('id')->limit(20)->get(['id', 'name', 'content']),
-            'messages' => Message::latest('id')->limit(50)->get(['id', 'role', 'source', 'text', 'speech_text', 'task_id'])->reverse()->values(),
+            'messages' => $messages,
+            'specialists' => $specialists->map(fn (Specialist $s) => [
+                'id' => $s->id, 'key' => $s->key, 'name' => $s->name, 'purpose' => $s->purpose, 'instructions' => $s->instructions,
+                'created_by' => $s->created_by, 'skills' => Skills::keysFor($s->name, $s->purpose),
+                'usable' => $s->usable(), 'hash' => $s->hash(),
+            ]),
+            'delegations' => $delegations,
             'tasks' => Task::latest('id')->limit(50)->get(),
             'runs' => Run::latest('id')->limit(30)->get([
                 'id', 'task_id', 'profile', 'provider', 'status', 'error', 'tokens_in', 'tokens_out', 'started_at', 'finished_at',
             ]),
         ];
+    }
+
+    public function approveSpecialist(Request $request, int $specialist)
+    {
+        $hash = $request->validate(['hash' => ['required', 'string', 'size:64']])['hash'];
+        $specialist = Specialist::findOrFail($specialist);
+        abort_if($specialist->usable(), 409, 'This specialist is already approved.');
+        abort_unless(hash_equals($specialist->hash(), $hash), 409, 'The text changed. Review it again.');
+        $specialist->update(['approved_at' => now()]);
+        Audit::log('specialist.approved', ['specialist' => $specialist->id]);
+
+        return ['ok' => true];
+    }
+
+    /** Only a proposal can be discarded here. */
+    public function discardSpecialist(int $specialist)
+    {
+        $specialist = Specialist::findOrFail($specialist);
+        abort_if($specialist->usable(), 409, 'This specialist is already approved.');
+        $specialist->delete();
+        Audit::log('specialist.discarded', ['specialist' => $specialist->id]);
+
+        return ['ok' => true];
+    }
+
+    public function computer()
+    {
+        return Task::where('team', 'computer')->latest('id')->limit(10)->get()->map(fn (Task $t) => [
+            'id' => $t->id, 'goal' => $t->request, 'status' => $t->status, 'result' => $t->result,
+            'steps' => Computer::steps($t)->map(function (Run $r) {
+                $meta = json_decode((string) $r->meta, true) ?: [];
+
+                return ['id' => $r->id, 'status' => $r->status, 'proposal' => $r->output, 'outcome' => $meta['outcome'] ?? null, 'note' => $meta['note'] ?? null];
+            })->values(),
+        ]);
+    }
+
+    public function computerStore(Request $request)
+    {
+        $this->ensureNotKilled($request);
+
+        return response()->json(Computer::create($request->validate(['goal' => ['required', 'string', 'max:2000']])['goal'])->only('id'), 201);
+    }
+
+    public function computerStop(int $task)
+    {
+        $task = Task::where('team', 'computer')->findOrFail($task);
+        $task->update(['status' => 'stopped']);
+        Run::where('task_id', $task->id)->where('status', 'queued')->update(['status' => 'stopped', 'finished_at' => now()]);
+        Run::where('task_id', $task->id)->where('status', 'running')->update(['stop_requested' => true]);
+        Audit::log('computer.stopped', ['task' => $task->id]);
+
+        return ['ok' => true];
     }
 
     public function chat(Request $request)
@@ -132,10 +211,10 @@ class CompanyController extends Controller
             DB::select('select pg_advisory_xact_lock(1)');
             $active = Run::whereIn('status', ['queued', 'running']);
             abort_if((clone $active)->where('task_id', $task->id)->exists(), 409, 'This task already has a run.');
-            abort_if($task->parent_id !== null || ($task->team && in_array($task->status, ['queued', 'running'], true)), 409, 'A team is working on this task.');
+            abort_if($task->team === 'computer' || $task->parent_id !== null || ($task->team && in_array($task->status, ['queued', 'running'], true)), 409, 'A team is working on this task.');
             abort_if($profile->provider === 'claude' && $active->exists(), 409, 'The runner is busy. Try again when it is free.');
 
-            $prompt = "Do this task and answer with the finished result as text.\n\nTask: {$task->request}\n"
+            $prompt = Skills::prompt(null, $task->request)."\n\nDo this task and answer with the finished result as text.\n\nTask: {$task->request}\n"
                 ."Goal: {$task->goal}\nSuccess test: {$task->success_test}\n\n".Context::memory($task->request);
 
             return response()->json(RunQueue::add($task, $profile, 'work', $prompt)->only('id', 'status'), 201);
@@ -179,6 +258,12 @@ class CompanyController extends Controller
 
         return RunEvent::where('run_id', $run)->where('id', '>', $request->integer('after'))
             ->orderBy('id')->limit(500)->get(['id', 'line']);
+    }
+
+    public function showRun(int $run)
+    {
+        return Run::findOrFail($run)->only('id', 'task_id', 'profile', 'provider', 'status', 'error',
+            'tokens_in', 'tokens_out', 'started_at', 'finished_at');
     }
 
     public function stop(int $run)

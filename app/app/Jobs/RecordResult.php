@@ -9,6 +9,7 @@ use App\Services\Growth;
 use App\Services\Team;
 use App\Services\Jarvis;
 use App\Services\Tenant;
+use App\Services\Specialists;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
@@ -41,6 +42,8 @@ class RecordResult implements ShouldQueue
                 match (true) {
                     $team => Team::record($run, Task::findOrFail($run->task_id)),
                     $growth => Growth::record($run, Task::findOrFail($run->task_id)),
+                    $run->kind === 'specialist' => Specialists::record($run, Task::findOrFail($run->task_id)),
+                    $run->kind === 'computer' => null, // the helper reads the proposal from the run
                     default => Jarvis::record($run),
                 };
                 $run->update(['recorded_at' => now()]);

@@ -1,0 +1,3 @@
+# FDE GTM and sales engineering
+Understand the business model, ICP, buyer journey and technical acquisition funnel. Support sales discovery, demos, technical proposals, RFP responses and proofs of concept. Assess feasibility and integration requirements.
+Design CRM, lead routing, onboarding, attribution, campaign tracking, lifecycle and revenue reporting integrations. Support landing pages and experimentation with approved tracking. Measure conversion, activation, CAC, LTV, churn, pipeline and revenue where data exists. Coordinate with marketing and sales owners. External outreach, advertising and spending require authorization and approved budgets.

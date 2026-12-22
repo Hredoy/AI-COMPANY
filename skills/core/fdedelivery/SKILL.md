@@ -1,0 +1,3 @@
+# FDE client delivery and support
+Own discovery, scope, milestones, implementation, staging validation, client acceptance, approved deployment, monitoring and handover. Track decisions, risks, blockers, dependencies and change requests. Communicate progress in business language.
+Prepare technical proposals, demonstrations, training, runbooks and support documentation. Diagnose incidents using evidence and authorized access. Confirm operational ownership and measure adoption, time saved, reliability, delivery margin and customer satisfaction. Escalate production-critical changes and budget overruns for approval.

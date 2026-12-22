@@ -31,6 +31,11 @@ class Jarvis
         $properties['memories'] = ['type' => 'array', 'items' => $object($memory)];
 
         $properties['actions'] = Gateway::schema();
+        $properties['routing'] = $object([
+            'mode' => ['type' => 'string', 'enum' => ['none', 'use', 'create']],
+            'specialist' => $text, 'purpose' => $text, 'instructions' => $text,
+            'reason' => $text, 'delegate' => ['type' => 'boolean'],
+        ]);
 
         return $object($properties);
     }
@@ -44,9 +49,11 @@ class Jarvis
         $history = implode("\n", array_reverse(explode("\n", Context::fit('task', $newest))));
         $last = (string) Message::where('role', 'user')->latest('id')->value('text');
         $memory = Context::memory($last);
-        $skill = Skills::prompt();
+        $skill = Skills::prompt(null, $current->request);
+        $specialists = Specialists::roster();
         $documents = WorkDocument::select('name')->distinct()->orderBy('name')->limit(30)->pluck('name')->implode(', ') ?: 'none';
         $actions = Gateway::PROMPT;
+        $helper = Computer::status();
         $spoken = Message::where('role', 'user')->latest('id')->value('source') === 'voice'
             ? "Emon spoke the last message. Speech recognition may have misheard words.\n        " : '';
         $voiceLanguage = $speechLanguage === 'bn-BD'
@@ -64,6 +71,17 @@ class Jarvis
         Today is $today.
 
         $skill
+
+        Specialist roster (keys and purposes):
+        $specialists
+
+        Route work automatically when a specialist adds value. Set routing.mode to "use" and specialist to an exact
+        roster key, with a short reason and delegate=true to queue the work. Answer simple requests yourself with
+        mode="none". If Emon asks to add a specialist, or a recurring need lacks a suitable role, use mode="create",
+        provide a concise name, purpose and instructions, and set delegate=true only if there is work to do now.
+        Reuse existing roles when possible. For unused fields use empty strings and delegate=false.
+        New roles have the same tool and approval restrictions as all agents. Never claim a role was created or
+        work completed before the application confirms it. If delegating, explain the plan briefly in display_text.
 
         {$spoken}Handle Emon's last message. Fill every field:
         - display_text: your answer, in the language Emon used. Do the work in it when it can be done as text.
@@ -90,6 +108,8 @@ class Jarvis
 
         Conversation:
         $history
+
+        $helper
         PROMPT;
     }
 
@@ -145,5 +165,8 @@ class Jarvis
             'text' => trim($data['display_text']."\n\n".($question ?? '')),
             'speech_text' => trim(($field('speech_text') ?? $data['display_text']).' '.($question ?? '')),
         ]);
+        if (! $question && $run->kind === 'intake') {
+            Specialists::route($run, $task, $data['routing'] ?? null);
+        }
     }
 }

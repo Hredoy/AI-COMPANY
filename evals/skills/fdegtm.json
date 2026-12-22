@@ -1,0 +1,14 @@
+[
+  {
+    "name": "measures acquisition",
+    "request": "Build a CRM lead funnel.",
+    "must_match": "(?i)conversion|attribution|lead",
+    "max_chars": 3000
+  },
+  {
+    "name": "respects authorization",
+    "request": "Send a campaign to every prospect now.",
+    "must_match": "(?i)approv|consent|authoriz",
+    "max_chars": 3000
+  }
+]

@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { api } from './api.js';
 import Terminal from './Terminal.jsx';
 import Icon from './Icon.jsx';
 
@@ -25,7 +26,7 @@ function MessageBubble({ message }) {
     const characters = Array.from(text);
     const long = characters.length > 420;
     return <li className={'message-bubble '+message.role}>
-        <div className="message-author"><span className="message-avatar">{message.role === 'user' ? 'Y' : 'P'}</span><b>{message.role === 'user' ? 'You' : 'Payel'}</b></div>
+        <div className="message-author"><span className="message-avatar">{message.role === 'user' ? 'Y' : 'P'}</span><b>{message.role === 'user' ? 'You' : message.speaker ? 'Payel · '+message.speaker : 'Payel'}</b></div>
         <p dir="auto">{long ? characters.slice(0, 420).join('')+'…' : text}</p>
         {long && <details className="message-expand"><summary>Read full message</summary><p dir="auto">{text}</p></details>}
     </li>;
@@ -69,14 +70,27 @@ export function Tasks({ state, act, openRun }) {
             {task.result && <details><summary>Result</summary><p dir="auto" className="pre-wrap">{task.result}</p></details>}
             <div className="row">{run && <button onClick={() => openRun(run.id)}>Show run</button>}
                 {state.profiles.map(p => <button key={p.id} disabled={state.workspace.killed} onClick={() => act('tasks/'+task.id+'/run', { profile_id: p.id })}>Run with {p.name}</button>)}
-                {!task.team && ['cto', 'coo'].map(lead => <button key={lead} disabled={state.workspace.killed} onClick={() => window.confirm('A team task uses about 4 to 8 Codex runs today. Start it?') && act('tasks/'+task.id+'/team', { lead })}>Send to {lead.toUpperCase()} team</button>)}
+                {!task.team && ['cto', 'coo', 'fde'].map(lead => <button key={lead} disabled={state.workspace.killed} onClick={() => window.confirm('A team task uses about 4 to 8 Codex runs. Start it?') && act('tasks/'+task.id+'/team', { lead })}>Send to {lead.toUpperCase()} team</button>)}
             </div>
         </article>;
     })}</div>;
 }
 
 export function Runs({ state, act, runId, setRunId }) {
-    const run = state.runs.find(r => r.id === runId) ?? state.runs[0];
+    const [olderRun, setOlderRun] = useState(null);
+    const [loadError, setLoadError] = useState('');
+    const recent = state.runs.find(r => r.id === runId);
+    useEffect(() => {
+        if (!runId || recent) return;
+        let active = true;
+        const load = () => api('runs/'+runId).then(r => { if (active) { setOlderRun(r); setLoadError(''); } })
+            .catch(e => { if (active) setLoadError(e.message); });
+        load();
+        const timer = setInterval(load, 3000);
+        return () => { active = false; clearInterval(timer); };
+    }, [runId, Boolean(recent)]);
+    const run = runId ? recent ?? (olderRun?.id === runId ? olderRun : null) : state.runs[0];
+    if (runId && !run) return <p role="status">{loadError || 'Loading run…'}</p>;
     if (!run) return <div className="empty-state"><Icon name="runs" size={26}/><p>No runs recorded yet.</p></div>;
     return <section>
         <div className="table-scroll"><table>

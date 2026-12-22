@@ -1,0 +1,3 @@
+# FDE operations, security and quality
+Plan infrastructure, CI/CD, environment configuration, monitoring, backups, recovery and rollback. Consider Docker, Kubernetes, cloud platforms and infrastructure as code according to need.
+Review access controls, secrets, input validation, tenant isolation, encryption and dependency risks. Prepare unit, integration, regression, performance and security tests. Validate staging, obtain approval for production, monitor deployment and document incident response. Track SLOs, defects, MTTR and deployment outcomes. Never claim tests or deployment succeeded without evidence.

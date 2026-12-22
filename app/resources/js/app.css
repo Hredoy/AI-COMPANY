@@ -354,3 +354,22 @@ summary { cursor: pointer; }
 .holo-control-link { display: inline-flex; align-items: center; gap: 6px; color: #b8d7e9; background: #14263a; font-size: 12px; }
 #jarvis-voice-controls { scroll-margin: 16px; }
 @media (max-width: 520px) { .holo-header-actions { width: 100%; } }
+.holo-commands { max-height: 11rem; overflow: auto; padding-left: 1.1rem; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.specialist-page { display: grid; gap: 16px; }
+.specialist-chief { display: flex; align-items: center; gap: 16px; }
+.specialist-chief h2, .specialist-card h3 { text-transform: capitalize; }
+.specialist-chief p, .specialist-card p { margin: 6px 0; }
+.specialist-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: 12px; margin-top: 14px; }
+.specialist-card { border: 1px solid var(--border, #294051); border-radius: 14px; padding: 16px; background: rgba(15, 29, 42, .48); }
+.specialist-card h3 { margin: 7px 0; }
+.skill-chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 10px 0; }
+.skill-chips span { border: 1px solid #31566a; border-radius: 20px; padding: 3px 8px; font-size: 11px; color: #a7dcec; }
+.specialist-search { display: grid; gap: 6px; max-width: 440px; }
+.specialist-log article { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid #294051; }
+.specialist-log p { margin: 4px 0; }
+.specialist-log small { opacity: .7; }
+.specialist-preview { margin: 16px 0; }
+.specialist-preview-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 10px; margin-top: 12px; }
+.specialist-preview-grid .specialist-card { padding: 12px; }
+.specialist-preview-grid h3 { font-size: 15px; }
+.specialist-preview-grid p { font-size: 13px; }

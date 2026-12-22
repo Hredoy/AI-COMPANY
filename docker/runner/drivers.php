@@ -34,6 +34,15 @@ final class CodexDriver implements ModelDriver
             file_put_contents("$dir/schema.json", json_encode($job['schema']));
             array_push($command, '--output-schema', "$dir/schema.json");
         }
+        // The name comes from the app; anything unusual is ignored rather than passed on.
+        if (preg_match('/^[a-z0-9.-]{1,40}$/', (string) ($job['model'] ?? ''))) {
+            array_push($command, '-m', $job['model'], '-c', 'model_reasoning_effort="low"');
+        }
+        // The screenshot for a computer step. Before the other options: -i takes every word after it.
+        if (! empty($job['image'])) {
+            file_put_contents("$dir/screen.png", base64_decode($job['image']));
+            array_splice($command, 2, 0, ['-i', "$dir/screen.png"]);
+        }
         $command[] = '-';
 
         return $command;

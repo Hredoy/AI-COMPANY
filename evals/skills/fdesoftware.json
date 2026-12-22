@@ -1,0 +1,14 @@
+[
+  {
+    "name": "validates input",
+    "request": "Implement a Laravel customer API.",
+    "must_match": "(?i)validat|authorization|auth",
+    "max_chars": 3000
+  },
+  {
+    "name": "verifies code",
+    "request": "Fix an order total calculation.",
+    "must_match": "(?i)test|verify|assert",
+    "max_chars": 3000
+  }
+]

@@ -36,6 +36,11 @@ Route::prefix('api')->group(function () {
             Route::post('skill-versions/{version}/test', 'test');
             Route::post('skill-versions/{version}/approve', 'approve');
         });
+        Route::post('specialists/{specialist}/approve', [Company::class, 'approveSpecialist']);
+        Route::post('specialists/{specialist}/discard', [Company::class, 'discardSpecialist']);
+        Route::get('computer', [Company::class, 'computer']);
+        Route::post('computer', [Company::class, 'computerStore']);
+        Route::post('computer/{task}/stop', [Company::class, 'computerStop']);
         Route::post('chat', [Company::class, 'chat']);
         Route::post('voice', [Company::class, 'voice']);
         Route::post('voice/test', [Company::class, 'testSpeech']);
@@ -45,6 +50,7 @@ Route::prefix('api')->group(function () {
         Route::post('actions/{action}/approve', [Company::class, 'approve']);
         Route::post('actions/{action}/reject', [Company::class, 'reject']);
         Route::get('runs/{run}/events', [Company::class, 'events']);
+        Route::get('runs/{run}', [Company::class, 'showRun'])->whereNumber('run');
         Route::post('runs/{run}/stop', [Company::class, 'stop']);
         Route::post('kill', [Company::class, 'kill']);
         Route::post('resume', [Company::class, 'resume']);
@@ -52,4 +58,4 @@ Route::prefix('api')->group(function () {
     });
 });
 
-Route::view('/{page}', 'app')->where('page', 'payel|overview|chat|tasks|runs|approvals|skills|memory|settings');
+Route::view('/{page}', 'app')->where('page', 'payel|overview|chat|tasks|runs|approvals|specialists|skills|computer|memory|settings');

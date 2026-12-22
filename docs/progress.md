@@ -43,3 +43,6 @@ Laravel 13, React, PostgreSQL (pgvector, pg_trgm), Redis, Horizon, Docker Compos
 Codex CLI for background jobs, Claude Code one run per click; isolated runner, no DB access, one job at a time; named profiles, never auto-switched, no employer accounts; no daily cap on Codex runs (was 20; Emon removed it 2026-12-22, set CO_CODEX_DAILY_CAP to restore).
 Agents: JARVIS, CTO, COO first. Permission levels L0 to L4; approvals are clicks bound to exact arguments; kill switch; RLS on every business table; 127.0.0.1 only; 2FA; encrypted nightly backups.
 Milestones: 1 foundation, 2 voice, 3 memory, 4 workforce, 5 growth, 6 departments, 7 clients. Stop and report after each. No push.
+
+## Computer helper (2026-12-22)
+Built: `helper/helper.py`, Computer screen, `/helper` API. One real step on a test image was right. Emon confirmed Payel opened File Explorer through the helper. Clicking and typing on the desktop are not tried yet. Not committed.

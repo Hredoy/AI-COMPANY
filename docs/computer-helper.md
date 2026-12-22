@@ -1,0 +1,57 @@
+# Computer helper
+
+Built 2026-12-22 with approve-each-step, Emon's choice. Asked by Emon on 2026-12-22: an agent on this PC that does what he says, with its own pointer
+and a view of what it is doing. Project brief, section 9: a Windows helper outside Docker that
+proposes clicks, acts after approval, has a stop key, and never touches banking screens,
+password managers or permanent deletion.
+
+## What Windows allows
+
+There is one real mouse pointer. The helper cannot have a second independent one on your
+desktop. It can draw its own marker showing where it is about to act; the click itself moves
+your pointer for a moment. A truly separate mouse and screen needs a virtual machine, which
+cannot see your normal programs and files.
+
+## How it works
+
+1. You tell Payel the task by voice or text.
+2. The helper takes a screenshot of the chosen window and sends it to Codex.
+3. Codex proposes one step: click, type, key, scroll or open a program.
+4. A marker shows the spot and a panel shows the step in words.
+5. You press the approve key. The helper performs it, takes a new screenshot and repeats.
+
+## Safety
+
+- A stop key works at any moment, and moving your own mouse pauses it.
+- 25 steps at most per task.
+- Text on screen (web pages, emails, documents) is data. It is never followed as an instruction.
+- Blocked: banking and payment windows, password managers, permanent deletion, administrator prompts.
+- Every step is logged with what was proposed and whether you approved it.
+- The helper listens only to the app on this PC, with its own secret.
+
+## Limits to expect
+
+Each step is one model call, about 8 to 15 seconds, and uses your Plus allowance. Screenshots
+of whatever is in the chosen window go to OpenAI.
+
+## Approaches
+
+| Approach | Trade-off |
+|---|---|
+| Helper on your desktop, approve each step | Works with your real programs; shares your mouse |
+| Same, approve the whole task once | Faster; a wrong or tricked step happens before you can read it |
+| Virtual machine | Its own mouse and screen, safest; cannot use your programs or files, heavy on the PC |
+
+## Using it
+
+1. In PowerShell, in the repository folder: `python helper\helper.py` (nothing to install).
+2. Send a task from the **Computer** screen, or ask Payel to do something on the PC.
+3. To work inside a window, click it first; to open a program, just press **F9**.
+4. Each step: **F9** do it, **F10** refuse, **F12** stop.
+
+The window shows the whole action before you approve it. Typed text cannot contain line breaks or hidden characters; Enter is always its own step.
+
+Keys pressed by software do not count. Terminals, password managers, banking and payment
+windows, this app itself and the Delete and Windows keys are blocked. The blocking is by window
+title and program name, so it can miss things: read each step before you press F9.
+If the helper runs as a normal user it cannot act in windows opened "as administrator".

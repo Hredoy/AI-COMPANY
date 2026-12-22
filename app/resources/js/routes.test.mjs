@@ -4,7 +4,7 @@ import { pageUrl, readRoute } from './routes.js';
 
 test('default and named routes restore on reload', () => {
     assert.deepEqual(readRoute({ pathname: '/', search: '' }), { page: 'Payel', runId: null });
-    for (const page of ['Overview', 'Chat', 'Tasks', 'Approvals', 'Skills', 'Memory', 'Settings']) {
+    for (const page of ['Overview', 'Chat', 'Tasks', 'Approvals', 'Specialists', 'Skills', 'Memory', 'Settings']) {
         assert.equal(readRoute({ pathname: pageUrl(page), search: '' }).page, page);
     }
 });

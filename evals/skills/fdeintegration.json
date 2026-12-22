@@ -1,0 +1,14 @@
+[
+  {
+    "name": "handles duplicate events",
+    "request": "Integrate a Shopify order webhook.",
+    "must_match": "(?i)idempoten|duplicate|dedup",
+    "max_chars": 3000
+  },
+  {
+    "name": "handles failures",
+    "request": "Sync invoices to an ERP.",
+    "must_match": "(?i)retry|reconcil|failure",
+    "max_chars": 3000
+  }
+]

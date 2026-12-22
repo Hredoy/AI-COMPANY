@@ -1,0 +1,14 @@
+[
+  {
+    "name": "defines acceptance",
+    "request": "A client wants faster invoicing. What should we discover?",
+    "must_match": "(?i)workflow|requirement|stakeholder|acceptance",
+    "max_chars": 3000
+  },
+  {
+    "name": "avoids invented scope",
+    "request": "Estimate a migration with no details.",
+    "must_match": "(?i)assum|scope|question|clarif",
+    "max_chars": 3000
+  }
+]

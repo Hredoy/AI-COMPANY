@@ -1,0 +1,14 @@
+[
+  {
+    "name": "validates migration",
+    "request": "Migrate historical accounting data.",
+    "must_match": "(?i)reconcil|validat|quality",
+    "max_chars": 3000
+  },
+  {
+    "name": "defines metrics",
+    "request": "Build a revenue dashboard.",
+    "must_match": "(?i)defin|revenue|metric",
+    "max_chars": 3000
+  }
+]

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api.js';
 import Approvals from './Approvals.jsx';
+import Computer from './Computer.jsx';
 import Login from './Login.jsx';
 import Skills from './Skills.jsx';
 import Memory from './Memory.jsx';
@@ -9,12 +10,13 @@ import NeuralCore from './NeuralCore.jsx';
 import Voice from './Voice.jsx';
 import JarvisScreen from './JarvisScreen.jsx';
 import QueueHealth from './QueueHealth.jsx';
+import Specialists from './Specialists.jsx';
 import { pageUrl, readRoute } from './routes.js';
 import { Chat, Tasks, Runs, Settings } from './WorkspaceViews.jsx';
 
 const navigation = [
     ['Payel', 'orbit'], ['Overview', 'grid'], ['Chat', 'chat'], ['Tasks', 'tasks'], ['Runs', 'runs'], ['Approvals', 'layers'], ['Skills', 'bolt'],
-    ['Memory', 'memory'], ['Settings', 'settings'],
+    ['Specialists', 'layers'], ['Computer', 'code'], ['Memory', 'memory'], ['Settings', 'settings'],
 ];
 
 const disciplines = [
@@ -47,11 +49,13 @@ export default function Company() {
         }
     }, []);
 
+    const busy = !!state?.runs.some((r) => r.status === 'queued' || r.status === 'running');
+
     useEffect(() => {
         load();
-        const timer = setInterval(load, 3000);
+        const timer = setInterval(load, busy ? 1000 : 3000);
         return () => clearInterval(timer);
-    }, [load]);
+    }, [load, busy]);
 
     const act = async (path, body = {}) => {
         setError('');
@@ -84,6 +88,7 @@ export default function Company() {
     if (!state) return <div className="boot-screen"><Icon name="orbit" size={36}/><p>{error || 'Connecting to workspace…'}</p></div>;
 
     const waiting = state.actions.filter((a) => a.status === 'waiting').length;
+    const proposed = (state.specialists ?? []).filter((s) => !s.usable).length;
 
     return (
         <div className="app-shell">
@@ -94,7 +99,7 @@ export default function Company() {
                 <nav className="side-nav" aria-label="Workspace navigation">
                     {navigation.map(([name, icon]) => <a key={name} href={pageUrl(name)} aria-current={tab === name ? 'page' : undefined} onClick={e => {
                         if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); navigate(name); }
-                    }}><Icon name={icon}/><span>{name}</span>{name === 'Memory' && state.pending_memories > 0 && <b className="nav-count">{state.pending_memories}</b>}{name === 'Approvals' && waiting > 0 && <b className="nav-count">{waiting}</b>}</a>)}
+                    }}><Icon name={icon}/><span>{name}</span>{name === 'Memory' && state.pending_memories > 0 && <b className="nav-count">{state.pending_memories}</b>}{name === 'Approvals' && waiting > 0 && <b className="nav-count">{waiting}</b>}{name === 'Specialists' && proposed > 0 && <b className="nav-count">{proposed}</b>}</a>)}
                 </nav>
                 <div className="sidebar-bottom">
                     <div className="sidebar-status"><span className={'status-dot '+(state.workspace.killed || state.workspace.paused_reason ? 'warn' : '')}/>{state.workspace.killed ? 'Execution stopped' : state.workspace.paused_reason ? 'Queue paused' : 'Workspace online'}</div>
@@ -111,13 +116,15 @@ export default function Company() {
                     {state.workspace.killed && <p className="banner" role="alert">Kill switch is on. Nothing will run.</p>}
                     {state.workspace.paused_reason && <p className="banner" role="alert">{state.workspace.paused_reason} <button onClick={() => act('resume')}>Resume</button></p>}
                     {error && <p className="banner" role="alert">{error}</p>}
-                    {tab === 'Payel' && <JarvisScreen activity={voiceActivity} heard={voiceHeard} state={state} openChat={() => navigate('Chat')}/>}
+                    {tab === 'Payel' && <JarvisScreen activity={voiceActivity} heard={voiceHeard} state={state} openChat={() => navigate('Chat')} openSpecialists={() => navigate('Specialists')}/>}
                     {tab === 'Overview' && <Overview state={state} navigate={navigate} command={command} openRun={openRun}/>}
                     {tab === 'Chat' && <><PageHeading eyebrow="COMMUNICATION" title="Payel console" subtitle="Send a request and follow the conversation."/><Chat state={state} act={act} draft={draft} setDraft={setDraft}/></>}
                     {tab === 'Tasks' && <><PageHeading eyebrow="EXECUTION" title="Task registry" subtitle="Review requests, results and available run profiles."/><div className="view-panel"><Tasks state={state} act={act} openRun={openRun}/></div></>}
                     {tab === 'Runs' && <><PageHeading eyebrow="EXECUTION" title="Run monitor" subtitle="Inspect execution status and live output."/><QueueHealth/><div className="view-panel"><Runs state={state} act={act} runId={runId} setRunId={setRunId}/></div></>}
                     {tab === 'Approvals' && <><PageHeading eyebrow="PERMISSIONS" title="Approvals" subtitle="Review what agents propose before it happens."/><div className="view-panel"><Approvals state={state} act={act}/></div></>}
+                    {tab === 'Specialists' && <><PageHeading eyebrow="ORCHESTRATION" title="Payel specialists" subtitle="See who Payel delegates to, why, and what they are working on."/><Specialists state={state} act={act} openRun={openRun}/></>}
                     {tab === 'Skills' && <><PageHeading eyebrow="GROWTH" title="Skills" subtitle="Versions of how your agents work. Nothing changes without a test and your click."/><div className="view-panel"><Skills state={state}/></div></>}
+                    {tab === 'Computer' && <><PageHeading eyebrow="DESKTOP" title="Computer helper" subtitle="One step at a time, each approved by you on the desktop."/><div className="view-panel"><Computer state={state}/></div></>}
                     {tab === 'Memory' && <><PageHeading eyebrow="KNOWLEDGE" title="Memory library" subtitle="Manage saved context and reference documents."/><div className="view-panel"><Memory/></div></>}
                     {tab === 'Settings' && <><PageHeading eyebrow="CONFIGURATION" title="Workspace settings" subtitle="Configure the default execution profile."/><div className="view-panel"><Settings state={state} act={act}/></div></>}
                     <Voice state={state} reload={load} onActivity={setVoiceActivity} onHeard={setVoiceHeard} compact={tab !== 'Payel'}/>

@@ -22,6 +22,9 @@ check($stopped && microtime(true) - $start < 5, 'stop kills the whole process gr
 
 $dir = '/tmp/t';
 @mkdir($dir);
+$fast = (new CodexDriver)->command(['schema' => null, 'model' => 'gpt-6-luna'], $dir);
+check(in_array('gpt-6-luna', $fast) && end($fast) === '-', 'a chat model is passed on');
+check(! in_array('-m', (new CodexDriver)->command(['schema' => null, 'model' => '-x; rm'], $dir)), 'a strange model name is ignored');
 file_put_contents("$dir/last.txt", 'answer');
 $codex = (new CodexDriver)->result(['{"type":"turn.completed","usage":{"input_tokens":3,"output_tokens":2}}'], $dir, 0);
 check($codex['ok'] && $codex['output'] === 'answer' && $codex['tokens_in'] === 3, 'codex result and tokens are read');

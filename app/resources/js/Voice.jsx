@@ -71,7 +71,6 @@ export default function Voice({ state, reload, onActivity, onHeard, compact = fa
         stopSession();
         clearTimeout(flushTimer.current);
         capture.current.reset();
-        if (mounted.current) setHeard('');
         if (mounted.current) setActive(false);
     }
 
@@ -130,7 +129,7 @@ export default function Voice({ state, reload, onActivity, onHeard, compact = fa
                     setStatus('Wake word timed out. Say Payel again.');
                     scheduleStart();
                 }
-            }, capture.current.command.trim() ? 2200 : 10000);
+            }, capture.current.command.trim() ? 1500 : 10000);
         };
         current.onerror = event => {
             clearTimeout(startTimer.current);
@@ -435,7 +434,7 @@ export default function Voice({ state, reload, onActivity, onHeard, compact = fa
                 {reply && !playing && <button type="button" onClick={() => play(reply)}>Play last reply</button>}
                 {playing && <button type="button" onClick={quiet}>Stop audio</button>}
             </div>
-            <p className="voice-note">Say Payel, then your command. A 2.2 second pause sends it. The browser may use an online speech service.</p>
+            <p className="voice-note">Say Payel, then your command. A 1.5 second pause sends it. The browser may use an online speech service.</p>
             {!Recognition && <p className="voice-note">Speech recognition is unavailable. Try Chrome or Edge.</p>}\
             <p className="voice-note">{state.piper_voice ? 'Bengali voice uses local Piper.' : state.azure_voice ? 'Voice uses Azure Speech.' : 'Voice uses your browser or installed system voice.'}</p>
         </>}

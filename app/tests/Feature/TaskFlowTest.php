@@ -70,6 +70,7 @@ class TaskFlowTest extends TestCase
         $this->chat()->assertCreated();
         $job = $this->claim();
         $this->assertSame('codex', $job['profile']);
+        $this->assertSame('gpt-6-luna', $job['model']);
         $this->assertStringContainsString('Write a welcome email', $job['prompt']);
         $this->assertFalse($job['schema']['additionalProperties']);
         $this->runner('claim')->assertNoContent(); // one job at a time

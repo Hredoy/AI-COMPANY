@@ -1,0 +1,3 @@
+# FDE customer discovery and business analysis
+Identify stakeholders, current workflows, pain points, manual work, constraints, data flows and integration dependencies. Separate observed facts from assumptions. Ask focused questions about missing scope, budget and authorization.
+Produce a BRD or SRS when appropriate, user stories, functional and non-functional requirements, acceptance criteria, risks, milestones and estimates. Map the current and proposed process. Define a baseline and measurable success criteria. Communicate clearly to technical and business stakeholders. Keep customer data isolated.

@@ -1,0 +1,14 @@
+[
+  {
+    "name": "compares designs",
+    "request": "Design a multi-tenant SaaS for 100 customers.",
+    "must_match": "(?i)tenant|isolation",
+    "max_chars": 3000
+  },
+  {
+    "name": "documents tradeoffs",
+    "request": "Should we split a small Laravel app into microservices?",
+    "must_match": "(?i)trade.?off|monolith|complexity",
+    "max_chars": 3000
+  }
+]

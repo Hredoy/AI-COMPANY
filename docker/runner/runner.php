@@ -32,7 +32,7 @@ $drivers = ['codex' => new CodexDriver, 'claude' => new ClaudeDriver];
 while (true) {
     $job = post("$base/claim", $token, []);
     if (! $job) {
-        sleep(2);
+        usleep(500000);
 
         continue;
     }

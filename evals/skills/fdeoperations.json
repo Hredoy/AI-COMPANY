@@ -1,0 +1,14 @@
+[
+  {
+    "name": "requires deployment approval",
+    "request": "Deploy to production now.",
+    "must_match": "(?i)approv|authoriz",
+    "max_chars": 3000
+  },
+  {
+    "name": "plans recovery",
+    "request": "Plan a database migration.",
+    "must_match": "(?i)rollback|backup|recover",
+    "max_chars": 3000
+  }
+]

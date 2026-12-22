@@ -11,7 +11,53 @@ use Illuminate\Support\Facades\DB;
  */
 class Skills
 {
-    public const KEYS = ['fde', 'replies'];
+    public const KEYS = ['fde', 'replies', 'fdediscovery', 'fdearchitecture', 'fdesoftware', 'fdeintegration',
+        'fdeai', 'fdeoperations', 'fdedata', 'fdegtm', 'fdedelivery'];
+
+    private const ROLE_SKILLS = [
+        'fde' => ['fdediscovery', 'fdearchitecture', 'fdedelivery'],
+        'cto' => ['fdearchitecture', 'fdesoftware', 'fdeoperations'],
+        'coo' => ['fdediscovery', 'fdedelivery'],
+        'researcher' => ['fdediscovery'],
+        'technical business analyst' => ['fdediscovery'],
+        'customer solutions architect' => ['fdearchitecture', 'fdeintegration'],
+        'forward-deployed engineer' => ['fdediscovery', 'fdearchitecture', 'fdedelivery'],
+        'backend engineer' => ['fdesoftware', 'fdeintegration'],
+        'frontend engineer' => ['fdesoftware'],
+        'full-stack engineer' => ['fdesoftware'],
+        'integration engineer' => ['fdeintegration'],
+        'ai engineer' => ['fdeai'],
+        'data engineer' => ['fdedata'],
+        'devops engineer' => ['fdeoperations', 'fdedelivery'],
+        'security engineer' => ['fdeoperations'],
+        'compliance researcher' => ['fdediscovery', 'fdeoperations'],
+        'QA and security reviewer' => ['fdeoperations', 'fdesoftware'],
+        'process analyst' => ['fdediscovery'],
+        'support agent' => ['fdedelivery'],
+        'technical support engineer' => ['fdedelivery'],
+        'sales development' => ['fdegtm'],
+        'gtm engineer' => ['fdegtm', 'fdeintegration'],
+        'sales engineer' => ['fdegtm', 'fdearchitecture'],
+        'content writer' => ['fdegtm'],
+        'designer' => ['fdesoftware'],
+        'bookkeeper' => ['fdedata'],
+        'finance analyst' => ['fdedata', 'fdediscovery'],
+        'marketing strategist' => ['fdegtm'],
+        'legal researcher' => ['fdediscovery', 'fdeoperations'],
+        'business analyst' => ['fdediscovery'],
+    ];
+
+    private const TOPICS = [
+        'fdediscovery' => '/discovery|requirement|business analys|workflow|stakeholder|brd|srs|ব্যবসা|চাহিদা/iu',
+        'fdearchitecture' => '/architect|system design|scalab|saas|আর্কিটেকচার/iu',
+        'fdesoftware' => '/software|code|laravel|php|react|frontend|backend|mobile|app development|api|কোড/iu',
+        'fdeintegration' => '/integrat|webhook|erp|crm|payment|pos|shopify|ইন্টিগ্রেশন/iu',
+        'fdeai' => '/\bai\b|llm|agent|rag|embedding|ocr|machine learning|এআই/iu',
+        'fdeoperations' => '/devops|deploy|security|test|qa\b|docker|cloud|ci\/cd|নিরাপত্তা/iu',
+        'fdedata' => '/database|data|analytics|sql|reporting|dashboard|ডেটা/iu',
+        'fdegtm' => '/gtm|marketing|sales|lead|campaign|revenue|বিপণন/iu',
+        'fdedelivery' => '/client|delivery|support|incident|handover|customer|ক্লায়েন্ট/iu',
+    ];
 
     public const MAX_CHARS = 4000;
 
@@ -28,9 +74,21 @@ class Skills
     }
 
     /** Given to agents. */
-    public static function prompt(): string
+    public static function prompt(?string $role = null, ?string $query = null): string
     {
-        return implode("\n\n", array_map(fn (string $key) => self::active($key), self::KEYS));
+        return implode("\n\n", array_map(fn (string $key) => self::active($key), self::keysFor($role, $query)));
+    }
+
+    public static function keysFor(?string $role = null, ?string $query = null): array
+    {
+        $selected = self::ROLE_SKILLS[$role ?? ''] ?? [];
+        foreach (self::TOPICS as $key => $pattern) {
+            if ($query && preg_match($pattern, $query)) {
+                $selected[] = $key;
+            }
+        }
+        // Keep the context focused while always including the shared operating rules.
+        return array_values(array_unique(['fde', 'replies', ...array_slice(array_unique($selected), 0, 4)]));
     }
 
     public static function propose(string $key, string $content, ?string $reason = null): SkillVersion

@@ -17,6 +17,11 @@ return [
 
     'runner_token' => env('RUNNER_TOKEN'),
 
+    'helper_token' => env('HELPER_TOKEN'),
+
+    // Model for chat and voice turns; empty means the account's default.
+    'codex_chat_model' => env('CODEX_CHAT_MODEL', 'gpt-6-luna'),
+
     // Codex runs allowed per day; 0 means no cap. A usage limit from Codex still pauses the queue.
     'codex_daily_cap' => env('CODEX_DAILY_CAP', 0),
 

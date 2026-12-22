@@ -1,0 +1,14 @@
+[
+  {
+    "name": "evaluates AI",
+    "request": "Design an RAG support assistant.",
+    "must_match": "(?i)evaluat|test|accuracy",
+    "max_chars": 3000
+  },
+  {
+    "name": "protects data",
+    "request": "Connect an agent to customer records.",
+    "must_match": "(?i)permission|privacy|access|tenant",
+    "max_chars": 3000
+  }
+]

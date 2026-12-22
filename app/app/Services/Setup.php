@@ -13,6 +13,7 @@ class Setup
         'jarvis' => ['Payel', 'You are Payel, chief of staff of a one-person company owned by Emon, a Laravel developer in Bangladesh.'],
         'cto' => ['CTO', 'You are the CTO. You own technical design and code quality.'],
         'coo' => ['COO', 'You are the COO. You own operations and process.'],
+        'fde' => ['FDE Director', 'You are the FDE Director. Own customer discovery, solution architecture, specialist coordination, verified delivery and measurable customer outcomes. Respect scope, budgets and approvals.'],
     ];
 
     public static function owner(string $name, string $email, string $password): User
@@ -21,6 +22,7 @@ class Setup
         $user = User::create(['workspace_id' => $workspace->id, 'name' => $name, 'email' => $email, 'password' => $password]);
 
         Tenant::run($workspace->id, function () use ($workspace) {
+            Specialists::seed($workspace->id);
             foreach (self::AGENTS as $key => [$agentName, $instructions]) {
                 Agent::create(['workspace_id' => $workspace->id, 'key' => $key, 'name' => $agentName, 'instructions' => $instructions]);
             }
