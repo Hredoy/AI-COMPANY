@@ -12,28 +12,36 @@ use App\Models\Task;
 /** A lead plans, specialists do one step each in order, the lead checks. Every turn is one queued run. */
 class Team
 {
-    public const LEADS = ['cto', 'coo', 'fde'];
+    public const LEADS = ['cto', 'coo', 'fde', 'cfo'];
+
+    /** A department lead may only use its own specialists, and gets its own memory. */
+    public const DEPARTMENTS = ['cfo' => ['name' => 'finance', 'roles' => ['bookkeeper', 'finance analyst']]];
 
     public const ROLES = [
         'researcher', 'backend engineer', 'frontend engineer', 'QA and security reviewer', 'process analyst',
         'support agent', 'skill curator', 'bookkeeper', 'content writer', 'designer', 'sales development', 'compliance researcher',
         'technical business analyst', 'customer solutions architect', 'forward-deployed engineer', 'full-stack engineer',
         'integration engineer', 'ai engineer', 'data engineer', 'devops engineer', 'security engineer',
-        'technical support engineer', 'gtm engineer', 'sales engineer',
+        'technical support engineer', 'gtm engineer', 'sales engineer', 'finance analyst',
     ];
 
     public const MAX_SUBTASKS = 6;
 
     public const MAX_STEPS = 15;
 
-    public static function schema(string $kind): array
+    public static function roles(?string $lead): array
+    {
+        return self::DEPARTMENTS[$lead ?? '']['roles'] ?? self::ROLES;
+    }
+
+    public static function schema(string $kind, ?string $lead = null): array
     {
         $text = ['type' => 'string'];
         $object = fn (array $p) => ['type' => 'object', 'properties' => $p, 'required' => array_keys($p), 'additionalProperties' => false];
 
         return match ($kind) {
             'plan' => $object(['summary' => $text, 'steps' => ['type' => 'array', 'items' => $object([
-                'title' => $text, 'role' => ['type' => 'string', 'enum' => self::ROLES], 'instruction' => $text,
+                'title' => $text, 'role' => ['type' => 'string', 'enum' => self::roles($lead)], 'instruction' => $text,
             ])]]),
             'step' => $object(['result' => $text, 'actions' => Gateway::schema()]),
             'review' => $object(['display_text' => $text, 'passed' => ['type' => 'boolean'], 'problems' => $text, 'actions' => Gateway::schema()]),
@@ -43,7 +51,7 @@ class Team
     public static function start(Task $task, string $lead, RunProfile $profile): Run
     {
         $task->update(['team' => $lead]);
-        $roles = implode(', ', self::ROLES);
+        $roles = implode(', ', self::roles($lead));
 
         return RunQueue::add($task, $profile, 'plan', self::brief($lead, $task)."\n\n"
             .'Plan this task as at most '.self::MAX_SUBTASKS." steps, done one after another, as few as possible.\n"
@@ -67,7 +75,7 @@ class Team
         if ($run->kind === 'plan') {
             foreach (array_slice(is_array($data['steps'] ?? null) ? $data['steps'] : [], 0, self::MAX_SUBTASKS) as $step) {
                 if (! is_array($step) || ! is_string($step['title'] ?? null) || ! is_string($step['instruction'] ?? null)
-                    || ! in_array($step['role'] ?? null, self::ROLES, true)) {
+                    || ! in_array($step['role'] ?? null, self::roles($root->team), true)) {
                     continue;
                 }
                 Task::create([
@@ -88,6 +96,10 @@ class Team
             $text = Gateway::clean($data['display_text'] ?? '');
             $passed = ($data['passed'] ?? false) === true;
             $problems = trim(Gateway::clean($data['problems'] ?? '', 4000));
+            // Not left to the model's word: finance work with figures needs a calculation that really ran.
+            if ($passed && $root->team === 'cfo' && preg_match('/\p{N}/u', $root->request) && ! self::calculated($root)) {
+                [$passed, $problems] = [false, 'The totals were not calculated by code, so check them yourself.'];
+            }
             $root->update(['status' => $passed ? 'done' : 'needs_info', 'result' => trim($text.($passed ? '' : "\n\nNot passed: $problems"))]);
             Message::create(['workspace_id' => $root->workspace_id, 'task_id' => $root->id, 'role' => 'jarvis', 'text' => $root->result]);
             Gateway::propose($data['actions'] ?? [], $root);
@@ -133,6 +145,12 @@ class Team
         Task::where('parent_id', $root->id)->where('status', 'planned')->update(['status' => 'stopped']);
     }
 
+    private static function calculated(Task $root): bool
+    {
+        return Action::whereIn('task_id', Task::where('parent_id', $root->id)->pluck('id')->push($root->id))
+            ->where('type', 'run_code')->where('status', 'done')->exists();
+    }
+
     private static function report(Task $task): string
     {
         $actions = Action::where('task_id', $task->id)->orderBy('id')->get()
@@ -144,6 +162,6 @@ class Team
     private static function brief(string $lead, Task $root, ?string $role = null): string
     {
         return Agent::where('key', $lead)->value('instructions')."\n\n".Skills::prompt($role ?? $lead, $root->request)."\n\n"
-            ."Task: {$root->request}\nGoal: {$root->goal}\nSuccess test: {$root->success_test}\n\n".Context::memory($root->request);
+            ."Task: {$root->request}\nGoal: {$root->goal}\nSuccess test: {$root->success_test}\n\n".Context::memory($root->request, self::DEPARTMENTS[$lead]['name'] ?? null);
     }
 }

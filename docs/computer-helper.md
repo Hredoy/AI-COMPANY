@@ -54,6 +54,8 @@ The window shows the whole action before you approve it. Typed text cannot conta
 
 In File Explorer and VS Code it may only click: no typing or keys, since commands can be run from there.
 
+Even in automatic mode these wait for F9: double or right click in File Explorer or on the desktop, and typing or keys in an open or save box. F12 also stops typing part way.
+
 Keys pressed by software do not count. Terminals, password managers, banking and payment
 windows, this app itself and the Delete and Windows keys are blocked. The blocking is by window
 title and program name, so it can miss things: watch it while it works, and keep private windows closed.

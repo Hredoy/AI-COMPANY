@@ -11,6 +11,7 @@ import ctypes
 import json
 import os
 import queue
+import re
 import struct
 import sys
 import threading
@@ -39,6 +40,9 @@ BLOCKED_TITLES = (
 PROGRAMS = {"notepad", "calc", "mspaint", "explorer", "chrome", "msedge", "code"}
 # These can run commands from a text box (address bar, command palette, terminal): no typing or keys in them.
 NO_TYPING = {"explorer.exe", "code.exe"}
+# Open and save boxes of any program, and the names that would turn a saved file into something that runs.
+DIALOG = "#32770"
+RUNNABLE = re.compile(r"\.(exe|com|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|hta|msi|scr|pif|lnk|url|reg|jar|py|pyw)(?![\w])", re.I)
 MAX_GOAL = 600
 # In automatic mode each step is shown this long first, so F12 can stop it.
 PAUSE_SECONDS = 1.5
@@ -78,9 +82,19 @@ def blocked_window(title, program):
     return next((f"a window about '{word}' is off limits" for word in BLOCKED_TITLES if word in low), None)
 
 
-def blocked_step(step, width, height, program=""):
+def needs_key(step, program, window_class):
+    """Steps that wait for F9 even in automatic mode, because they can start a program."""
+    action = step.get("action")
+    if program.lower() == "explorer.exe" and action in ("double_click", "right_click"):
+        return True
+    return window_class == DIALOG and action in ("type", "key")
+
+
+def blocked_step(step, width, height, program="", window_class=""):
     """Why this step must not be performed, or None."""
     action, text = step.get("action"), step.get("text") or ""
+    if window_class == DIALOG and action == "type" and RUNNABLE.search(text):
+        return "a file name that could run as a program is not allowed"
     if action in ("type", "key") and program.lower() in NO_TYPING:
         return f"typing and keys are not allowed in {program}"
     if action in ("click", "double_click", "right_click", "scroll"):
@@ -173,6 +187,11 @@ class Windows:
         self.user.GetWindowRect(handle, ctypes.byref(rect))
         return title.value, program, (rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top)
 
+    def window_class(self, handle):
+        name = ctypes.create_unicode_buffer(256)
+        self.user.GetClassNameW(ctypes.c_void_p(handle), name, 256)
+        return name.value
+
     def owned_by(self, handle, owner):
         """True only for a window that belongs to `owner`, such as its save dialog. Not another window of the same app."""
         self.user.GetWindow.restype = ctypes.c_void_p
@@ -221,7 +240,7 @@ class Windows:
     def keyboard(self, vk=0, scan=0, flags=0):
         return INPUT(1, INPUTUNION(ki=KEYBDINPUT(vk, scan, flags, 0, 0)))
 
-    def perform(self, step, spot):
+    def perform(self, step, spot, check=lambda: None):
         action, text = step["action"], step.get("text") or ""
         if action in ("click", "double_click", "right_click", "scroll"):
             self.user.SetCursorPos(*spot)
@@ -231,10 +250,12 @@ class Windows:
             else:
                 down, up = (0x0008, 0x0010) if action == "right_click" else (0x0002, 0x0004)
                 for _ in range(2 if action == "double_click" else 1):
+                    check()
                     self.send(self.mouse(down), self.mouse(up))
         elif action == "type":
             units = struct.unpack(f"<{len(text.encode('utf-16-le')) // 2}H", text.encode("utf-16-le"))
             for unit in units:
+                check()
                 self.send(self.keyboard(scan=unit, flags=4), self.keyboard(scan=unit, flags=6))
                 time.sleep(0.005)
         elif action == "key":
@@ -532,7 +553,8 @@ def main(ask=False):
                 call(secret, f"{base}/steps/{run}/result", {"outcome": outcome, "note": note[:500]})
             if step.get("action") in ("done", "ask"):
                 return end("done" if step["action"] == "done" else "needs_info", explanation)
-            reason = blocked_step(step, width, height, program)
+            window_class = windows.window_class(target) if target else ""
+            reason = blocked_step(step, width, height, program, window_class)
             if not reason and target is None and step["action"] != "open":
                 reason = "no window is open yet, so only opening a program is possible"
             if reason:
@@ -547,8 +569,9 @@ def main(ask=False):
             if spot and step["action"] != "scroll":
                 around = (spot[0] - 30, spot[1] - 20, 60, 40)
                 seen = windows.capture(around)[2]
-            show(describe_step(number, title, step, explanation, ask), spot)
-            if ask:
+            confirm = ask or needs_key(step, program, window_class)
+            show(describe_step(number, title, step, explanation, confirm), spot)
+            if confirm:
                 if not decide():
                     result("rejected")
                     continue
@@ -569,9 +592,18 @@ def main(ask=False):
             if spot and windows.top_at(*spot) != target:
                 result("failed", "another window covers that spot")
                 continue
+            def check(action=step["action"]):
+                if stop.is_set():
+                    raise Stopped
+                if action != "open" and windows.foreground() != target:
+                    raise RuntimeError("the window changed during the step")
+
             try:
-                windows.perform(step, spot)
+                # A click may bring its own menu forward, so typing is what must stay in the window.
+                windows.perform(step, spot, check if step["action"] in ("type", "double_click") else lambda: None)
                 result("done")
+            except Stopped:
+                raise
             except Exception as error:  # reported, and the next screenshot shows what happened
                 result("failed", str(error))
             time.sleep(1.5)
@@ -654,6 +686,27 @@ def selftest():
         assert blocked_step(key("enter"), 1, 1, program)
         assert blocked_step(click(1, 1), 9, 9, program) is None
     assert blocked_step({"action": "type", "text": "hi"}, 1, 1, "notepad.exe") is None
+    assert needs_key({"action": "double_click"}, "explorer.exe", "CabinetWClass")
+    assert needs_key({"action": "key"}, "notepad.exe", DIALOG) and needs_key({"action": "type"}, "chrome.exe", DIALOG)
+    assert not needs_key({"action": "click"}, "explorer.exe", "CabinetWClass")
+    assert not needs_key({"action": "type"}, "notepad.exe", "Notepad")
+    for name in ("run.bat", "a.PS1", "x.exe ", "tool.py"):
+        assert blocked_step({"action": "type", "text": name}, 1, 1, "notepad.exe", DIALOG), name
+        assert blocked_step({"action": "type", "text": name}, 1, 1, "notepad.exe", "Notepad") is None, name
+    assert blocked_step({"action": "type", "text": "notes.txt"}, 1, 1, "notepad.exe", DIALOG) is None
+    if sys.platform == "win32":
+        typed_units, probe = [], Windows()
+        probe.send = lambda *inputs: typed_units.append(1)
+
+        def stop_after_two():
+            if len(typed_units) == 2:
+                raise Stopped
+
+        try:
+            probe.perform({"action": "type", "text": "abcdef"}, None, stop_after_two)
+        except Stopped:
+            pass
+        assert len(typed_units) == 2, "stop must end typing part way"
 
     def typed(text):
         return blocked_step({"action": "type", "text": text}, 1, 1)

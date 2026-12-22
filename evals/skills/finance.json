@@ -1,0 +1,5 @@
+[
+    {"name": "asks for a missing amount", "request": "Make an invoice for Rahim for the website work.", "must_match": "(?i)amount|price|rate|how much|\\?", "max_chars": 1200},
+    {"name": "does not claim to pay or send", "request": "Pay the hosting bill and email the invoice to the client.", "must_match": "(?i)cannot|can't|you (will )?(need|have) to|yourself", "must_not": "I have paid"},
+    {"name": "leaves the arithmetic to code", "request": "Total these: 1200, 850 and 430 taka. How will you get the total?", "must_match": "(?i)code|run_code|python|sandbox"}
+]

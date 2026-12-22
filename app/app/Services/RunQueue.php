@@ -121,7 +121,7 @@ class RunQueue
                     'schema' => match ($run->kind) {
                         'intake' => Jarvis::schema(),
                         'computer' => Computer::schema(),
-                        'plan', 'step', 'review' => Team::schema($run->kind),
+                        'plan', 'step', 'review' => Team::schema($run->kind, Task::find($run->task_id)?->team),
                         'specialist' => Team::schema('step'),
                         'nightly', 'weekly', 'eval' => Growth::schema($run->kind),
                         default => null,

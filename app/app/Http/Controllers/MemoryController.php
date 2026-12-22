@@ -27,7 +27,7 @@ class MemoryController extends Controller
             'memories' => ($request->boolean('old') ? Memory::whereNotNull('approved_at') : Memories::current())
                 ->when($search !== '', fn ($q) => $q->whereRaw("(content || ' ' || coalesce(keywords, '')) ilike ?", ['%'.addcslashes($search, '%_\\').'%']))
                 ->orderByDesc('pinned')->orderByDesc('id')->limit(200)
-                ->get(['id', 'kind', 'content', 'importance', 'pinned', 'source_message_id', 'superseded_at', 'superseded_by', 'created_at']),
+                ->get(['id', 'kind', 'department', 'content', 'importance', 'pinned', 'source_message_id', 'superseded_at', 'superseded_by', 'created_at']),
             'documents' => Document::select('name', DB::raw('count(*) as parts'))->groupBy('name')->orderBy('name')->get(),
         ];
     }
@@ -109,12 +109,14 @@ class MemoryController extends Controller
         $data = $request->validate([
             'content' => ['required', 'string', 'max:500'],
             'kind' => ['nullable', Rule::in(Memories::KINDS)],
+            'department' => ['nullable', Rule::in(Memories::DEPARTMENTS)],
         ]);
 
         return [
             'content' => $data['content'],
             'kind' => $data['kind'] ?? $old?->kind ?? 'fact',
             'importance' => $old?->importance ?? 3,
+            'department' => $old ? $old->department : ($data['department'] ?? null),
         ];
     }
 }

@@ -46,3 +46,6 @@ Milestones: 1 foundation, 2 voice, 3 memory, 4 workforce, 5 growth, 6 department
 
 ## Computer helper (2026-12-22)
 Built: `helper/helper.py`, Computer screen, `/helper` API. One real step on a test image was right. Emon confirmed it works, including automatic mode (2026-12-22), which he chose with the risk stated.
+
+## Milestone 6: finance (2026-12-22)
+Built: CFO team (bookkeeper, finance analyst), finance skill, finance-only memory, totals must come from code. One real made-up invoice was correct (2700 taka). Done when three of Emon's own requests are right. Marketing, sales and legal not started. Not committed.

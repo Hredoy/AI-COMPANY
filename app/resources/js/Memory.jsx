@@ -78,6 +78,7 @@ export default function Memory() {
             <form onSubmit={add} className="row">
                 <label>New memory<input name="content" required maxLength="500" dir="auto" /></label>
                 <label>Kind<select name="kind">{KINDS.map((k) => <option key={k}>{k}</option>)}</select></label>
+                <label>For<select name="department"><option value="">everyone</option><option value="finance">finance only</option></select></label>
                 <button>Add</button>
             </form>
             <div className="row">
@@ -89,7 +90,7 @@ export default function Memory() {
                 {data.memories.map((m) => (
                     <li key={m.id} className={m.superseded_at ? 'old' : ''}>
                         <p dir="auto">
-                            {m.content} <small>#{m.id} · {m.kind}{m.pinned && ' · pinned'} · {m.source_message_id ? 'from chat' : 'added here'}{m.superseded_at && ' · out of date'}</small>
+                            {m.content} <small>#{m.id} · {m.kind}{m.department && ` · ${m.department} only`}{m.pinned && ' · pinned'} · {m.source_message_id ? 'from chat' : 'added here'}{m.superseded_at && ' · out of date'}</small>
                         </p>
                         {!m.superseded_at && (
                             <>

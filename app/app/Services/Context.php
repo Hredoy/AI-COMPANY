@@ -31,11 +31,11 @@ class Context
         return implode("\n", $kept) ?: '- none';
     }
 
-    public static function memory(string $query): string
+    public static function memory(string $query, ?string $department = null): string
     {
         $line = fn ($m) => "- (#$m->id) $m->content";
-        $identity = self::fit('identity', Memories::current()->where('kind', 'identity')->orderByDesc('importance')->orderByDesc('id')->get()->map($line));
-        $facts = self::fit('facts', Memories::facts($query)->map($line));
+        $identity = self::fit('identity', Memories::visible($department)->where('kind', 'identity')->orderByDesc('importance')->orderByDesc('id')->get()->map($line));
+        $facts = self::fit('facts', Memories::facts($query, $department)->map($line));
         $events = self::fit('events', Memories::events($query)->map(fn ($e) => '- '.$e->created_at->toDateString().": $e->content"));
         $reference = self::fit('reference', Memories::reference($query)
             ->map(fn ($d) => "<document name=\"".str_replace(['"', '<', '>'], '', $d->name)."\">\n".str_replace('</document', '< /document', $d->content)."\n</document>"));

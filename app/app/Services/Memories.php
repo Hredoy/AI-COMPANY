@@ -14,6 +14,8 @@ class Memories
 {
     public const KINDS = ['identity', 'fact', 'preference'];
 
+    public const DEPARTMENTS = ['finance'];
+
     private const STOP_WORDS = ['the', 'and', 'for', 'what', 'who', 'how', 'when', 'where', 'which', 'are', 'you', 'can', 'our', 'was', 'does', 'with', 'this', 'that', 'আমার', 'আমি', 'কি', 'কী', 'এই', 'একটা'];
 
     /** Saves what Emon typed or clicked. With $replaces, the old one is marked superseded and kept. */
@@ -50,12 +52,12 @@ class Memories
     {
         $pair = self::current()->whereKey([$first, $second])->orderBy('id')->get();
         $waiting = self::pending()->whereIn('replaces_id', [$first, $second])->exists();
-        if (trim($content) === '' || $pair->count() !== 2 || $waiting) {
+        if (trim($content) === '' || $pair->count() !== 2 || $waiting || $pair[0]->department !== $pair[1]->department) {
             return;
         }
         Memory::create([
             'workspace_id' => Tenant::id(), 'content' => trim($content), 'replaces_id' => $pair[0]->id, 'merges_id' => $pair[1]->id,
-            'kind' => $pair[0]->kind, 'importance' => $pair->max('importance'),
+            'kind' => $pair[0]->kind, 'importance' => $pair->max('importance'), 'department' => $pair[0]->department,
         ]);
     }
 
@@ -112,10 +114,16 @@ class Memories
     }
 
     /** Current facts and preferences, best first: 0.60 relevance, 0.25 importance, 0.15 recency. */
-    public static function facts(string $query): Collection
+    /** Current memories for the whole company, plus the asking department's own. */
+    public static function visible(?string $department = null): Builder
+    {
+        return self::current()->where(fn ($q) => $q->whereNull('department')->orWhere('department', $department));
+    }
+
+    public static function facts(string $query, ?string $department = null): Collection
     {
         // Facts do not fade with age; only events do.
-        return self::ranked(self::current()->where('kind', '!=', 'identity'), $query,
+        return self::ranked(self::visible($department)->where('kind', '!=', 'identity'), $query,
             "content || ' ' || coalesce(keywords, '')", 'importance / 5.0', '1')
             ->sortByDesc('pinned')->values();
     }
