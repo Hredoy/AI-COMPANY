@@ -41,13 +41,14 @@ class HelperController extends Controller
         $data = $request->validate([
             'window' => ['required', 'string', 'max:500'], 'width' => ['required', 'integer', 'between:1,4000'],
             'height' => ['required', 'integer', 'between:1,4000'], 'image' => ['required', 'string', 'max:5000000'],
+            'projects' => ['array', 'max:50'], 'projects.*' => ['string', 'max:100'],
         ]);
         $png = base64_decode($data['image'], true);
         abort_unless($png !== false && str_starts_with($png, "\x89PNG"), 422, 'Expected a PNG screenshot.');
 
         return $this->within($workspace, fn () => DB::transaction(function () use ($data, $task) {
             DB::select('select pg_advisory_xact_lock(1)');
-            $run = Computer::addStep(Task::findOrFail($task), $data['window'], $data['width'], $data['height'], $data['image']);
+            $run = Computer::addStep(Task::findOrFail($task), $data['window'], $data['width'], $data['height'], $data['image'], $data['projects'] ?? []);
 
             return response()->json(['run' => $run->id], 201);
         }));
@@ -70,11 +71,11 @@ class HelperController extends Controller
 
     public function result(Request $request, int $workspace, int $run)
     {
-        $data = $request->validate(['outcome' => ['required', 'in:done,rejected,blocked,failed'], 'note' => ['nullable', 'string', 'max:500']]);
+        $data = $request->validate(['outcome' => ['required', 'in:done,rejected,blocked,failed'], 'note' => ['nullable', 'string', 'max:4000']]);
 
         return Tenant::run($workspace, function () use ($data, $run) {
             $run = Run::where('kind', 'computer')->findOrFail($run);
-            $run->update(['meta' => json_encode(['outcome' => $data['outcome'], 'note' => Gateway::clean($data['note'] ?? '', 500)])]);
+            $run->update(['meta' => json_encode(['outcome' => $data['outcome'], 'note' => Gateway::clean($data['note'] ?? '', 4000)])]);
             Audit::log('computer.step', ['run' => $run->id, 'outcome' => $data['outcome']]);
 
             return ['ok' => true];

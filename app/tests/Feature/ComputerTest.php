@@ -55,6 +55,17 @@ class ComputerTest extends TestCase
         $this->assertSame('done', $this->getJson('/api/computer')->json('0.status'));
     }
 
+    public function test_the_model_is_told_the_projects_and_direct_tools(): void
+    {
+        $this->postJson('/api/computer', ['goal' => 'open shop']);
+        $task = $this->helper('claim')->json();
+        $this->helper("w/{$task['workspace']}/tasks/{$task['id']}/step", ['window' => 'x', 'width' => 8, 'height' => 8,
+            'image' => base64_encode(self::PNG), 'projects' => ['shop', 'billing']])->assertCreated();
+        $job = $this->runner('claim')->json();
+        $this->assertStringContainsString('project is one of: shop, billing', $job['prompt']);
+        $this->assertContains('open_project', $job['schema']['properties']['action']['enum']);
+    }
+
     public function test_the_kill_switch_a_web_stop_and_a_wrong_token_hold_the_helper(): void
     {
         $this->postJson('/api/computer', ['goal' => 'x']);

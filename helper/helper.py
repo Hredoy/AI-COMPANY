@@ -21,6 +21,9 @@ import urllib.request
 import zlib
 from ctypes import wintypes
 
+import jobs
+import tools
+
 APP = "http://127.0.0.1:18080/helper"
 MAX_WIDTH = 1280
 
@@ -70,6 +73,9 @@ def describe_step(number, title, step, explanation, ask=True):
     if step["action"] in ("click", "double_click", "right_click"):
         lines.append("AT: the red ring")
     else:
+        where = " ".join(one_line(step[k], 120) for k in ("project", "path") if step.get(k))
+        if where:
+            lines.append(f"IN: {where}")
         lines.append(f"EXACTLY: “{step.get('text') or ''}”")
     lines += [f"Model says: {one_line(explanation, 200)}", "", "F9 do it   F10 refuse   F12 stop" if ask else "Doing it in a moment.   F12 stop"]
     return "\n".join(lines)
@@ -86,6 +92,9 @@ def needs_key(step, program, window_class):
     """Steps that wait for F9 even in automatic mode, because they can start a program."""
     action = step.get("action")
     if program.lower() == "explorer.exe" and action in ("double_click", "right_click"):
+        return True
+    # PhpStorm has a terminal inside it, where typed text runs as a command.
+    if program.lower() == "phpstorm64.exe" and action in ("type", "key"):
         return True
     return window_class == DIALOG and action in ("type", "key")
 
@@ -497,6 +506,7 @@ def main(ask=False):
         title, program, _ = windows.describe(target)
         if blocked_window(title, program):
             target = None  # this window is never looked at; a program can still be opened
+        wrote = False  # after a file was changed, commands wait for F9
         for number in range(1, 26):
             if stop.is_set():
                 raise Stopped
@@ -530,7 +540,9 @@ def main(ask=False):
                 width, height, image = windows.capture(rect)
                 if windows.foreground() != target or windows.describe(target) != before:
                     continue  # changed during the capture: the picture is thrown away
+            listed = tools.projects()
             run = call(secret, f"{base}/tasks/{task['id']}/step", {
+                "projects": list(listed),
                 "window": title, "width": width, "height": height, "image": base64.b64encode(image).decode()})["run"]
             show(f"Step {number}: thinking…")
             waited = time.time()
@@ -550,17 +562,42 @@ def main(ask=False):
             def result(outcome, note=""):
                 mark = "✓" if outcome == "done" else "✕"
                 history.append(one_line(f"{mark} {step.get('action')} {step.get('text') or ''} {note}", 60))
-                call(secret, f"{base}/steps/{run}/result", {"outcome": outcome, "note": note[:500]})
+                call(secret, f"{base}/steps/{run}/result", {"outcome": outcome, "note": note[-3900:]})
             if step.get("action") in ("done", "ask"):
                 return end("done" if step["action"] == "done" else "needs_info", explanation)
             window_class = windows.window_class(target) if target else ""
-            reason = blocked_step(step, width, height, program, window_class)
-            if not reason and target is None and step["action"] != "open":
+            direct = step.get("action") in tools.ACTIONS
+            reason = tools.blocked(step, listed) if direct else blocked_step(step, width, height, program, window_class)
+            if not reason and not direct and target is None and step["action"] != "open":
                 reason = "no window is open yet, so only opening a program is possible"
             if reason:
                 result("blocked", reason)
                 show(f"Step {number} blocked: {reason}.")
                 time.sleep(2)
+                continue
+            if direct:
+                confirm = ask or tools.needs_key(step, wrote)
+                show(describe_step(number, "direct", step, explanation, confirm))
+                if confirm:
+                    if not decide():
+                        result("rejected")
+                        continue
+                elif stop.wait(PAUSE_SECONDS):
+                    raise Stopped
+                latest = call(secret, f"{base}/steps/{run}")
+                if stop.is_set() or latest["killed"] or latest.get("ended"):
+                    raise Stopped
+                show(f"Step {number}: working…")
+                try:
+                    result("done", tools.perform(step, listed))
+                    wrote = wrote or step["action"] == "write_file"
+                except Exception as error:
+                    result("failed", jobs.redact(str(error))[0])
+                time.sleep(1)
+                target = windows.foreground()
+                title, program, _ = windows.describe(target)
+                if blocked_window(title, program):
+                    target = None
                 continue
             spot = None
             if step["action"] in ("click", "double_click", "right_click", "scroll"):
@@ -689,6 +726,7 @@ def selftest():
     assert needs_key({"action": "double_click"}, "explorer.exe", "CabinetWClass")
     assert needs_key({"action": "key"}, "notepad.exe", DIALOG) and needs_key({"action": "type"}, "chrome.exe", DIALOG)
     assert not needs_key({"action": "click"}, "explorer.exe", "CabinetWClass")
+    assert needs_key({"action": "type"}, "PhpStorm64.exe", "SunAwtFrame") and needs_key({"action": "key"}, "phpstorm64.exe", "x")
     assert not needs_key({"action": "type"}, "notepad.exe", "Notepad")
     for name in ("run.bat", "a.PS1", "x.exe ", "tool.py"):
         assert blocked_step({"action": "type", "text": name}, 1, 1, "notepad.exe", DIALOG), name

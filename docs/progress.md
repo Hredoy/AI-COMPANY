@@ -66,3 +66,6 @@ Passed with sample facts: 30/30, no outdated answer, run in a throwaway copy. Re
 Shorter `replies` version 3 passed on the chat model (fixes 1 case, breaks none; version 2 withdrawn for answering English in Bangla). Waits for Emon to click Approve, then Roll back.
 
 Milestone 5 passed (2026-12-22): Emon approved `replies` version 3 on screen; the rollback was run from the server on request (no rollback request from the screen reached the app, cause unknown). Version 1 is active.
+
+## Standing jobs (2026-12-22)
+Design approved: docs/superpowers/specs/2026-12-22-standing-jobs-design.md. Step 1 (guard rails) built in helper/jobs.py, self-test passes. Step 2 (direct tools) built in helper/tools.py and connected; not tried with the real model or a real project. Steps 3 and 4 not started. Not committed.

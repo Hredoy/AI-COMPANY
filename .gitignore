@@ -32,3 +32,7 @@ config/profiles.json
 # Scratch screenshots in the web root
 /apps/web/*.png
 /apps/web/x
+
+# Folders standing jobs may use (this PC only)
+helper/allowed-folders.txt
+__pycache__/

@@ -60,3 +60,14 @@ Keys pressed by software do not count. Terminals, password managers, banking and
 windows, this app itself and the Delete and Windows keys are blocked. The blocking is by window
 title and program name, so it can miss things: watch it while it works, and keep private windows closed.
 If the helper runs as a normal user it cannot act in windows opened "as administrator".
+
+## Direct tools
+
+Allow a project once: `python helper\\jobs.py --allow "E:\\path\\to\\project"`. Then, by voice or chat:
+"open <name> in PhpStorm", "open a terminal in <name>", "run the tests in <name>".
+
+These run by themselves: git status/log/diff/branch, php artisan test and route:list, docker compose
+ps/up/logs, composer install, npm test/build/lint. Any other command, writing a file and opening a web
+address wait for F9, and so does every command after a file was written. Deleting, force pushing and
+anything naming `.env` are refused. Tests run your project's own code on your real PC.
+
